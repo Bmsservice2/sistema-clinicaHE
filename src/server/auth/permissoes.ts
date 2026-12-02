@@ -1,0 +1,89 @@
+import type { Perfil } from "../db/schema.js";
+
+/**
+ * B3 · Perfis e permissões por tela.
+ * Telas S1–S12 do dashboard da Solução E21; cada perfil só vê o que usa.
+ */
+export const TELAS = {
+  inicio: { codigo: "S1", titulo: "Início" },
+  conversas: { codigo: "S2", titulo: "Conversas" },
+  agenda: { codigo: "S3", titulo: "Agenda e sinal" },
+  confirmacoes: { codigo: "S4", titulo: "Confirmações e vagas" },
+  objecoes: { codigo: "S5", titulo: "Objeções" },
+  reabordagem: { codigo: "S6", titulo: "Reabordagem" },
+  reativacao: { codigo: "S7", titulo: "Reativação" },
+  aplicacoes: { codigo: "S8", titulo: "Aplicações" },
+  estoque: { codigo: "S9", titulo: "Estoque e compras" },
+  financeiro: { codigo: "S10", titulo: "Financeiro" },
+  direcao: { codigo: "S11", titulo: "Painel da direção" },
+  integracoes: { codigo: "S12", titulo: "Integrações e LGPD" },
+} as const;
+export type Tela = keyof typeof TELAS;
+
+export const PERMISSOES = [
+  "conversas:ler",
+  "conversas:responder",
+  "conversas:clinico",
+  "objecoes:ler",
+  "objecoes:editar",
+  "objecoes:aprovar",
+  "reabordagem:aprovar",
+  "reativacao:aprovar_lote",
+  "agenda:ler",
+  "agenda:gravar",
+  "cobranca:criar",
+  "estoque:ler",
+  "estoque:aprovar_pedido",
+  "aplicacoes:registrar",
+  "financeiro:ler",
+  "financeiro:aprovar",
+  "direcao:ler",
+  "regras:ler",
+  "regras:editar",
+  "integracoes:ler",
+  "integracoes:gerir",
+  "auditoria:ler",
+  "usuarios:gerir",
+] as const;
+export type Permissao = (typeof PERMISSOES)[number];
+
+const MATRIZ: Record<Perfil, { telas: Tela[]; permissoes: Permissao[] }> = {
+  admin: {
+    telas: Object.keys(TELAS) as Tela[],
+    permissoes: [...PERMISSOES],
+  },
+  direcao: {
+    telas: ["inicio", "conversas", "agenda", "confirmacoes", "objecoes", "reabordagem", "reativacao", "aplicacoes", "estoque", "financeiro", "direcao", "integracoes"],
+    permissoes: [
+      "conversas:ler", "conversas:responder", "conversas:clinico",
+      "objecoes:ler", "objecoes:editar", "objecoes:aprovar",
+      "reabordagem:aprovar", "reativacao:aprovar_lote",
+      "agenda:ler", "agenda:gravar", "cobranca:criar",
+      "estoque:ler", "estoque:aprovar_pedido", "aplicacoes:registrar",
+      "financeiro:ler", "financeiro:aprovar", "direcao:ler",
+      "regras:ler", "regras:editar", "integracoes:ler", "auditoria:ler", "usuarios:gerir",
+    ],
+  },
+  recepcao: {
+    telas: ["inicio", "conversas", "agenda", "confirmacoes", "objecoes", "reabordagem"],
+    permissoes: [
+      "conversas:ler", "conversas:responder", "objecoes:ler", "reabordagem:aprovar",
+      "agenda:ler", "agenda:gravar", "cobranca:criar", "regras:ler",
+    ],
+  },
+  comercial: {
+    telas: ["inicio", "conversas", "confirmacoes", "objecoes", "reabordagem", "reativacao"],
+    permissoes: [
+      "conversas:ler", "conversas:responder", "objecoes:ler", "reabordagem:aprovar",
+      "reativacao:aprovar_lote", "agenda:ler", "cobranca:criar", "regras:ler",
+    ],
+  },
+  enfermagem: {
+    telas: ["aplicacoes", "estoque"],
+    permissoes: ["aplicacoes:registrar", "estoque:ler", "agenda:ler"],
+  },
+};
+
+export const telasDoPerfil = (p: Perfil) => MATRIZ[p].telas;
+export const permissoesDoPerfil = (p: Perfil) => MATRIZ[p].permissoes;
+export const pode = (p: Perfil, perm: Permissao) => MATRIZ[p].permissoes.includes(perm);

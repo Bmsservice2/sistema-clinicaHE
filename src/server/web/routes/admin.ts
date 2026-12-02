@@ -1,0 +1,196 @@
+import { and, count, desc, eq, gte, sql } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { auditar } from "../../auditoria.js";
+import { hashSenha } from "../../auth/credenciais.js";
+import { encerrarSessoesDoUsuario } from "../../auth/sessoes.js";
+import {
+  auditoria,
+  consentimentos,
+  excecoes,
+  iaChamadas,
+  integracoesStatus,
+  perfilEnum,
+  usuarios,
+} from "../../db/schema.js";
+import { tokenAleatorio } from "../../lib/crypto.js";
+import { FILAS } from "../../queue/fila.js";
+import { DEFINICOES, gravarRegra, listarRegras } from "../../services/regras.js";
+import { atorDe, exigir, type Contexto } from "../contexto.js";
+
+const senhaTemporaria = () => tokenAleatorio(9).replace(/[-_]/g, "x") + "7a";
+
+export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
+  const { db, env, fila } = ctx;
+
+  // ───────────── usuários (B3) ─────────────
+
+  app.get("/api/usuarios", { preHandler: exigir("usuarios:gerir") }, async () =>
+    db
+      .select({
+        id: usuarios.id,
+        nome: usuarios.nome,
+        email: usuarios.email,
+        perfil: usuarios.perfil,
+        ativo: usuarios.ativo,
+        totpAtivo: usuarios.totpAtivo,
+        recebeCasosClinicos: usuarios.recebeCasosClinicos,
+        ultimoAcesso: usuarios.ultimoAcesso,
+      })
+      .from(usuarios)
+      .orderBy(usuarios.nome),
+  );
+
+  const NovoUsuario = z.object({
+    nome: z.string().min(2),
+    email: z.string().email(),
+    perfil: z.enum(perfilEnum.enumValues),
+    recebeCasosClinicos: z.boolean().default(false),
+  });
+
+  app.post("/api/usuarios", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
+    const c = NovoUsuario.safeParse(req.body);
+    if (!c.success) return reply.code(400).send({ erro: "Dados inválidos." });
+    // Só o administrador BMS cria outro administrador.
+    if (c.data.perfil === "admin" && req.usuario!.perfil !== "admin") return reply.code(403).send({ erro: "Sem permissão." });
+    const senha = senhaTemporaria();
+    const [u] = await db
+      .insert(usuarios)
+      .values({ ...c.data, email: c.data.email.toLowerCase(), senhaHash: await hashSenha(senha), trocarSenha: true })
+      .onConflictDoNothing()
+      .returning({ id: usuarios.id });
+    if (!u) return reply.code(409).send({ erro: "Já existe um usuário com este e-mail." });
+    await auditar(db, atorDe(req), "usuario.criado", { entidade: "usuario", entidadeId: u.id, dados: { perfil: c.data.perfil } });
+    // A senha temporária aparece uma única vez, para ser entregue pessoalmente.
+    return { id: u.id, senhaTemporaria: senha };
+  });
+
+  app.patch("/api/usuarios/:id", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const c = z
+      .object({ perfil: z.enum(perfilEnum.enumValues).optional(), ativo: z.boolean().optional(), recebeCasosClinicos: z.boolean().optional() })
+      .safeParse(req.body);
+    if (!c.success) return reply.code(400).send({ erro: "Dados inválidos." });
+    if (c.data.perfil === "admin" && req.usuario!.perfil !== "admin") return reply.code(403).send({ erro: "Sem permissão." });
+    if (id === req.usuario!.id && c.data.ativo === false) return reply.code(400).send({ erro: "Você não pode desativar o próprio acesso." });
+    await db.update(usuarios).set({ ...c.data, atualizadoEm: new Date() }).where(eq(usuarios.id, id));
+    if (c.data.ativo === false || c.data.perfil) await encerrarSessoesDoUsuario(db, id);
+    await auditar(db, atorDe(req), "usuario.alterado", { entidade: "usuario", entidadeId: id, dados: c.data });
+    return { ok: true };
+  });
+
+  /** Redefine senha e 2FA (celular perdido, saída da equipe). */
+  app.post("/api/usuarios/:id/redefinir", { preHandler: exigir("usuarios:gerir") }, async (req) => {
+    const { id } = req.params as { id: string };
+    const senha = senhaTemporaria();
+    await db
+      .update(usuarios)
+      .set({ senhaHash: await hashSenha(senha), trocarSenha: true, totpAtivo: false, totpSegredoCifrado: null, tentativasFalhas: 0, bloqueadoAte: null })
+      .where(eq(usuarios.id, id));
+    await encerrarSessoesDoUsuario(db, id);
+    await auditar(db, atorDe(req), "usuario.redefinido", { entidade: "usuario", entidadeId: id });
+    return { senhaTemporaria: senha };
+  });
+
+  // ───────────── regras (B10) ─────────────
+
+  app.get("/api/regras", { preHandler: exigir("regras:ler") }, async () => listarRegras(db));
+
+  app.put("/api/regras/:chave", { preHandler: exigir("regras:editar") }, async (req, reply) => {
+    const { chave } = req.params as { chave: string };
+    if (!(chave in DEFINICOES)) return reply.code(404).send({ erro: "Regra desconhecida." });
+    try {
+      const valor = await gravarRegra(db, chave, (req.body as { valor: unknown }).valor, req.usuario!.id);
+      await auditar(db, atorDe(req), "regra.alterada", { entidade: "regra", entidadeId: chave, dados: { valor } });
+      return { ok: true, valor };
+    } catch (e) {
+      return reply.code(400).send({ erro: e instanceof z.ZodError ? e.issues.map((i) => i.message).join("; ") : String(e) });
+    }
+  });
+
+  // ───────────── integrações e LGPD (S12) ─────────────
+
+  app.get("/api/integracoes", { preHandler: exigir("integracoes:ler") }, async () => {
+    const desde = new Date(Date.now() - 30 * 86400_000);
+    const hoje = new Date(new Date().toLocaleDateString("en-CA", { timeZone: env.TZ_CLINICA }) + "T00:00:00-03:00");
+    const [status, abertas, iaHoje, optOuts, usuariosAtivos] = await Promise.all([
+      db.select().from(integracoesStatus),
+      db.select().from(excecoes).where(eq(excecoes.status, "aberta")).orderBy(desc(excecoes.criadaEm)).limit(50),
+      db
+        .select({ chamadas: count(), custo: sql<string>`coalesce(sum(${iaChamadas.custoUsd}), 0)` })
+        .from(iaChamadas)
+        .where(gte(iaChamadas.em, hoje)),
+      db
+        .select({ n: sql<number>`count(distinct ${consentimentos.telefone})::int` })
+        .from(consentimentos)
+        .where(and(eq(consentimentos.situacao, "opt_out"), gte(consentimentos.em, desde))),
+      db
+        .select({ total: count(), com2fa: sql<number>`count(*) filter (where ${usuarios.totpAtivo})::int` })
+        .from(usuarios)
+        .where(eq(usuarios.ativo, true)),
+    ]);
+    return {
+      modos: { medxEscrita: env.MEDX_ESCRITA, whatsappEnvio: env.WA_ENVIO, cobrancaPix: env.MP_COBRANCA },
+      conectores: status,
+      excecoes: abertas,
+      lgpd: {
+        chamadasIaHoje: iaHoje[0]?.chamadas ?? 0,
+        custoIaHojeUsd: Number(iaHoje[0]?.custo ?? 0),
+        optOuts30d: optOuts[0]?.n ?? 0,
+        usuariosAtivos: usuariosAtivos[0]?.total ?? 0,
+        usuariosCom2fa: usuariosAtivos[0]?.com2fa ?? 0,
+        prontuarioNaIa: false,
+      },
+    };
+  });
+
+  app.post("/api/integracoes/verificar", { preHandler: exigir("integracoes:ler") }, async () => {
+    await fila.send(FILAS.saudeConectores, {}, { singletonKey: "saude", singletonSeconds: 30 });
+    return { ok: true };
+  });
+
+  app.post("/api/excecoes/:id/:acao", { preHandler: exigir("integracoes:gerir") }, async (req, reply) => {
+    const { id, acao } = req.params as { id: string; acao: string };
+    const [ex] = await db.select().from(excecoes).where(eq(excecoes.id, id));
+    if (!ex) return reply.code(404).send({ erro: "Exceção não encontrada." });
+    if (acao === "reprocessar") {
+      if (!ex.fila) return reply.code(400).send({ erro: "Esta exceção não tem tarefa para reprocessar." });
+      await fila.send(ex.fila, (ex.dadosJob as object) ?? {});
+      await db.update(excecoes).set({ status: "reprocessando" }).where(eq(excecoes.id, id));
+    } else if (acao === "resolver" || acao === "ignorar") {
+      await db
+        .update(excecoes)
+        .set({ status: acao === "resolver" ? "resolvida" : "ignorada", resolvidaEm: new Date(), resolvidaPor: req.usuario!.id })
+        .where(eq(excecoes.id, id));
+    } else return reply.code(400).send({ erro: "Ação inválida." });
+    await auditar(db, atorDe(req), `excecao.${acao}`, { entidade: "excecao", entidadeId: id });
+    return { ok: true };
+  });
+
+  // ───────────── auditoria ─────────────
+
+  app.get("/api/auditoria", { preHandler: exigir("auditoria:ler") }, async (req) => {
+    const q = z
+      .object({ limite: z.coerce.number().min(1).max(500).default(100), acao: z.string().optional(), usuarioId: z.string().uuid().optional() })
+      .parse(req.query);
+    const filtros = [q.acao ? sql`${auditoria.acao} like ${q.acao + "%"}` : undefined, q.usuarioId ? eq(auditoria.usuarioId, q.usuarioId) : undefined].filter(
+      Boolean,
+    );
+    return db
+      .select({
+        id: auditoria.id,
+        em: auditoria.em,
+        atorTipo: auditoria.atorTipo,
+        usuario: usuarios.nome,
+        acao: auditoria.acao,
+        entidade: auditoria.entidade,
+        entidadeId: auditoria.entidadeId,
+        dados: auditoria.dados,
+      })
+      .from(auditoria)
+      .leftJoin(usuarios, eq(usuarios.id, auditoria.usuarioId))
+      .where(filtros.length ? and(...filtros) : undefined)
+      .orderBy(desc(auditoria.id))
+      .limit(q.limite);
+  });
+}

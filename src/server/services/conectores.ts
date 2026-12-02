@@ -1,0 +1,79 @@
+import type { Db } from "../db/client.js";
+import { integracoesStatus } from "../db/schema.js";
+import type { Env } from "../env.js";
+import { ClaudeCliente } from "../connectors/claude/cliente.js";
+import { MedxCliente } from "../connectors/medx/cliente.js";
+import { EscritaMedx } from "../connectors/medx/escrita.js";
+import { MercadoPagoCliente } from "../connectors/mercadopago/cliente.js";
+import { WhatsappCliente } from "../connectors/whatsapp/cliente.js";
+
+export type NomeConector = "medx" | "whatsapp" | "claude" | "mercadopago" | "backup";
+
+/** Monta os conectores que têm credencial. Os demais ficam null e aparecem como "não configurado" no S12. */
+export function criarConectores(env: Env, db: Db) {
+  const medx = env.MEDX_INTEGRATION_TOKEN
+    ? new MedxCliente({ baseUrl: env.MEDX_BASE_URL, integrationToken: env.MEDX_INTEGRATION_TOKEN, maxPorMinuto: env.MEDX_MAX_RPM })
+    : null;
+  return {
+    medx,
+    medxEscrita: medx ? new EscritaMedx(db, medx, env.MEDX_ESCRITA, env.MEDX_PACIENTES_TESTE) : null,
+    whatsapp:
+      env.WA_PHONE_NUMBER_ID && env.WA_ACCESS_TOKEN
+        ? new WhatsappCliente({ graphVersion: env.WA_GRAPH_VERSION, phoneNumberId: env.WA_PHONE_NUMBER_ID, accessToken: env.WA_ACCESS_TOKEN })
+        : null,
+    claude: env.ANTHROPIC_API_KEY
+      ? new ClaudeCliente(env.ANTHROPIC_API_KEY, { classificacao: env.CLAUDE_MODELO_CLASSIFICACAO, rascunho: env.CLAUDE_MODELO_RASCUNHO })
+      : null,
+    mercadopago: env.MP_ACCESS_TOKEN ? new MercadoPagoCliente({ accessToken: env.MP_ACCESS_TOKEN }) : null,
+  };
+}
+export type Conectores = ReturnType<typeof criarConectores>;
+
+export async function registrarStatus(db: Db, conector: NomeConector, ok: boolean | null, detalhes?: Record<string, unknown>, erro?: string) {
+  const agora = new Date();
+  await db
+    .insert(integracoesStatus)
+    .values({
+      conector,
+      ok,
+      ultimoOkEm: ok ? agora : null,
+      ultimoErroEm: ok === false ? agora : null,
+      ultimoErro: ok === false ? (erro ?? null) : null,
+      detalhes: detalhes ?? null,
+      atualizadoEm: agora,
+    })
+    .onConflictDoUpdate({
+      target: integracoesStatus.conector,
+      set: {
+        ok,
+        detalhes: detalhes ?? null,
+        atualizadoEm: agora,
+        ...(ok ? { ultimoOkEm: agora } : {}),
+        ...(ok === false ? { ultimoErroEm: agora, ultimoErro: erro ?? null } : {}),
+      },
+    });
+}
+
+/** Rotina de saúde (a cada 5 min no worker): uma chamada barata por conector. */
+export async function verificarConectores(db: Db, env: Env, c: Conectores) {
+  const checar = async (nome: NomeConector, configurado: boolean, f: () => Promise<Record<string, unknown>>) => {
+    if (!configurado) return registrarStatus(db, nome, null, { configurado: false });
+    try {
+      await registrarStatus(db, nome, true, { configurado: true, ...(await f()) });
+    } catch (e) {
+      await registrarStatus(db, nome, false, { configurado: true }, e instanceof Error ? e.message : String(e));
+    }
+  };
+  await Promise.all([
+    checar("medx", !!c.medx, async () => {
+      const u = await c.medx!.usuarioAtual();
+      return { usuario: u.nome, escopos: await c.medx!.escopos(), escrita: env.MEDX_ESCRITA };
+    }),
+    checar("whatsapp", !!c.whatsapp, async () => ({ ...(await c.whatsapp!.numero()), envio: env.WA_ENVIO })),
+    checar("claude", !!c.claude, async () => c.claude!.saude()),
+    checar("mercadopago", !!c.mercadopago, async () => {
+      const u = await c.mercadopago!.conta();
+      return { conta: u.nickname ?? u.id, cobranca: env.MP_COBRANCA };
+    }),
+  ]);
+}

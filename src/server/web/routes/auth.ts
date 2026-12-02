@@ -1,0 +1,129 @@
+import { eq, sql } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { auditar } from "../../auditoria.js";
+import { conferirSenha, hashSenha, senhaFraca } from "../../auth/credenciais.js";
+import { permissoesDoPerfil, TELAS, telasDoPerfil } from "../../auth/permissoes.js";
+import { COOKIE_SESSAO, criarSessao, encerrarSessao, encerrarSessoesDoUsuario, marcarMfa } from "../../auth/sessoes.js";
+import { usuarios, type Usuario } from "../../db/schema.js";
+import { atorDe, type Contexto } from "../contexto.js";
+
+const MAX_FALHAS = 5;
+const BLOQUEIO_MIN = 15;
+
+export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
+  const { db, env, totp } = ctx;
+  const cookie = (expira: Date) => ({
+    path: "/",
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: env.NODE_ENV === "production",
+    expires: expira,
+  });
+
+  const perfilPublico = (u: Usuario) => ({
+    id: u.id,
+    nome: u.nome,
+    email: u.email,
+    perfil: u.perfil,
+    recebeCasosClinicos: u.recebeCasosClinicos,
+    trocarSenha: u.trocarSenha,
+    telas: telasDoPerfil(u.perfil).map((t) => ({ chave: t, ...TELAS[t] })),
+    permissoes: permissoesDoPerfil(u.perfil),
+  });
+
+  app.post("/api/auth/entrar", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const corpo = z.object({ email: z.string().email(), senha: z.string().min(1) }).safeParse(req.body);
+    if (!corpo.success) return reply.code(400).send({ erro: "Informe e-mail e senha." });
+    const email = corpo.data.email.toLowerCase().trim();
+    const [u] = await db.select().from(usuarios).where(eq(usuarios.email, email));
+    const negar = () => reply.code(401).send({ erro: "E-mail ou senha incorretos." });
+    if (!u || !u.ativo) {
+      await hashSenha(corpo.data.senha); // tempo constante
+      return negar();
+    }
+    if (u.bloqueadoAte && u.bloqueadoAte > new Date()) {
+      return reply.code(423).send({ erro: `Acesso bloqueado por tentativas erradas. Tente após ${u.bloqueadoAte.toLocaleTimeString("pt-BR", { timeZone: env.TZ_CLINICA })}.` });
+    }
+    if (!(await conferirSenha(u.senhaHash, corpo.data.senha))) {
+      const falhas = u.tentativasFalhas + 1;
+      await db
+        .update(usuarios)
+        .set({
+          tentativasFalhas: falhas >= MAX_FALHAS ? 0 : falhas,
+          bloqueadoAte: falhas >= MAX_FALHAS ? new Date(Date.now() + BLOQUEIO_MIN * 60_000) : null,
+        })
+        .where(eq(usuarios.id, u.id));
+      await auditar(db, { tipo: "usuario", usuarioId: u.id, ip: req.ip }, "auth.senha_errada");
+      return negar();
+    }
+    await db.update(usuarios).set({ tentativasFalhas: 0, bloqueadoAte: null }).where(eq(usuarios.id, u.id));
+    const s = await criarSessao(db, u.id, env.SESSION_HOURS, { ip: req.ip, agente: req.headers["user-agent"] });
+    reply.setCookie(COOKIE_SESSAO, s.token, cookie(s.expiraEm));
+    return { etapa: u.totpAtivo ? "verificar_2fa" : "configurar_2fa" };
+  });
+
+  /** 1º acesso: gera o segredo e devolve o QR para o app autenticador. */
+  app.post("/api/auth/2fa/configurar", async (req, reply) => {
+    const u = req.usuario;
+    if (!u || !req.sessaoId) return reply.code(401).send({ erro: "Entre novamente." });
+    if (u.totpAtivo) return reply.code(409).send({ erro: "2FA já configurado." });
+    const { cifrado } = totp.novoSegredo();
+    await db.update(usuarios).set({ totpSegredoCifrado: cifrado }).where(eq(usuarios.id, u.id));
+    return { qrCode: await totp.qrCode(cifrado, u.email) };
+  });
+
+  app.post("/api/auth/2fa/verificar", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const u = req.usuario;
+    if (!u || !req.sessaoId) return reply.code(401).send({ erro: "Entre novamente." });
+    const codigo = z.object({ codigo: z.string() }).safeParse(req.body);
+    if (!codigo.success || !u.totpSegredoCifrado || !totp.conferir(u.totpSegredoCifrado, codigo.data.codigo)) {
+      await auditar(db, atorDe(req), "auth.2fa_errado");
+      return reply.code(401).send({ erro: "Código inválido. Confira o horário do celular e tente de novo." });
+    }
+    if (!u.totpAtivo) {
+      await db.update(usuarios).set({ totpAtivo: true }).where(eq(usuarios.id, u.id));
+      await auditar(db, atorDe(req), "auth.2fa_ativado");
+    }
+    await marcarMfa(db, req.sessaoId);
+    await db.update(usuarios).set({ ultimoAcesso: new Date() }).where(eq(usuarios.id, u.id));
+    await auditar(db, atorDe(req), "auth.entrou");
+    return { ok: true, usuario: perfilPublico({ ...u, totpAtivo: true }) };
+  });
+
+  app.get("/api/auth/eu", async (req, reply) => {
+    if (!req.usuario || !req.mfaOk) return reply.code(401).send({ erro: "Sem sessão." });
+    return perfilPublico(req.usuario);
+  });
+
+  app.post("/api/auth/senha", async (req, reply) => {
+    const u = req.usuario;
+    if (!u || !req.mfaOk) return reply.code(401).send({ erro: "Entre novamente." });
+    const c = z.object({ atual: z.string(), nova: z.string() }).safeParse(req.body);
+    if (!c.success) return reply.code(400).send({ erro: "Dados inválidos." });
+    if (!(await conferirSenha(u.senhaHash, c.data.atual))) return reply.code(401).send({ erro: "Senha atual incorreta." });
+    const fraca = senhaFraca(c.data.nova);
+    if (fraca) return reply.code(400).send({ erro: fraca });
+    await db
+      .update(usuarios)
+      .set({ senhaHash: await hashSenha(c.data.nova), trocarSenha: false, atualizadoEm: sql`now()` })
+      .where(eq(usuarios.id, u.id));
+    await auditar(db, atorDe(req), "auth.senha_trocada");
+    return { ok: true };
+  });
+
+  app.post("/api/auth/sair", async (req, reply) => {
+    const t = req.cookies[COOKIE_SESSAO];
+    if (t) await encerrarSessao(db, t);
+    if (req.usuario) await auditar(db, atorDe(req), "auth.saiu");
+    reply.clearCookie(COOKIE_SESSAO, { path: "/" });
+    return { ok: true };
+  });
+
+  app.post("/api/auth/sair-de-todos", async (req, reply) => {
+    if (!req.usuario || !req.mfaOk) return reply.code(401).send({ erro: "Entre novamente." });
+    await encerrarSessoesDoUsuario(db, req.usuario.id);
+    reply.clearCookie(COOKIE_SESSAO, { path: "/" });
+    return { ok: true };
+  });
+}

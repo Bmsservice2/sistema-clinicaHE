@@ -1,0 +1,50 @@
+import { PgBoss } from "pg-boss";
+
+/**
+ * B4 · Fila de tarefas no próprio Postgres (pg-boss): retentativa com espera
+ * crescente e, ao esgotar, a tarefa cai em "falhas" e vira exceção no S12.
+ */
+export const FILAS = {
+  waProcessar: "wa.processar-webhook",
+  waEnviar: "wa.enviar",
+  iaClassificar: "ia.classificar",
+  iaRascunhar: "ia.rascunhar",
+  mpProcessar: "mp.processar-webhook",
+  medxSincAgenda: "medx.sinc-agenda",
+  medxSincContatos: "medx.sinc-contatos",
+  saudeConectores: "sistema.saude-conectores",
+  limpeza: "sistema.limpeza",
+  falhas: "sistema.falhas",
+} as const;
+export type NomeFila = (typeof FILAS)[keyof typeof FILAS];
+
+const OPCOES: Partial<Record<NomeFila, { retryLimit: number; retryDelay: number }>> = {
+  [FILAS.waEnviar]: { retryLimit: 5, retryDelay: 15 },
+  [FILAS.waProcessar]: { retryLimit: 5, retryDelay: 10 },
+  [FILAS.mpProcessar]: { retryLimit: 5, retryDelay: 30 },
+  [FILAS.iaClassificar]: { retryLimit: 3, retryDelay: 10 },
+  [FILAS.iaRascunhar]: { retryLimit: 3, retryDelay: 10 },
+  [FILAS.medxSincAgenda]: { retryLimit: 2, retryDelay: 60 },
+  [FILAS.medxSincContatos]: { retryLimit: 2, retryDelay: 120 },
+};
+
+/** O web só enfileira; manutenção e agendamentos (cron) rodam no worker. */
+export async function iniciarFila(connectionString: string, papel: "web" | "worker") {
+  const boss = new PgBoss({
+    connectionString,
+    schema: "pgboss",
+    supervise: papel === "worker",
+    schedule: papel === "worker",
+  });
+  boss.on("error", (e) => console.error("[fila]", e));
+  await boss.start();
+  await boss.createQueue(FILAS.falhas);
+  for (const nome of Object.values(FILAS)) {
+    if (nome === FILAS.falhas) continue;
+    const o = OPCOES[nome] ?? { retryLimit: 1, retryDelay: 30 };
+    await boss.createQueue(nome, { ...o, retryBackoff: true, deadLetter: FILAS.falhas });
+  }
+  return boss;
+}
+
+export type Fila = PgBoss;

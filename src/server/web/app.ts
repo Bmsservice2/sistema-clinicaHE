@@ -1,0 +1,90 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import cookie from "@fastify/cookie";
+import helmet from "@fastify/helmet";
+import rateLimit from "@fastify/rate-limit";
+import fastifyStatic from "@fastify/static";
+import { sql } from "drizzle-orm";
+import Fastify from "fastify";
+import { carregarSessao, ErroHttp, type Contexto } from "./contexto.js";
+import { rotasAdmin } from "./routes/admin.js";
+import { rotasAuth } from "./routes/auth.js";
+import { rotasWebhooks } from "./routes/webhooks.js";
+
+const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+
+export async function criarApp(ctx: Contexto) {
+  const app = Fastify({
+    logger: { level: ctx.env.NODE_ENV === "production" ? "info" : "debug", redact: ["req.headers.cookie", "req.headers.authorization"] },
+    trustProxy: true, // atrás do proxy do Coolify (Traefik/Caddy)
+    bodyLimit: 2 * 1024 * 1024,
+  });
+
+  // Guarda o corpo cru: a assinatura dos webhooks é calculada sobre os bytes recebidos.
+  app.addContentTypeParser("application/json", { parseAs: "buffer" }, (req, corpo, done) => {
+    req.rawBody = corpo as Buffer;
+    if (!(corpo as Buffer).length) return done(null, {});
+    try {
+      done(null, JSON.parse((corpo as Buffer).toString("utf8")));
+    } catch {
+      done(new ErroHttp(400, "JSON inválido"), undefined);
+    }
+  });
+
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        imgSrc: ["'self'", "data:"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        fontSrc: ["'self'", "https://fonts.gstatic.com"],
+        connectSrc: ["'self'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+  });
+  await app.register(cookie);
+  await app.register(rateLimit, { global: false });
+
+  // CSRF: cookie SameSite=Lax + checagem de origem nas escritas da API.
+  const origemPermitida = new URL(ctx.env.PUBLIC_URL).origin;
+  app.addHook("onRequest", async (req, reply) => {
+    if (req.url.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+      const origem = req.headers.origin;
+      if (origem && origem !== origemPermitida && ctx.env.NODE_ENV === "production") {
+        return reply.code(403).send({ erro: "Origem não permitida." });
+      }
+    }
+  });
+  app.addHook("preHandler", carregarSessao(ctx));
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof ErroHttp) return reply.code(err.status).send({ erro: err.message });
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status < 500) return reply.code(status).send({ erro: (err as Error).message });
+    req.log.error(err);
+    return reply.code(500).send({ erro: "Erro interno. A equipe BMS foi avisada pelo log." });
+  });
+
+  app.get("/api/saude", async () => {
+    await ctx.db.execute(sql`select 1`);
+    return { ok: true, papel: ctx.env.APP_ROLE, em: new Date().toISOString() };
+  });
+
+  rotasAuth(app, ctx);
+  rotasAdmin(app, ctx);
+  rotasWebhooks(app, ctx);
+
+  // Painel (SPA) servido pelo mesmo processo.
+  const web = path.join(raiz, "dist/web");
+  if (fs.existsSync(web)) {
+    await app.register(fastifyStatic, { root: web, wildcard: false });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.url.startsWith("/api/") || req.url.startsWith("/webhooks/")) return reply.code(404).send({ erro: "Não encontrado." });
+      return reply.sendFile("index.html");
+    });
+  }
+
+  return app;
+}

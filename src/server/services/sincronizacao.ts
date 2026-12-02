@@ -1,0 +1,72 @@
+import { sql } from "drizzle-orm";
+import type { Db } from "../db/client.js";
+import { agendamentos, sincronizacoes } from "../db/schema.js";
+import type { MedxCliente } from "../connectors/medx/cliente.js";
+import { STATUS_AGENDA } from "../connectors/medx/tipos.js";
+
+const DIA = 86400_000;
+
+/** ISO 8601 com o offset de Brasília (a clínica não tem horário de verão desde 2019). */
+export const isoBrasilia = (d: Date) => new Date(d.getTime() - 3 * 3600_000).toISOString().replace(/\.\d{3}Z$/, "-03:00");
+
+/**
+ * B6 · Sincronização da agenda. Sem webhooks na MedX: o worker relê a janela
+ * (ontem → +30 dias, dentro do limite de 31) e grava o espelho; `versao` e
+ * `atualizadoEm` mostram o que mudou desde a última leitura.
+ */
+export async function sincronizarAgenda(db: Db, medx: MedxCliente, opts: { diasAntes?: number; diasDepois?: number } = {}) {
+  const inicio = new Date(Date.now() - (opts.diasAntes ?? 1) * DIA);
+  const fim = new Date(Date.now() + (opts.diasDepois ?? 30) * DIA);
+  let lidos = 0;
+  let alterados = 0;
+  for await (const a of medx.agendaDetalhada({ inicio: isoBrasilia(inicio), fim: isoBrasilia(fim), limit: 100 })) {
+    lidos++;
+    const status = a.status?.id ?? 1;
+    const r = await db
+      .insert(agendamentos)
+      .values({
+        medxId: a.id,
+        pacienteMedxId: a.paciente?.id ?? null,
+        profissionalId: a.profissional?.id ?? null,
+        profissional: a.profissional?.nome ?? null,
+        setorId: a.setor?.id ?? null,
+        tipoId: a.tipo?.id ?? null,
+        procedimentoId: a.procedimentoId ?? null,
+        inicio: new Date(a.inicio),
+        fim: new Date(a.fim),
+        status,
+        statusNome: a.status?.nome ?? STATUS_AGENDA[status as keyof typeof STATUS_AGENDA] ?? null,
+        confirmacao: a.confirmacao ?? null,
+        descricao: a.descricao ?? null,
+        versao: a.versao ?? null,
+        atualizadoEmMedx: a.atualizadoEm ? new Date(a.atualizadoEm) : null,
+      })
+      .onConflictDoUpdate({
+        target: agendamentos.medxId,
+        set: {
+          pacienteMedxId: sql`excluded.paciente_medx_id`,
+          profissionalId: sql`excluded.profissional_id`,
+          profissional: sql`excluded.profissional`,
+          procedimentoId: sql`excluded.procedimento_id`,
+          inicio: sql`excluded.inicio`,
+          fim: sql`excluded.fim`,
+          status: sql`excluded.status`,
+          statusNome: sql`excluded.status_nome`,
+          confirmacao: sql`excluded.confirmacao`,
+          descricao: sql`excluded.descricao`,
+          versao: sql`excluded.versao`,
+          atualizadoEmMedx: sql`excluded.atualizado_em_medx`,
+          sincronizadoEm: sql`now()`,
+        },
+        setWhere: sql`${agendamentos.versao} is distinct from excluded.versao`,
+      })
+      .returning({ id: agendamentos.medxId });
+    if (r.length) alterados++;
+  }
+  const resumo = `${lidos} agendamentos lidos, ${alterados} novos ou alterados`;
+  await db
+    .insert(sincronizacoes)
+    .values({ chave: "medx.agenda", executadaEm: new Date(), ok: true, resumo, valor: { inicio, fim, lidos, alterados } })
+    .onConflictDoUpdate({ target: sincronizacoes.chave, set: { executadaEm: new Date(), ok: true, resumo, valor: { inicio, fim, lidos, alterados } } });
+  return { lidos, alterados };
+}

@@ -1,0 +1,208 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, dataHora } from "../api";
+
+interface Conector {
+  conector: string;
+  ok: boolean | null;
+  ultimoOkEm: string | null;
+  ultimoErroEm: string | null;
+  ultimoErro: string | null;
+  detalhes: Record<string, unknown> | null;
+  atualizadoEm: string;
+}
+interface Excecao {
+  id: string;
+  titulo: string;
+  detalhe: string | null;
+  tentativas: number;
+  fila: string | null;
+  criadaEm: string;
+}
+interface Dados {
+  modos: { medxEscrita: string; whatsappEnvio: string; cobrancaPix: string };
+  conectores: Conector[];
+  excecoes: Excecao[];
+  lgpd: {
+    chamadasIaHoje: number;
+    custoIaHojeUsd: number;
+    optOuts30d: number;
+    usuariosAtivos: number;
+    usuariosCom2fa: number;
+    prontuarioNaIa: boolean;
+  };
+}
+
+const NOMES: Record<string, string> = {
+  medx: "MedX API v1",
+  whatsapp: "WhatsApp Cloud",
+  claude: "Claude API",
+  mercadopago: "Mercado Pago",
+  backup: "Backup S3",
+};
+const ORDEM = ["medx", "whatsapp", "claude", "mercadopago", "backup"];
+
+const MODOS: Record<string, [string, string]> = {
+  desligado: ["Desligado", "p-cinza"],
+  somente_teste: ["Só teste", "p-amarelo"],
+  liberado: ["Produção", "p-verde"],
+};
+
+function situacao(c?: Conector): [string, string, string] {
+  if (!c || c.detalhes?.configurado === false) return ["Não configurado", "p-cinza", "#9AA5B1"];
+  if (c.ok) return ["Funcionando", "p-verde", "var(--verde)"];
+  if (c.ok === false) return ["Com erro", "p-vermelho", "var(--vermelho)"];
+  return ["Aguardando checagem", "p-cinza", "#9AA5B1"];
+}
+
+export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["integracoes"], queryFn: () => api<Dados>("/api/integracoes"), refetchInterval: 30_000 });
+  const verificar = useMutation({
+    mutationFn: () => api("/api/integracoes/verificar", { corpo: {} }),
+    onSuccess: () => setTimeout(() => qc.invalidateQueries({ queryKey: ["integracoes"] }), 4000),
+  });
+  const agir = useMutation({
+    mutationFn: ({ id, acao }: { id: string; acao: string }) => api(`/api/excecoes/${id}/${acao}`, { corpo: {} }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["integracoes"] }),
+  });
+
+  if (q.isLoading) return <div className="vazio">Carregando…</div>;
+  if (q.error) return <div className="aviso erro">{(q.error as Error).message}</div>;
+  const d = q.data!;
+  const porNome = new Map(d.conectores.map((c) => [c.conector, c]));
+
+  return (
+    <>
+      <div className="topo">
+        <div>
+          <h1>S12 · Integrações e LGPD</h1>
+          <div className="sub">Status dos conectores, fila de erros e proteção do dado de saúde</div>
+        </div>
+        <div className="acoes">
+          <button className="botao" onClick={() => verificar.mutate()} disabled={verificar.isPending}>
+            {verificar.isPending ? "Verificando…" : "Verificar agora"}
+          </button>
+        </div>
+      </div>
+
+      <div className="cartao" style={{ marginBottom: 14 }}>
+        <h3>Travas de saída deste ambiente</h3>
+        <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+          {(
+            [
+              ["Gravação no MedX", d.modos.medxEscrita],
+              ["Envio pelo WhatsApp", d.modos.whatsappEnvio],
+              ["Cobrança Pix", d.modos.cobrancaPix],
+            ] as const
+          ).map(([rotulo, modo]) => (
+            <div key={rotulo} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              {rotulo} <span className={`pilula ${MODOS[modo]?.[1] ?? "p-cinza"}`}>{MODOS[modo]?.[0] ?? modo}</span>
+            </div>
+          ))}
+        </div>
+        <div className="mudo" style={{ marginTop: 8, fontSize: 12 }}>
+          Antes de 22/12 nada sai para paciente. "Só teste" libera apenas pacientes e números de teste. Alteradas pelas variáveis do Coolify.
+        </div>
+      </div>
+
+      <div className="kpis">
+        {ORDEM.map((nome) => {
+          const c = porNome.get(nome);
+          const [rotulo, classe, cor] = situacao(c);
+          return (
+            <div className="kpi" key={nome}>
+              <div style={{ display: "flex", gap: 7, alignItems: "center", marginBottom: 4 }}>
+                <span className="ponto" style={{ background: cor }} />
+                <strong>{NOMES[nome]}</strong>
+              </div>
+              <span className={`pilula ${classe}`}>{rotulo}</span>
+              <div style={{ fontSize: 12, color: "var(--mudo)", marginTop: 6 }}>
+                {c?.ok === false ? <span title={c.ultimoErro ?? ""}>{(c.ultimoErro ?? "").slice(0, 80)}</span> : c?.ultimoOkEm ? `ok em ${dataHora(c.ultimoOkEm)}` : "—"}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="grade g-larga">
+        <div className="cartao">
+          <h2>
+            Fila de erros <span className="pilula p-laranja">{d.excecoes.length}</span>
+          </h2>
+          {d.excecoes.length === 0 ? (
+            <div className="vazio">Nenhuma exceção aberta.</div>
+          ) : (
+            <div className="rolagem">
+              <table className="tabela">
+                <thead>
+                  <tr>
+                    <th>Evento</th>
+                    <th>Tentativas</th>
+                    <th>Quando</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.excecoes.map((e) => (
+                    <tr key={e.id}>
+                      <td>
+                        <b>{e.titulo}</b>
+                        <div className="mudo" style={{ fontSize: 12 }}>{e.detalhe}</div>
+                      </td>
+                      <td>{e.tentativas}</td>
+                      <td>{dataHora(e.criadaEm)}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>
+                        {pode("integracoes:gerir") && (
+                          <>
+                            {e.fila && (
+                              <button className="botao" onClick={() => agir.mutate({ id: e.id, acao: "reprocessar" })}>
+                                Reprocessar
+                              </button>
+                            )}{" "}
+                            <button className="botao" onClick={() => agir.mutate({ id: e.id, acao: "resolver" })}>
+                              Resolvido
+                            </button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div className="cartao">
+          <h2>LGPD e acesso</h2>
+          <div className="linha-kv">
+            <span>Prontuário enviado à IA</span>
+            <b>{d.lgpd.prontuarioNaIa ? "sim" : "nunca"}</b>
+          </div>
+          <div className="linha-kv">
+            <span>Chamadas à IA hoje (todas registradas)</span>
+            <b>{d.lgpd.chamadasIaHoje}</b>
+          </div>
+          <div className="linha-kv">
+            <span>Custo da IA hoje</span>
+            <b>US$ {d.lgpd.custoIaHojeUsd.toFixed(2)}</b>
+          </div>
+          <div className="linha-kv">
+            <span>Opt-outs nos últimos 30 dias</span>
+            <b>{d.lgpd.optOuts30d}</b>
+          </div>
+          <div className="linha-kv">
+            <span>Acessos com 2FA</span>
+            <b>
+              {d.lgpd.usuariosCom2fa} de {d.lgpd.usuariosAtivos}
+            </b>
+          </div>
+          <div className="linha-kv">
+            <span>Backup diário</span>
+            <b>{porNome.get("backup")?.ultimoOkEm ? dataHora(porNome.get("backup")!.ultimoOkEm) : "configurar no Coolify"}</b>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

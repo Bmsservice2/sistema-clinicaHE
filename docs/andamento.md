@@ -1,0 +1,36 @@
+# Andamento por entrega
+
+Referência: cronograma revisão 1 (30/11/2026). Atualizar a cada publicação em homologação.
+
+Legenda: ✅ pronto e testado · 🟡 pronto, falta validar com credencial real · ⏳ próximo · — não iniciado
+
+## Fundação
+
+| Código | Entrega | Situação | Observação |
+|---|---|---|---|
+| B1 | Criar o projeto do zero | ✅ | Repositório, Nixpacks, `APP_ROLE` web/worker, health check `/api/saude` |
+| B2 | Modelo de dados único | ✅ | 21 tabelas (migração `drizzle/0000_fundacao.sql`) |
+| B3 | Perfis, permissões e 2FA | ✅ | Argon2, TOTP obrigatório, bloqueio após 5 erros, troca de senha no 1º acesso, 5 perfis × 12 telas |
+| B4 | Fila de tarefas e auditoria | ✅ | pg-boss no Postgres, retentativa com espera crescente, exceção no S12 ao esgotar |
+| UX1 | Padrão visual e interativo | ✅ | Computador, tablet e celular (menu lateral recolhível) |
+| B11 | Backup e monitoramento | 🟡 | Saúde dos conectores a cada 5 min; backup diário pelo agendador do Coolify (configurar o bucket) |
+| B10 | Base de regras escrita | 🟡 | 11 regras com validação e recomendações D1–D8; falta o texto da voz do Dr. João (03/12) |
+| B5 | Conector MedX v1 | 🟡 | Cliente completo e testado com respostas simuladas; trava de escrita só para pacientes de teste. Falta o token do usuário "Integração Painel" |
+| B7 | Conector WhatsApp Cloud API | 🟡 | Webhook assinado testado de ponta a ponta (deduplicação, janela de 24 h, opt-out). Falta o número de teste da Meta |
+| B9 | Claude API e ficha de contexto | 🟡 | Classificação (Haiku 5.5) e rascunho (Sonnet 5.5, com fallback do servidor), custo registrado por chamada. Falta a chave |
+| B8 | Conector Mercado Pago | 🟡 | Orders API (Pix) e webhook assinado. Falta conferir com as credenciais de teste |
+| B6 | Sincronização com o MedX | 🟡 | Agenda (ontem → +30 dias) a cada 10 min; contatos pela busca por telefone. Carga inicial de contatos ⏳ |
+| S12 | Integrações e LGPD | ✅ | Status, travas de saída, fila de erros com reprocessar, indicadores de LGPD |
+
+## Atendimento e etapas
+
+| Código | Entrega | Situação |
+|---|---|---|
+| S1 | Início · fila do dia | ⏳ 03/12 |
+| S2 | Conversas com rascunho da IA | ⏳ 04/12 (backend de entrada, classificação, rascunho e envio já pronto) |
+| S5 · S6 · I1 | Objeções, reabordagem, roteiro | — |
+| R1–R4 | Reativação | — |
+| A1–A6 · P4 | Agenda, sinal, confirmações, pós-venda | — |
+| E1–E4 · P1–P3 | Estoque e aplicação | — (ver novidade de estoque em `docs/medx-api-v1.md`) |
+| C1–C5 | Financeiro | — |
+| S11 | Painel da direção | — |

@@ -1,0 +1,100 @@
+import { eq, lt } from "drizzle-orm";
+import { limparSessoesVencidas } from "../auth/sessoes.js";
+import { conversas, excecoes, mensagens, webhookEventos } from "../db/schema.js";
+import { WhatsappErro } from "../connectors/whatsapp/cliente.js";
+import { FILAS, type NomeFila } from "../queue/fila.js";
+import { conferirModoEnvio, EnvioBloqueado, processarWebhookMeta } from "../services/atendimento.js";
+import { verificarConectores } from "../services/conectores.js";
+import { classificarMensagem, gerarRascunho } from "../services/ia.js";
+import { processarWebhookMp } from "../services/pagamentos.js";
+import { sincronizarAgenda } from "../services/sincronizacao.js";
+import type { Contexto } from "../web/contexto.js";
+
+const TITULOS: Partial<Record<NomeFila, string>> = {
+  [FILAS.waEnviar]: "WhatsApp · envio de mensagem",
+  [FILAS.waProcessar]: "WhatsApp · mensagem recebida",
+  [FILAS.mpProcessar]: "Mercado Pago · notificação de pagamento",
+  [FILAS.iaClassificar]: "Claude · classificação",
+  [FILAS.iaRascunhar]: "Claude · rascunho",
+  [FILAS.medxSincAgenda]: "MedX · sincronização da agenda",
+};
+
+export async function iniciarWorker(ctx: Contexto) {
+  const { db, fila, env, conectores: c } = ctx;
+
+  /** Registra o handler; na última tentativa que falhar, abre uma exceção no S12. */
+  async function trabalhar<D extends object>(nome: NomeFila, fn: (dados: D) => Promise<void>, simultaneos = 1) {
+    await fila.work<D>(nome, { batchSize: 1, localConcurrency: simultaneos, includeMetadata: true }, async ([job]) => {
+      if (!job) return;
+      try {
+        await fn(job.data);
+      } catch (e) {
+        if (job.retryCount >= (job as unknown as { retryLimit: number }).retryLimit) {
+          await db.insert(excecoes).values({
+            origem: nome.split(".")[0]!,
+            titulo: TITULOS[nome] ?? nome,
+            detalhe: e instanceof Error ? e.message : String(e),
+            fila: nome,
+            dadosJob: job.data as object,
+            tentativas: job.retryCount + 1,
+          });
+        }
+        throw e;
+      }
+    });
+  }
+
+  await trabalhar<{ eventoId: string }>(FILAS.waProcessar, (d) => processarWebhookMeta(db, fila, c.medx, d.eventoId), 4);
+  await trabalhar<{ eventoId: string }>(FILAS.mpProcessar, (d) => processarWebhookMp(db, c.mercadopago, d.eventoId), 2);
+  await trabalhar<{ mensagemId: string }>(FILAS.iaClassificar, (d) => classificarMensagem(db, fila, c.claude, d.mensagemId), 4);
+  await trabalhar<{ conversaId: string; mensagemId?: string; classificacao?: never; instrucao?: string }>(
+    FILAS.iaRascunhar,
+    async (d) => {
+      await gerarRascunho(db, c.medx, c.claude, d);
+    },
+    4,
+  );
+
+  await trabalhar<{ mensagemId: string }>(
+    FILAS.waEnviar,
+    async ({ mensagemId }) => {
+      const [m] = await db.select().from(mensagens).where(eq(mensagens.id, mensagemId));
+      if (!m || m.waMessageId || m.status !== "enviando") return;
+      const [conv] = await db.select().from(conversas).where(eq(conversas.id, m.conversaId));
+      if (!conv) return;
+      try {
+        if (!c.whatsapp) throw new EnvioBloqueado("WhatsApp não configurado.");
+        conferirModoEnvio(env, conv.telefone);
+        const r = await c.whatsapp.enviar({ tipo: "texto", para: conv.telefone, texto: m.texto ?? "" });
+        await db.update(mensagens).set({ waMessageId: r.waMessageId, status: "enviada", erro: null }).where(eq(mensagens.id, m.id));
+      } catch (e) {
+        if (e instanceof EnvioBloqueado || (e instanceof WhatsappErro && e.definitivo)) {
+          await db.update(mensagens).set({ status: e instanceof EnvioBloqueado ? "bloqueada" : "falhou", erro: e.message }).where(eq(mensagens.id, m.id));
+          return; // não adianta repetir
+        }
+        throw e;
+      }
+    },
+    2,
+  );
+
+  await trabalhar(FILAS.medxSincAgenda, async () => {
+    if (c.medx) await sincronizarAgenda(db, c.medx);
+  });
+  await trabalhar(FILAS.saudeConectores, () => verificarConectores(db, env, c));
+  await trabalhar(FILAS.limpeza, async () => {
+    await limparSessoesVencidas(db);
+    // Corpo cru dos webhooks guardado por 90 dias.
+    await db.delete(webhookEventos).where(lt(webhookEventos.recebidoEm, new Date(Date.now() - 90 * 86400_000)));
+  });
+  await fila.work(FILAS.falhas, async () => {}); // tarefas mortas já viraram exceção acima
+
+  // Rotinas (fuso da clínica).
+  const tz = env.TZ_CLINICA;
+  await fila.schedule(FILAS.saudeConectores, "*/5 * * * *", {}, { tz });
+  await fila.schedule(FILAS.medxSincAgenda, "*/10 6-21 * * *", {}, { tz });
+  await fila.schedule(FILAS.limpeza, "30 3 * * *", {}, { tz });
+  await fila.send(FILAS.saudeConectores, {}, { singletonKey: "saude", singletonSeconds: 30 });
+
+  console.log("[worker] filas e rotinas ativas");
+}

@@ -1,0 +1,153 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api, dataHora } from "../api";
+
+interface Regra {
+  chave: string;
+  descricao: string;
+  valor: unknown;
+  padrao: unknown;
+  personalizada: boolean;
+  atualizadoEm: string | null;
+}
+
+const ROTULOS: Record<string, string> = {
+  "sinal.percentual": "Sinal (%)",
+  "sinal.validade_horas": "Validade do Pix do sinal (horas)",
+  "lembrete.antecedencia_dias": "Lembrete com sinal (dias antes)",
+  "vaga.lista_espera": "Oferecer vaga à lista de espera",
+  "consulta.valor": "Valor da consulta (R$)",
+  "consulta.duracao_minutos": "Duração da 1ª consulta (min)",
+  "agenda.sugerir_a_partir_dias": "Sugerir horários a partir de (dias)",
+  "ia.ficha.campos": "Campos da ficha que a IA vê",
+  "voz.dr_joao": "Voz do Dr. João",
+  "reativacao.limite_diario": "Reativação: contatos novos por dia",
+  "reabordagem.cadencia_dias": "Reabordagem: dias entre envios",
+};
+
+const CAMPOS_FICHA: Record<string, string> = {
+  primeiro_nome: "Primeiro nome",
+  ultima_consulta: "Data da última consulta",
+  proxima_consulta: "Próxima consulta marcada",
+  profissional: "Profissional",
+  pendencia_financeira: "Há valor em aberto (sim/não)",
+  status_sinal: "Status do sinal",
+  paciente_da_casa: "Já é paciente (sim/não)",
+};
+
+function Editor({ r, podeEditar }: { r: Regra; podeEditar: boolean }) {
+  const qc = useQueryClient();
+  const [valor, setValor] = useState<unknown>(r.valor);
+  const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
+  const salvar = useMutation({
+    mutationFn: () => api(`/api/regras/${encodeURIComponent(r.chave)}`, { metodo: "PUT", corpo: { valor } }),
+    onSuccess: () => {
+      setMsg({ tipo: "ok", texto: "Salvo." });
+      qc.invalidateQueries({ queryKey: ["regras"] });
+    },
+    onError: (e) => setMsg({ tipo: "erro", texto: (e as Error).message }),
+  });
+  const mudou = JSON.stringify(valor) !== JSON.stringify(r.valor);
+  const id = `regra-${r.chave}`;
+
+  let campo;
+  if (r.chave === "ia.ficha.campos") {
+    const sel = new Set(valor as string[]);
+    campo = (
+      <div style={{ display: "grid", gap: 6 }}>
+        {Object.entries(CAMPOS_FICHA).map(([k, rot]) => (
+          <label key={k} style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}>
+            <input
+              type="checkbox"
+              disabled={!podeEditar}
+              checked={sel.has(k)}
+              onChange={(e) => {
+                const n = new Set(sel);
+                if (e.target.checked) n.add(k);
+                else n.delete(k);
+                setValor([...n]);
+              }}
+            />
+            {rot}
+          </label>
+        ))}
+        <div className="mudo" style={{ fontSize: 12 }}>🔒 CPF, diagnóstico, exames e prontuário nunca vão para a IA.</div>
+      </div>
+    );
+  } else if (typeof r.padrao === "boolean") {
+    campo = (
+      <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <input id={id} type="checkbox" disabled={!podeEditar} checked={!!valor} onChange={(e) => setValor(e.target.checked)} /> Ativo
+      </label>
+    );
+  } else if (Array.isArray(r.padrao)) {
+    campo = (
+      <input
+        id={id}
+        disabled={!podeEditar}
+        value={(valor as number[]).join(", ")}
+        onChange={(e) =>
+          setValor(
+            e.target.value
+              .split(",")
+              .map((x) => Number(x.trim()))
+              .filter((x) => !Number.isNaN(x) && x > 0),
+          )
+        }
+      />
+    );
+  } else if (typeof r.padrao === "string") {
+    campo = <textarea id={id} disabled={!podeEditar} value={String(valor ?? "")} onChange={(e) => setValor(e.target.value)} />;
+  } else {
+    campo = (
+      <input
+        id={id}
+        type="number"
+        step="any"
+        disabled={!podeEditar}
+        value={valor == null ? "" : String(valor)}
+        onChange={(e) => setValor(e.target.value === "" ? null : Number(e.target.value))}
+      />
+    );
+  }
+
+  return (
+    <div className="cartao">
+      <div className="campo" style={{ marginBottom: 8 }}>
+        <label htmlFor={id}>{ROTULOS[r.chave] ?? r.chave}</label>
+        <div className="ajuda">{r.descricao}</div>
+        {campo}
+      </div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        {podeEditar && (
+          <button className="botao primario" disabled={!mudou || salvar.isPending} onClick={() => salvar.mutate()}>
+            Salvar
+          </button>
+        )}
+        <span className={`pilula ${r.personalizada ? "p-azul" : "p-cinza"}`}>{r.personalizada ? `ajustada em ${dataHora(r.atualizadoEm)}` : "recomendação inicial"}</span>
+        {msg && <span className={`pilula ${msg.tipo === "ok" ? "p-verde" : "p-vermelho"}`}>{msg.texto}</span>}
+      </div>
+    </div>
+  );
+}
+
+export function Regras({ pode }: { pode: (p: string) => boolean }) {
+  const q = useQuery({ queryKey: ["regras"], queryFn: () => api<Regra[]>("/api/regras") });
+  return (
+    <>
+      <div className="topo">
+        <div>
+          <h1>Base de regras</h1>
+          <div className="sub">Sinal, lembretes, vaga, voz do Dr. João e o que a IA pode ver. Toda alteração fica na auditoria.</div>
+        </div>
+      </div>
+      {q.isLoading && <div className="vazio">Carregando…</div>}
+      {q.error && <div className="aviso erro">{(q.error as Error).message}</div>}
+      <div className="grade g2">
+        {q.data?.map((r) => (
+          <Editor key={`${r.chave}-${r.atualizadoEm}`} r={r} podeEditar={pode("regras:editar")} />
+        ))}
+      </div>
+    </>
+  );
+}

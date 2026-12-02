@@ -1,0 +1,11 @@
+# Coolify (Nixpacks). Node 22 vem de "engines" no package.json; a instalação é o `npm ci` padrão.
+# O mesmo build serve aos dois containers:
+#   painel-web    -> APP_ROLE=web    (painel, API e webhooks em painel. e hooks.)
+#   painel-worker -> APP_ROLE=worker (fila, sincronização com o MedX e rotinas)
+# APP_ROLE=all roda os dois no mesmo processo (homologação pequena).
+
+[phases.build]
+cmds = ["npm run build"]
+
+[start]
+cmd = "node dist/server/main.js"

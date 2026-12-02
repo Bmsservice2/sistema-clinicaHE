@@ -1,0 +1,198 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { z } from "zod";
+
+/**
+ * B9 · Claude API. Um modelo rápido classifica cada mensagem; o Sonnet rascunha a resposta
+ * na voz do Dr. João. Nada sai sem o clique da atendente: aqui só se produz texto.
+ * Toda chamada devolve o uso para o registro em ia_chamadas (LGPD: "chamadas à IA registradas").
+ */
+
+export const CATEGORIAS = [
+  "contato_novo",
+  "agendamento",
+  "remarcacao",
+  "confirmacao",
+  "pagamento",
+  "objecao",
+  "duvida",
+  "caso_clinico",
+  "opt_out",
+  "outro",
+] as const;
+export const CATEGORIAS_OBJECAO = ["preco", "decisao", "agenda", "distancia", "convenio", "outra"] as const;
+
+export const Classificacao = z.object({
+  categoria: z.enum(CATEGORIAS),
+  objecao: z.enum(CATEGORIAS_OBJECAO).nullable(),
+  urgente: z.boolean(),
+  resumo: z.string(),
+});
+export type Classificacao = z.infer<typeof Classificacao>;
+
+export const Rascunho = z.object({
+  texto: z.string(),
+  /** Identificadores dos trechos da base usados (regras, objeções). */
+  trechos_usados: z.array(z.string()),
+  /** Quando a dúvida pede o médico e não há resposta aprovada na base. */
+  encaminhar_dr_joao: z.boolean(),
+});
+export type Rascunho = z.infer<typeof Rascunho>;
+
+export interface UsoIa {
+  modelo: string;
+  tokensEntrada: number;
+  tokensSaida: number;
+  tokensCacheLidos: number;
+  tokensCacheGravados: number;
+  custoUsd: number;
+  duracaoMs: number;
+  stopReason: string | null;
+}
+
+// US$ por milhão de tokens (tabela oficial conferida em 16/11/2026).
+const PRECOS: Record<string, { entrada: number; saida: number }> = {
+  "claude-sonnet-5-5": { entrada: 2, saida: 10 },
+  "claude-haiku-5-5": { entrada: 0.1, saida: 0.5 },
+  "claude-haiku-4-5": { entrada: 1, saida: 5 },
+  "claude-opus-5-5": { entrada: 4, saida: 20 },
+};
+
+function uso(modelo: string, u: Anthropic.Messages.Usage | Anthropic.Beta.Messages.BetaUsage, inicio: number, stop: string | null): UsoIa {
+  const p = PRECOS[modelo] ?? { entrada: 0, saida: 0 };
+  const lidos = u.cache_read_input_tokens ?? 0;
+  const gravados = u.cache_creation_input_tokens ?? 0;
+  const custo = (u.input_tokens * p.entrada + gravados * p.entrada * 1.25 + lidos * p.entrada * 0.1 + u.output_tokens * p.saida) / 1e6;
+  return {
+    modelo,
+    tokensEntrada: u.input_tokens,
+    tokensSaida: u.output_tokens,
+    tokensCacheLidos: lidos,
+    tokensCacheGravados: gravados,
+    custoUsd: Number(custo.toFixed(6)),
+    duracaoMs: Date.now() - inicio,
+    stopReason: stop,
+  };
+}
+
+export class IaRecusou extends Error {
+  constructor(public usoIa: UsoIa) {
+    super("A IA recusou gerar este texto; a atendente responde manualmente.");
+    this.name = "IaRecusou";
+  }
+}
+
+export interface Turno {
+  quem: "paciente" | "clinica";
+  texto: string;
+}
+
+const conversaComoTexto = (turnos: Turno[]) =>
+  turnos.map((t) => `${t.quem === "paciente" ? "Paciente" : "Clínica"}: ${t.texto}`).join("\n");
+
+export class ClaudeCliente {
+  private client: Anthropic;
+  constructor(
+    apiKey: string,
+    private modelos: { classificacao: string; rascunho: string },
+  ) {
+    this.client = new Anthropic({ apiKey, maxRetries: 2 });
+  }
+
+  async classificar(args: { turnos: Turno[] }): Promise<{ resultado: Classificacao; uso: UsoIa }> {
+    const inicio = Date.now();
+    const r = await this.client.messages.parse({
+      model: this.modelos.classificacao,
+      max_tokens: 512,
+      system: SISTEMA_CLASSIFICACAO,
+      messages: [
+        {
+          role: "user",
+          content: `Conversa (mais recente por último):\n<conversa>\n${conversaComoTexto(args.turnos.slice(-12))}\n</conversa>\nClassifique a ÚLTIMA mensagem do paciente.`,
+        },
+      ],
+      output_config: { format: zodOutputFormat(Classificacao) },
+    });
+    const u = uso(this.modelos.classificacao, r.usage, inicio, r.stop_reason);
+    if (r.stop_reason === "refusal" || !r.parsed_output) throw new IaRecusou(u);
+    return { resultado: r.parsed_output, uso: u };
+  }
+
+  /**
+   * Rascunho na voz do Dr. João. A base (voz, regras, objeções aprovadas) é estável e vai
+   * em cache; a ficha e a conversa mudam a cada chamada e ficam depois do ponto de cache.
+   */
+  async rascunhar(args: {
+    base: string;
+    ficha: Record<string, string>;
+    turnos: Turno[];
+    classificacao?: Classificacao | null;
+    instrucao?: string | null;
+  }): Promise<{ resultado: Rascunho; uso: UsoIa }> {
+    const inicio = Date.now();
+    const fichaTxt = Object.entries(args.ficha)
+      .map(([k, v]) => `- ${k}: ${v}`)
+      .join("\n");
+    const r = await this.client.beta.messages.parse({
+      model: this.modelos.rascunho,
+      max_tokens: 2048,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system: [
+        { type: "text", text: SISTEMA_RASCUNHO },
+        { type: "text", text: `<base_da_clinica>\n${args.base}\n</base_da_clinica>`, cache_control: { type: "ephemeral" } },
+      ],
+      messages: [
+        {
+          role: "user",
+          content: [
+            `<ficha_do_paciente>\n${fichaTxt || "- (contato sem cadastro no MedX)"}\n</ficha_do_paciente>`,
+            args.classificacao ? `<classificacao>${JSON.stringify(args.classificacao)}</classificacao>` : "",
+            `<conversa>\n${conversaComoTexto(args.turnos.slice(-20))}\n</conversa>`,
+            args.instrucao ? `<instrucao_da_atendente>${args.instrucao}</instrucao_da_atendente>` : "",
+            "Escreva a próxima resposta da clínica.",
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+        },
+      ],
+      output_config: { effort: "low", format: betaZodOutputFormat(Rascunho) },
+    });
+    const u = uso(r.model ?? this.modelos.rascunho, r.usage, inicio, r.stop_reason);
+    if (r.stop_reason === "refusal" || !r.parsed_output) throw new IaRecusou(u);
+    return { resultado: r.parsed_output, uso: u };
+  }
+
+  /** Saúde do conector sem gastar tokens. */
+  async saude() {
+    const m = await this.client.models.retrieve(this.modelos.rascunho);
+    return { modelo: m.id };
+  }
+}
+
+const SISTEMA_CLASSIFICACAO = `Você classifica mensagens de WhatsApp recebidas pela Clínica HE Performance (consulta conjunta de endocrinologia e nutrição com o Dr. João, no Rio de Janeiro).
+
+Categorias:
+- contato_novo: primeira mensagem de alguém que ainda não é paciente (pede informação, valor, indicação).
+- agendamento: quer marcar consulta ou aceitou horário.
+- remarcacao: quer trocar ou cancelar horário marcado.
+- confirmacao: confirma presença ou responde a lembrete.
+- pagamento: fala de Pix, sinal, comprovante, valor pago.
+- objecao: hesita ou resiste (preço, "vou pensar", agenda, distância, convênio). Preencha "objecao".
+- duvida: pergunta administrativa ou geral que a recepção responde.
+- caso_clinico: sintoma, efeito colateral, dose, resultado de exame, qualquer coisa que exige o médico.
+- opt_out: pede para não receber mais mensagens.
+- outro: agradecimento, figurinha, conversa sem pedido.
+
+"urgente" = sinal de mal-estar ou efeito adverso que precisa de atenção no mesmo dia.
+"resumo" = uma frase curta, sem dados pessoais.`;
+
+const SISTEMA_RASCUNHO = `Você escreve rascunhos de resposta de WhatsApp para a recepção da Clínica HE Performance, na voz do Dr. João. Uma atendente revisa e envia; você nunca fala diretamente com o paciente.
+
+Regras:
+- Use somente o que está na base da clínica e na ficha. Se a resposta não estiver na base, escreva uma resposta curta e acolhedora dizendo que a equipe vai confirmar, sem inventar valores, horários ou condutas.
+- Nunca dê orientação clínica, dose, diagnóstico ou interpretação de exame. Se o paciente pedir algo clínico, marque encaminhar_dr_joao = true e escreva só um acolhimento dizendo que o Dr. João vai responder.
+- Mensagens curtas, naturais de WhatsApp, em português do Brasil, tratando o paciente pelo primeiro nome quando houver.
+- Em objeções, adapte a resposta aprovada da base para a conversa, sem mudar o sentido nem prometer o que não está nela.
+- Em trechos_usados, liste os identificadores entre colchetes dos trechos da base que você usou (ex.: "regra:sinal", "objecao:3").`;

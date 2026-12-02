@@ -1,0 +1,107 @@
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import type { Db } from "../db/client.js";
+import { regras } from "../db/schema.js";
+import { CAMPOS_BLOQUEADOS, CAMPOS_FICHA, CAMPOS_PADRAO } from "../connectors/claude/ficha.js";
+
+/**
+ * B10 · Base de regras escrita. Cada regra tem validação e um valor inicial
+ * (as recomendações D1–D8 do cronograma); a clínica ajusta pelo painel.
+ */
+export const DEFINICOES = {
+  "sinal.percentual": {
+    descricao: "Percentual do valor da consulta cobrado como sinal pelo Pix (D6).",
+    schema: z.number().min(0).max(100),
+    padrao: 50,
+  },
+  "sinal.validade_horas": {
+    descricao: "Validade do Pix do sinal; vencido, a pré-reserva é cancelada e a vaga volta (D6).",
+    schema: z.number().int().min(1).max(72),
+    padrao: 24,
+  },
+  "lembrete.antecedencia_dias": {
+    descricao: "Com quantos dias de antecedência sai o lembrete com o Pix do sinal do paciente da casa (D6).",
+    schema: z.number().int().min(1).max(7),
+    padrao: 2,
+  },
+  "vaga.lista_espera": {
+    descricao: "Vaga liberada é oferecida a quem está na lista de espera (D6).",
+    schema: z.boolean(),
+    padrao: true,
+  },
+  "consulta.valor": {
+    descricao: "Valor da consulta conjunta (endócrino + nutrição), em reais. Confirmar com o Dr. João.",
+    schema: z.number().min(0).nullable(),
+    padrao: null,
+  },
+  "consulta.duracao_minutos": {
+    descricao: "Duração padrão da 1ª consulta para busca de horários livres.",
+    schema: z.number().int().min(5).max(240),
+    padrao: 60,
+  },
+  "agenda.sugerir_a_partir_dias": {
+    descricao: "Horários sugeridos a partir de quantos dias à frente (fluxo T2: cerca de 10 dias).",
+    schema: z.number().int().min(0).max(60),
+    padrao: 10,
+  },
+  "ia.ficha.campos": {
+    descricao: "Campos da ficha de contexto que a IA pode ver (D5). Prontuário nunca entra.",
+    schema: z
+      .array(z.enum(Object.keys(CAMPOS_FICHA) as [keyof typeof CAMPOS_FICHA, ...(keyof typeof CAMPOS_FICHA)[]]))
+      .refine((v) => !v.some((c) => (CAMPOS_BLOQUEADOS as readonly string[]).includes(c)), "campo bloqueado"),
+    padrao: CAMPOS_PADRAO,
+  },
+  "voz.dr_joao": {
+    descricao: "Como a clínica fala: tom, acolhimento, o que dizer na 1ª conversa. Aprovado pelo Dr. João (03/12).",
+    schema: z.string().max(20_000),
+    padrao:
+      "Tom acolhedor, direto e próximo, sem formalidade excessiva. A consulta é conjunta: endocrinologia com o Dr. João e nutrição no mesmo dia. Os exames são pedidos antes da 1ª consulta para o paciente chegar com tudo pronto. (Texto provisório: substituir pela versão aprovada pelo Dr. João.)",
+  },
+  "reativacao.limite_diario": {
+    descricao: "Contatos novos por dia na reativação (limite da Meta: 250 até a verificação, depois 2.000).",
+    schema: z.number().int().min(0).max(100_000),
+    padrao: 250,
+  },
+  "reabordagem.cadencia_dias": {
+    descricao: "Dias entre os envios da reabordagem (cada envio passa pela aprovação).",
+    schema: z.array(z.number().int().min(1).max(90)).min(1).max(6),
+    padrao: [2, 5, 15],
+  },
+} as const;
+
+export type ChaveRegra = keyof typeof DEFINICOES;
+export type ValorRegra<K extends ChaveRegra> = z.infer<(typeof DEFINICOES)[K]["schema"]>;
+
+export async function lerRegra<K extends ChaveRegra>(db: Db, chave: K): Promise<ValorRegra<K>> {
+  const [r] = await db.select().from(regras).where(eq(regras.chave, chave));
+  const def = DEFINICOES[chave];
+  if (!r) return def.padrao as ValorRegra<K>;
+  const ok = def.schema.safeParse(r.valor);
+  return (ok.success ? ok.data : def.padrao) as ValorRegra<K>;
+}
+
+export async function listarRegras(db: Db) {
+  const salvas = new Map((await db.select().from(regras)).map((r) => [r.chave, r]));
+  return (Object.keys(DEFINICOES) as ChaveRegra[]).map((chave) => {
+    const s = salvas.get(chave);
+    return {
+      chave,
+      descricao: DEFINICOES[chave].descricao,
+      valor: s ? s.valor : DEFINICOES[chave].padrao,
+      padrao: DEFINICOES[chave].padrao,
+      personalizada: !!s,
+      atualizadoEm: s?.atualizadoEm ?? null,
+    };
+  });
+}
+
+export async function gravarRegra(db: Db, chave: string, valor: unknown, usuarioId: string) {
+  if (!(chave in DEFINICOES)) throw new Error("Regra desconhecida.");
+  const def = DEFINICOES[chave as ChaveRegra];
+  const v = def.schema.parse(valor);
+  await db
+    .insert(regras)
+    .values({ chave, valor: v as object, descricao: def.descricao, atualizadoPor: usuarioId })
+    .onConflictDoUpdate({ target: regras.chave, set: { valor: v as object, atualizadoPor: usuarioId, atualizadoEm: new Date() } });
+  return v;
+}

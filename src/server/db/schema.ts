@@ -1,0 +1,405 @@
+/**
+ * B2 · Modelo de dados único do painel.
+ *
+ * O MedX continua sendo o sistema oficial (paciente, agenda, finanças, estoque).
+ * Aqui ficam: o espelho do que o painel lê do MedX, o que só existe no painel
+ * (conversas, rascunhos, objeções, consentimento, cobranças Pix) e o rastro
+ * de tudo (auditoria, chamadas à IA, operações gravadas no MedX, webhooks).
+ */
+import { sql } from "drizzle-orm";
+import {
+  bigserial,
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+const agora = () => timestamp({ withTimezone: true }).notNull().defaultNow();
+const ts = () => timestamp({ withTimezone: true });
+const id = () => uuid().primaryKey().default(sql`gen_random_uuid()`);
+
+// ───────────────────────── Acesso (B3) ─────────────────────────
+
+export const perfilEnum = pgEnum("perfil", ["admin", "direcao", "recepcao", "comercial", "enfermagem"]);
+
+export const usuarios = pgTable("usuarios", {
+  id: id(),
+  nome: text().notNull(),
+  email: text().notNull().unique(),
+  senhaHash: text().notNull(),
+  perfil: perfilEnum().notNull(),
+  /** Dr. João: recebe na fila "clínico" os casos encaminhados pela IA. */
+  recebeCasosClinicos: boolean().notNull().default(false),
+  totpSegredoCifrado: text(),
+  totpAtivo: boolean().notNull().default(false),
+  ativo: boolean().notNull().default(true),
+  trocarSenha: boolean().notNull().default(true),
+  tentativasFalhas: integer().notNull().default(0),
+  bloqueadoAte: ts(),
+  ultimoAcesso: ts(),
+  criadoEm: agora(),
+  atualizadoEm: agora(),
+});
+
+export const sessoes = pgTable(
+  "sessoes",
+  {
+    id: id(),
+    tokenHash: text().notNull().unique(),
+    usuarioId: uuid().notNull().references(() => usuarios.id, { onDelete: "cascade" }),
+    /** false até o 2º fator ser conferido nesta sessão. */
+    mfaOk: boolean().notNull().default(false),
+    ip: text(),
+    agente: text(),
+    criadaEm: agora(),
+    vistaEm: agora(),
+    expiraEm: ts().notNull(),
+  },
+  (t) => [index().on(t.usuarioId)],
+);
+
+// ───────────────────────── Auditoria e fila (B4) ─────────────────────────
+
+export const auditoria = pgTable(
+  "auditoria",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    em: agora(),
+    /** usuario | sistema | ia | webhook */
+    atorTipo: text().notNull(),
+    usuarioId: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    acao: text().notNull(),
+    entidade: text(),
+    entidadeId: text(),
+    dados: jsonb(),
+    ip: text(),
+  },
+  (t) => [index().on(t.em), index().on(t.entidade, t.entidadeId), index().on(t.usuarioId)],
+);
+
+/** Exceções: job que esgotou as tentativas ou caso que "para e chama alguém" (S12). */
+export const excecoes = pgTable(
+  "excecoes",
+  {
+    id: id(),
+    origem: text().notNull(),
+    titulo: text().notNull(),
+    detalhe: text(),
+    fila: text(),
+    dadosJob: jsonb(),
+    tentativas: integer().notNull().default(0),
+    status: text().notNull().default("aberta"), // aberta | reprocessando | resolvida | ignorada
+    criadaEm: agora(),
+    resolvidaEm: ts(),
+    resolvidaPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+  },
+  (t) => [index().on(t.status, t.criadaEm)],
+);
+
+/** Webhook grava e responde: tudo que chega da Meta e do Mercado Pago fica aqui antes de processar. */
+export const webhookEventos = pgTable(
+  "webhook_eventos",
+  {
+    id: id(),
+    origem: text().notNull(), // meta | mercadopago
+    externoId: text(),
+    assinaturaOk: boolean().notNull(),
+    payload: jsonb().notNull(),
+    recebidoEm: agora(),
+    processadoEm: ts(),
+    erro: text(),
+  },
+  (t) => [uniqueIndex().on(t.origem, t.externoId), index().on(t.recebidoEm)],
+);
+
+export const integracoesStatus = pgTable("integracoes_status", {
+  conector: text().primaryKey(), // medx | whatsapp | claude | mercadopago | email | backup
+  ok: boolean(),
+  ultimoOkEm: ts(),
+  ultimoErroEm: ts(),
+  ultimoErro: text(),
+  detalhes: jsonb(),
+  atualizadoEm: agora(),
+});
+
+export const sincronizacoes = pgTable("sincronizacoes", {
+  chave: text().primaryKey(), // ex.: medx.agenda, medx.contatos
+  valor: jsonb(),
+  executadaEm: ts(),
+  ok: boolean(),
+  resumo: text(),
+});
+
+// ───────────────────────── Base de regras (B10) ─────────────────────────
+
+/** Regras de negócio editáveis: sinal, lembrete, ficha da IA, voz do Dr. João… */
+export const regras = pgTable("regras", {
+  chave: text().primaryKey(),
+  valor: jsonb().notNull(),
+  descricao: text(),
+  atualizadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+  atualizadoEm: agora(),
+});
+
+// ───────────────────────── Espelho do MedX (B6) ─────────────────────────
+
+export const pacientes = pgTable(
+  "pacientes",
+  {
+    id: id(),
+    /** IDs do MedX podem ser negativos: preservar. */
+    medxId: integer().unique(),
+    nome: text().notNull(),
+    nomeSocial: text(),
+    numeroFicha: integer(),
+    telefones: text().array().notNull().default(sql`'{}'::text[]`),
+    email: text(),
+    nascimento: date(),
+    ultimaConsultaEm: ts(),
+    proximaConsultaEm: ts(),
+    origem: text(), // medx | whatsapp
+    indicadoPor: text(),
+    sincronizadoEm: ts(),
+    criadoEm: agora(),
+    atualizadoEm: agora(),
+  },
+  (t) => [index("pacientes_telefones_gin").using("gin", t.telefones)],
+);
+
+/** Base legal e opt-out ficam no painel (o "mala direta" do MedX não serve como fonte, D4). */
+export const consentimentos = pgTable(
+  "consentimentos",
+  {
+    id: id(),
+    pacienteId: uuid().references(() => pacientes.id, { onDelete: "cascade" }),
+    telefone: text().notNull(),
+    finalidade: text().notNull(), // atendimento | reativacao | lembretes | marketing
+    situacao: text().notNull(), // permitido | opt_out
+    baseLegal: text(), // ex.: legitimo_interesse, consentimento, execucao_contrato
+    origem: text().notNull(), // mensagem do paciente, recepção, importação…
+    registradoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    em: agora(),
+  },
+  (t) => [index().on(t.telefone, t.finalidade, t.em)],
+);
+
+export const agendamentos = pgTable(
+  "agendamentos",
+  {
+    medxId: integer().primaryKey(),
+    pacienteMedxId: integer(),
+    profissionalId: integer(),
+    profissional: text(),
+    setorId: integer(),
+    tipoId: integer(),
+    procedimentoId: integer(),
+    inicio: ts().notNull(),
+    fim: ts().notNull(),
+    status: integer().notNull(),
+    statusNome: text(),
+    confirmacao: text(),
+    descricao: text(),
+    versao: text(),
+    atualizadoEmMedx: ts(),
+    sincronizadoEm: agora(),
+  },
+  (t) => [index().on(t.inicio), index().on(t.pacienteMedxId)],
+);
+
+/** Toda escrita no MedX: prévia, execução e quem pediu/aprovou. */
+export const medxOperacoes = pgTable(
+  "medx_operacoes",
+  {
+    id: id(),
+    area: text().notNull(), // agenda/operacoes, agenda/cadastros, contatos/operacoes, financas/operacoes, estoque/saidas
+    acao: text(),
+    pedido: jsonb().notNull(),
+    operationId: text(),
+    previa: jsonb(),
+    expiraEm: ts(),
+    status: text().notNull(), // previa | executando | executada | falhou | bloqueada | expirada
+    resultado: jsonb(),
+    erro: text(),
+    solicitadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    motivo: text(),
+    criadaEm: agora(),
+    executadaEm: ts(),
+  },
+  (t) => [index().on(t.criadaEm), index().on(t.status)],
+);
+
+// ───────────────────────── Atendimento (S2, S5, S6) ─────────────────────────
+
+export const filaEnum = pgEnum("fila_conversa", ["recepcao", "comercial", "clinico"]);
+
+export const conversas = pgTable(
+  "conversas",
+  {
+    id: id(),
+    telefone: text().notNull().unique(),
+    nomeWhatsapp: text(),
+    pacienteId: uuid().references(() => pacientes.id, { onDelete: "set null" }),
+    fila: filaEnum().notNull().default("recepcao"),
+    status: text().notNull().default("aberta"), // aberta | aguardando_paciente | encerrada
+    classificacao: text(),
+    classificadaEm: ts(),
+    ultimaEntradaEm: ts(),
+    ultimaMensagemEm: ts(),
+    /** Fim da janela de 24 h da Meta: depois disso só sai template. */
+    janelaAte: ts(),
+    naoLidas: integer().notNull().default(0),
+    atribuidaA: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    optOut: boolean().notNull().default(false),
+    criadaEm: agora(),
+  },
+  (t) => [index().on(t.fila, t.status, t.ultimaMensagemEm)],
+);
+
+export const mensagens = pgTable(
+  "mensagens",
+  {
+    id: id(),
+    conversaId: uuid().notNull().references(() => conversas.id, { onDelete: "cascade" }),
+    direcao: text().notNull(), // entrada | saida
+    waMessageId: text().unique(),
+    tipo: text().notNull(), // text | template | image | audio | document | interactive…
+    texto: text(),
+    payload: jsonb(),
+    status: text(), // recebida | enviando | enviada | entregue | lida | falhou | bloqueada
+    erro: text(),
+    enviadaPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    rascunhoId: uuid(),
+    em: agora(),
+  },
+  (t) => [index().on(t.conversaId, t.em)],
+);
+
+/** Rascunho da IA: o texto da IA e o texto final ficam guardados (T1). */
+export const rascunhos = pgTable(
+  "rascunhos",
+  {
+    id: id(),
+    conversaId: uuid().notNull().references(() => conversas.id, { onDelete: "cascade" }),
+    mensagemOrigemId: uuid().references(() => mensagens.id, { onDelete: "set null" }),
+    modelo: text().notNull(),
+    textoIa: text().notNull(),
+    textoFinal: text(),
+    instrucao: text(),
+    baseUsada: jsonb(),
+    status: text().notNull().default("pendente"), // pendente | aprovado | editado | descartado | substituido
+    decididoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    decididoEm: ts(),
+    criadoEm: agora(),
+  },
+  (t) => [index().on(t.conversaId, t.criadoEm)],
+);
+
+export const iaChamadas = pgTable(
+  "ia_chamadas",
+  {
+    id: id(),
+    finalidade: text().notNull(), // classificar | rascunhar | extrair_conta | lote_reativacao
+    modelo: text().notNull(),
+    conversaId: uuid().references(() => conversas.id, { onDelete: "set null" }),
+    tokensEntrada: integer(),
+    tokensSaida: integer(),
+    tokensCacheLidos: integer(),
+    tokensCacheGravados: integer(),
+    custoUsd: numeric({ precision: 12, scale: 6 }),
+    duracaoMs: integer(),
+    stopReason: text(),
+    /** Campos da ficha enviados (nomes, não valores). */
+    camposFicha: text().array(),
+    erro: text(),
+    em: agora(),
+  },
+  (t) => [index().on(t.em)],
+);
+
+export const objecoes = pgTable("objecoes", {
+  id: id(),
+  categoria: text().notNull(), // preco | decisao | agenda | distancia | convenio | outra
+  gatilho: text().notNull(), // como o paciente costuma dizer
+  resposta: text(),
+  versao: integer().notNull().default(1),
+  status: text().notNull().default("curadoria"), // curadoria | aguarda_aprovacao | aprovada | arquivada
+  regra: text(), // ex.: "sem conteúdo clínico"
+  aprovadaPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+  aprovadaEm: ts(),
+  usos: integer().notNull().default(0),
+  fechamentos: integer().notNull().default(0),
+  criadaEm: agora(),
+  atualizadaEm: agora(),
+});
+
+export const objecaoVersoes = pgTable("objecao_versoes", {
+  id: id(),
+  objecaoId: uuid().notNull().references(() => objecoes.id, { onDelete: "cascade" }),
+  versao: integer().notNull(),
+  resposta: text().notNull(),
+  autorId: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+  em: agora(),
+});
+
+export const reabordagens = pgTable(
+  "reabordagens",
+  {
+    id: id(),
+    conversaId: uuid().references(() => conversas.id, { onDelete: "cascade" }),
+    pacienteId: uuid().references(() => pacientes.id, { onDelete: "set null" }),
+    origem: text().notNull(), // primeira_consulta | protocolo | sinal_expirado
+    objecaoId: uuid().references(() => objecoes.id, { onDelete: "set null" }),
+    passo: integer().notNull().default(0),
+    totalPassos: integer().notNull().default(3),
+    proximoEnvioEm: ts(),
+    status: text().notNull().default("ativa"), // ativa | aguarda_aprovacao | voltou | encerrada | opt_out
+    criadaEm: agora(),
+    atualizadaEm: agora(),
+  },
+  (t) => [index().on(t.status, t.proximoEnvioEm)],
+);
+
+export const templatesWhatsapp = pgTable("templates_whatsapp", {
+  nome: text().primaryKey(),
+  idioma: text().notNull().default("pt_BR"),
+  categoria: text().notNull(), // marketing | utility | authentication
+  corpo: text().notNull(),
+  statusMeta: text(), // APPROVED | PENDING | REJECTED
+  aprovadoDrJoao: boolean().notNull().default(false),
+  atualizadoEm: agora(),
+});
+
+// ───────────────────────── Pagamentos (B8) ─────────────────────────
+
+export const cobrancas = pgTable(
+  "cobrancas",
+  {
+    id: id(),
+    finalidade: text().notNull(), // sinal_consulta | sinal_retorno | outro
+    pacienteId: uuid().references(() => pacientes.id, { onDelete: "set null" }),
+    conversaId: uuid().references(() => conversas.id, { onDelete: "set null" }),
+    agendamentoMedxId: integer(),
+    valor: numeric({ precision: 12, scale: 2 }).notNull(),
+    mpOrderId: text().unique(),
+    status: text().notNull().default("criada"), // criada | aguardando | paga | expirada | cancelada | falhou
+    pixCopiaECola: text(),
+    expiraEm: ts(),
+    pagaEm: ts(),
+    payload: jsonb(),
+    criadaPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    criadaEm: agora(),
+  },
+  (t) => [index().on(t.status, t.expiraEm)],
+);
+
+export type Usuario = typeof usuarios.$inferSelect;
+export type Perfil = (typeof perfilEnum.enumValues)[number];
