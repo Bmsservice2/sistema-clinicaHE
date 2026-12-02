@@ -21,6 +21,7 @@ const ROTULOS: Record<string, string> = {
   "agenda.sugerir_a_partir_dias": "Sugerir horários a partir de (dias)",
   "ia.ficha.campos": "Campos da ficha que a IA vê",
   "voz.dr_joao": "Voz do Dr. João",
+  "atendimento.prazo_resposta_minutos": "Prazo para responder (minutos)",
   "reativacao.limite_diario": "Reativação: contatos novos por dia",
   "reabordagem.cadencia_dias": "Reabordagem: dias entre envios",
 };

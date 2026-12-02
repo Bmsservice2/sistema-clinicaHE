@@ -8,6 +8,13 @@
       "when": 1796229035129,
       "tag": "0000_fundacao",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796235710958,
+      "tag": "0001_agenda_nomes",
+      "breakpoints": true
     }
   ]
 }

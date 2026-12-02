@@ -27,10 +27,12 @@ export async function sincronizarAgenda(db: Db, medx: MedxCliente, opts: { diasA
       .values({
         medxId: a.id,
         pacienteMedxId: a.paciente?.id ?? null,
+        pacienteNome: a.paciente?.nome ?? null,
         profissionalId: a.profissional?.id ?? null,
         profissional: a.profissional?.nome ?? null,
         setorId: a.setor?.id ?? null,
         tipoId: a.tipo?.id ?? null,
+        tipoNome: a.tipo?.nome ?? null,
         procedimentoId: a.procedimentoId ?? null,
         inicio: new Date(a.inicio),
         fim: new Date(a.fim),
@@ -45,6 +47,9 @@ export async function sincronizarAgenda(db: Db, medx: MedxCliente, opts: { diasA
         target: agendamentos.medxId,
         set: {
           pacienteMedxId: sql`excluded.paciente_medx_id`,
+          pacienteNome: sql`excluded.paciente_nome`,
+          tipoId: sql`excluded.tipo_id`,
+          tipoNome: sql`excluded.tipo_nome`,
           profissionalId: sql`excluded.profissional_id`,
           profissional: sql`excluded.profissional`,
           procedimentoId: sql`excluded.procedimento_id`,
@@ -58,7 +63,7 @@ export async function sincronizarAgenda(db: Db, medx: MedxCliente, opts: { diasA
           atualizadoEmMedx: sql`excluded.atualizado_em_medx`,
           sincronizadoEm: sql`now()`,
         },
-        setWhere: sql`${agendamentos.versao} is distinct from excluded.versao`,
+        setWhere: sql`${agendamentos.versao} is distinct from excluded.versao or ${agendamentos.pacienteNome} is null`,
       })
       .returning({ id: agendamentos.medxId });
     if (r.length) alterados++;

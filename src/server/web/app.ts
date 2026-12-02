@@ -10,6 +10,7 @@ import Fastify from "fastify";
 import { carregarSessao, ErroHttp, type Contexto } from "./contexto.js";
 import { rotasAdmin } from "./routes/admin.js";
 import { rotasAuth } from "./routes/auth.js";
+import { rotasInicio } from "./routes/inicio.js";
 import { rotasWebhooks } from "./routes/webhooks.js";
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -74,14 +75,15 @@ export async function criarApp(ctx: Contexto) {
 
   rotasAuth(app, ctx);
   rotasAdmin(app, ctx);
+  rotasInicio(app, ctx);
   rotasWebhooks(app, ctx);
 
   // Painel (SPA) servido pelo mesmo processo.
   const web = path.join(raiz, "dist/web");
   if (fs.existsSync(web)) {
-    await app.register(fastifyStatic, { root: web, wildcard: false });
+    await app.register(fastifyStatic, { root: web });
     app.setNotFoundHandler((req, reply) => {
-      if (req.url.startsWith("/api/") || req.url.startsWith("/webhooks/")) return reply.code(404).send({ erro: "Não encontrado." });
+      if (/^\/(api|webhooks|assets)\//.test(req.url)) return reply.code(404).send({ erro: "Não encontrado." });
       return reply.sendFile("index.html");
     });
   }

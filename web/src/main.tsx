@@ -7,6 +7,7 @@ import "./estilo.css";
 import { Auditoria } from "./pages/Auditoria";
 import { EmBreve } from "./pages/EmBreve";
 import { Entrar, TrocarSenha } from "./pages/Entrar";
+import { Inicio } from "./pages/Inicio";
 import { Integracoes } from "./pages/Integracoes";
 import { Regras } from "./pages/Regras";
 import { Usuarios } from "./pages/Usuarios";
@@ -84,12 +85,13 @@ function Painel({ eu }: { eu: Eu }) {
       <main className="conteudo" key={loc.pathname}>
         <Routes>
           <Route path="/" element={<Navigate to={inicial} replace />} />
+          <Route path="/inicio" element={<Inicio pode={pode} telas={eu.telas.map((t) => t.chave)} />} />
           <Route path="/integracoes" element={<Integracoes pode={pode} />} />
           <Route path="/regras" element={<Regras pode={pode} />} />
           <Route path="/usuarios" element={<Usuarios eu={eu} />} />
           <Route path="/auditoria" element={<Auditoria />} />
           {eu.telas
-            .filter((t) => t.chave !== "integracoes")
+            .filter((t) => t.chave !== "integracoes" && t.chave !== "inicio")
             .map((t) => (
               <Route key={t.chave} path={`/${t.chave}`} element={<EmBreve tela={t} />} />
             ))}

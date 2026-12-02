@@ -14,7 +14,7 @@ Legenda: ✅ pronto e testado · 🟡 pronto, falta validar com credencial real 
 | B4 | Fila de tarefas e auditoria | ✅ | pg-boss no Postgres, retentativa com espera crescente, exceção no S12 ao esgotar |
 | UX1 | Padrão visual e interativo | ✅ | Computador, tablet e celular (menu lateral recolhível) |
 | B11 | Backup e monitoramento | 🟡 | Saúde dos conectores a cada 5 min; backup diário pelo agendador do Coolify (configurar o bucket) |
-| B10 | Base de regras escrita | 🟡 | 11 regras com validação e recomendações D1–D8; falta o texto da voz do Dr. João (03/12) |
+| B10 | Base de regras escrita | 🟡 | 12 regras com validação e recomendações D1–D8; falta o texto da voz do Dr. João (03/12) |
 | B5 | Conector MedX v1 | 🟡 | Cliente completo e testado com respostas simuladas; trava de escrita só para pacientes de teste. Falta o token do usuário "Integração Painel" |
 | B7 | Conector WhatsApp Cloud API | 🟡 | Webhook assinado testado de ponta a ponta (deduplicação, janela de 24 h, opt-out). Falta o número de teste da Meta |
 | B9 | Claude API e ficha de contexto | 🟡 | Classificação (Haiku 5.5) e rascunho (Sonnet 5.5, com fallback do servidor), custo registrado por chamada. Falta a chave |
@@ -26,7 +26,7 @@ Legenda: ✅ pronto e testado · 🟡 pronto, falta validar com credencial real 
 
 | Código | Entrega | Situação |
 |---|---|---|
-| S1 | Início · fila do dia | ⏳ 03/12 |
+| S1 | Início · fila do dia | ✅ fila única por prazo (conversas pela classificação da IA, sinais, reabordagens, lote de confirmações, exceções), agenda de hoje do espelho do MedX, tempo de resposta do dia |
 | S2 | Conversas com rascunho da IA | ⏳ 04/12 (backend de entrada, classificação, rascunho e envio já pronto) |
 | S5 · S6 · I1 | Objeções, reabordagem, roteiro | — |
 | R1–R4 | Reativação | — |

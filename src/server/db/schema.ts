@@ -197,10 +197,12 @@ export const agendamentos = pgTable(
   {
     medxId: integer().primaryKey(),
     pacienteMedxId: integer(),
+    pacienteNome: text(),
     profissionalId: integer(),
     profissional: text(),
     setorId: integer(),
     tipoId: integer(),
+    tipoNome: text(),
     procedimentoId: integer(),
     inicio: ts().notNull(),
     fim: ts().notNull(),

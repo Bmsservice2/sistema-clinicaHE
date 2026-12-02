@@ -57,6 +57,11 @@ export const DEFINICOES = {
     padrao:
       "Tom acolhedor, direto e próximo, sem formalidade excessiva. A consulta é conjunta: endocrinologia com o Dr. João e nutrição no mesmo dia. Os exames são pedidos antes da 1ª consulta para o paciente chegar com tudo pronto. (Texto provisório: substituir pela versão aprovada pelo Dr. João.)",
   },
+  "atendimento.prazo_resposta_minutos": {
+    descricao: "Prazo para responder uma mensagem do paciente; ordena a fila do dia (S1).",
+    schema: z.number().int().min(1).max(240),
+    padrao: 15,
+  },
   "reativacao.limite_diario": {
     descricao: "Contatos novos por dia na reativação (limite da Meta: 250 até a verificação, depois 2.000).",
     schema: z.number().int().min(0).max(100_000),
