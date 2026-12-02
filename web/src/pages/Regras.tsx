@@ -24,6 +24,9 @@ const ROTULOS: Record<string, string> = {
   "atendimento.prazo_resposta_minutos": "Prazo para responder (minutos)",
   "reativacao.limite_diario": "Reativação: contatos novos por dia",
   "reabordagem.cadencia_dias": "Reabordagem: dias entre envios",
+  "reabordagem.automatica": "Reabordagem automática",
+  "reabordagem.dias_silencio": "Reabordagem: dias de silêncio para entrar",
+  "reabordagem.dias_espera_resposta": "Reabordagem: dias de espera após o último envio",
 };
 
 const CAMPOS_FICHA: Record<string, string> = {

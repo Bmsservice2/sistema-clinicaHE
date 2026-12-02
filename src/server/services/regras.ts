@@ -57,6 +57,21 @@ export const DEFINICOES = {
     padrao:
       "Tom acolhedor, direto e próximo, sem formalidade excessiva. A consulta é conjunta: endocrinologia com o Dr. João e nutrição no mesmo dia. Os exames são pedidos antes da 1ª consulta para o paciente chegar com tudo pronto. (Texto provisório: substituir pela versão aprovada pelo Dr. João.)",
   },
+  "reabordagem.automatica": {
+    descricao: "Coloca em reabordagem, sozinho, quem teve objeção e sumiu e quem deixou o sinal expirar (cada envio ainda passa pela aprovação).",
+    schema: z.boolean(),
+    padrao: true,
+  },
+  "reabordagem.dias_silencio": {
+    descricao: "Dias sem resposta do paciente, depois da última mensagem da clínica, para entrar na reabordagem automática.",
+    schema: z.number().int().min(1).max(30),
+    padrao: 1,
+  },
+  "reabordagem.dias_espera_resposta": {
+    descricao: "Depois do último envio da cadência, quantos dias esperar resposta antes de encerrar como \"sem resposta\".",
+    schema: z.number().int().min(1).max(60),
+    padrao: 5,
+  },
   "atendimento.prazo_resposta_minutos": {
     descricao: "Prazo para responder uma mensagem do paciente; ordena a fila do dia (S1).",
     schema: z.number().int().min(1).max(240),

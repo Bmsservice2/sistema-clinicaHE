@@ -29,7 +29,8 @@ Legenda: ✅ pronto e testado · 🟡 pronto, falta validar com credencial real 
 | S1 | Início · fila do dia | ✅ fila única por prazo (conversas pela classificação da IA, sinais, reabordagens, lote de confirmações, exceções), agenda de hoje do espelho do MedX, tempo de resposta do dia |
 | S2 | Conversas com rascunho da IA | ✅ filas por perfil (clínico só o Dr. João responde), classificação visível, rascunho no campo com trechos da base, enviar como está / editado, outra versão com instrução, descartar, janela de 24 h, ficha lateral (consultas, sinal, consentimento, reabordagem), encaminhar e encerrar. Falta testar com a chave da Claude e o número da Meta |
 | S5 | Banco de quebra de objeções | ✅ curadoria (BMS/direção) → aprovação do Dr. João (pode ajustar ou devolver com motivo), versões, IA usa só o aprovado, revisão não tira a versão do ar, ocorrências detectadas nas conversas, usos e fechamento por resposta, aviso de conteúdo clínico, sugestão da IA, exportação para treinamento |
-| S6 · I1 | Reabordagem, roteiro | — |
+| S6 | Reabordagem | ✅ cadência por regra (2, 5, 15 dias), aprovação por envio (modelo aprovado pela Meta e pelo Dr. João, ou texto livre dentro da janela), pular/adiar/encerrar, entrada automática (objeção sem resposta e sinal expirado) ou pela conversa, para quando o paciente responde, "voltou" com sinal pago ou consulta marcada, opt-out encerra; cadastro e aprovação dos modelos de mensagem com sincronização da Meta (WA_WABA_ID) |
+| I1 | Roteiro de operação | — |
 | R1–R4 | Reativação | — |
 | A1–A6 · P4 | Agenda, sinal, confirmações, pós-venda | — |
 | E1–E4 · P1–P3 | Estoque e aplicação | — (ver novidade de estoque em `docs/medx-api-v1.md`) |

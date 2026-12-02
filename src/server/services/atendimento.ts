@@ -1,12 +1,13 @@
-import { and, arrayOverlaps, eq, sql } from "drizzle-orm";
+import { and, arrayOverlaps, eq, inArray, sql } from "drizzle-orm";
 import { auditar, type Ator } from "../auditoria.js";
 import type { Db } from "../db/client.js";
-import { consentimentos, conversas, mensagens, pacientes, webhookEventos } from "../db/schema.js";
+import { consentimentos, conversas, mensagens, pacientes, reabordagens, templatesWhatsapp, webhookEventos } from "../db/schema.js";
 import type { Env } from "../env.js";
 import { lerWebhookMeta } from "../connectors/whatsapp/cliente.js";
 import type { MedxCliente } from "../connectors/medx/cliente.js";
 import { normalizarTelefone, telefoneLocal, variacoesTelefone } from "../lib/telefone.js";
 import { FILAS, type Fila } from "../queue/fila.js";
+import { renderizarTemplate, templatePronto } from "./templates.js";
 
 const JANELA_MS = 24 * 3600_000;
 
@@ -121,6 +122,11 @@ export async function processarWebhookMeta(db: Db, fila: Fila, medx: MedxCliente
       await registrarOptOut(db, { tipo: "webhook" }, telefone, conv.pacienteId, "mensagem do paciente");
       continue;
     }
+    // Paciente respondeu: a cadência de reabordagem para e a conversa volta para a atendente.
+    await db
+      .update(reabordagens)
+      .set({ status: "respondeu", atualizadaEm: new Date() })
+      .where(and(eq(reabordagens.conversaId, conv.id), inArray(reabordagens.status, ["ativa", "aguarda_aprovacao"])));
     await fila.send(FILAS.iaClassificar, { mensagemId: nova.id }, { singletonKey: `cls:${conv.id}`, singletonSeconds: 5 });
   }
 
@@ -147,6 +153,10 @@ export async function registrarOptOut(db: Db, ator: Ator, telefone: string, paci
       registradoPor: ator.tipo === "usuario" ? ator.usuarioId : null,
     });
   }
+  await db.execute(sql`
+    update ${reabordagens} set status = 'opt_out', encerrada_motivo = 'opt_out', atualizada_em = now()
+    where status in ('ativa','aguarda_aprovacao','respondeu')
+      and conversa_id in (select id from ${conversas} where telefone = ${telefone})`);
   await auditar(db, ator, "lgpd.opt_out", { entidade: "telefone", entidadeId: telefone.slice(-4), dados: { origem } });
 }
 
@@ -203,6 +213,58 @@ export async function enviarTexto(
     entidade: "conversa",
     entidadeId: conv.id,
     dados: { rascunhoId: args.rascunhoId ?? null },
+  });
+  return msg!;
+}
+
+/** Última decisão do contato para a finalidade (opt-out vale até novo consentimento). */
+export async function optOutPara(db: Db, telefone: string, finalidade: string): Promise<boolean> {
+  const [c] = await db
+    .select({ situacao: consentimentos.situacao })
+    .from(consentimentos)
+    .where(and(eq(consentimentos.telefone, telefone), eq(consentimentos.finalidade, finalidade)))
+    .orderBy(sql`${consentimentos.em} desc`)
+    .limit(1);
+  return c?.situacao === "opt_out";
+}
+
+/**
+ * Enfileira um template aprovado (fora da janela de 24 h). Bloqueia quem pediu para sair
+ * da finalidade e respeita a trava de envio do ambiente.
+ */
+export async function enviarTemplate(
+  db: Db,
+  fila: Fila,
+  env: Env,
+  args: { conversaId: string; template: string; parametros: string[]; finalidade: "marketing" | "lembretes" | "reativacao"; usuarioId: string; ip?: string },
+) {
+  const [conv] = await db.select().from(conversas).where(eq(conversas.id, args.conversaId));
+  if (!conv) throw new Error("Conversa não encontrada.");
+  if (conv.optOut || (await optOutPara(db, conv.telefone, args.finalidade))) {
+    throw new EnvioBloqueado("Este contato pediu para não receber esse tipo de mensagem.");
+  }
+  const [t] = await db.select().from(templatesWhatsapp).where(eq(templatesWhatsapp.nome, args.template));
+  if (!t) throw new EnvioBloqueado("Modelo de mensagem não encontrado.");
+  if (!templatePronto(t)) throw new EnvioBloqueado("O modelo precisa estar aprovado pela Meta e pelo Dr. João antes do envio.");
+  conferirModoEnvio(env, conv.telefone);
+  const [msg] = await db
+    .insert(mensagens)
+    .values({
+      conversaId: conv.id,
+      direcao: "saida",
+      tipo: "template",
+      texto: renderizarTemplate(t.corpo, args.parametros),
+      payload: { template: t.nome, idioma: t.idioma, parametros: args.parametros },
+      status: "enviando",
+      enviadaPor: args.usuarioId,
+    })
+    .returning();
+  await db.update(conversas).set({ ultimaMensagemEm: new Date(), status: "aguardando_paciente" }).where(eq(conversas.id, conv.id));
+  await fila.send(FILAS.waEnviar, { mensagemId: msg!.id });
+  await auditar(db, { tipo: "usuario", usuarioId: args.usuarioId, ip: args.ip }, "conversa.enviar_template", {
+    entidade: "conversa",
+    entidadeId: conv.id,
+    dados: { template: t.nome, finalidade: args.finalidade },
   });
   return msg!;
 }

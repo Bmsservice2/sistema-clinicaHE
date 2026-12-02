@@ -505,6 +505,19 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
             <span>Reabordagem</span>
             <b>{d.lateral.reabordagem ? `${d.lateral.reabordagem.passo + 1} de ${d.lateral.reabordagem.totalPassos}` : "—"}</b>
           </div>
+          {!d.lateral.reabordagem && !c.optOut && pode("reabordagem:aprovar") && (
+            <button
+              className="botao"
+              style={{ width: "100%", margin: "6px 0" }}
+              onClick={() =>
+                api("/api/reabordagens", { corpo: { conversaId: c.id, origem: "primeira_consulta" } })
+                  .then(recarregar)
+                  .catch((e: Error) => setErro(e.message))
+              }
+            >
+              Pôr em reabordagem
+            </button>
+          )}
           <div className="linha-kv">
             <span>Aplicações</span>
             <b className="mudo">entra com o T6</b>

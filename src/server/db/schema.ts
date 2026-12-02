@@ -385,6 +385,12 @@ export const objecaoOcorrencias = pgTable(
   (t) => [index().on(t.situacao, t.categoria)],
 );
 
+/**
+ * Reabordagem (S6): quem não fechou entra numa cadência; cada envio passa pela
+ * aprovação da atendente. Status: ativa (esperando a data) · aguarda_aprovacao (envio do
+ * passo pronto) · respondeu (paciente voltou a falar) · voltou (pagou o sinal ou agendou)
+ * · encerrada · opt_out.
+ */
 export const reabordagens = pgTable(
   "reabordagens",
   {
@@ -393,14 +399,40 @@ export const reabordagens = pgTable(
     pacienteId: uuid().references(() => pacientes.id, { onDelete: "set null" }),
     origem: text().notNull(), // primeira_consulta | protocolo | sinal_expirado
     objecaoId: uuid().references(() => objecoes.id, { onDelete: "set null" }),
+    objecaoCategoria: text(),
+    /** Resposta do banco usada na conversa (número #N da objeção). */
+    respostaNumero: integer(),
+    cobrancaId: uuid(),
     passo: integer().notNull().default(0),
     totalPassos: integer().notNull().default(3),
+    /** Dias entre envios, fixados na criação (regra reabordagem.cadencia_dias). */
+    cadenciaDias: integer().array(),
     proximoEnvioEm: ts(),
-    status: text().notNull().default("ativa"), // ativa | aguarda_aprovacao | voltou | encerrada | opt_out
+    ultimoEnvioEm: ts(),
+    status: text().notNull().default("ativa"),
+    encerradaMotivo: text(),
+    automatica: boolean().notNull().default(false),
+    criadaPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
     criadaEm: agora(),
     atualizadaEm: agora(),
   },
-  (t) => [index().on(t.status, t.proximoEnvioEm)],
+  (t) => [index().on(t.status, t.proximoEnvioEm), index().on(t.conversaId)],
+);
+
+export const reabordagemEnvios = pgTable(
+  "reabordagem_envios",
+  {
+    id: id(),
+    reabordagemId: uuid().notNull().references(() => reabordagens.id, { onDelete: "cascade" }),
+    passo: integer().notNull(),
+    situacao: text().notNull(), // enviado | pulado
+    mensagemId: uuid().references(() => mensagens.id, { onDelete: "set null" }),
+    template: text(),
+    texto: text(),
+    decididoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    em: agora(),
+  },
+  (t) => [index().on(t.reabordagemId)],
 );
 
 export const templatesWhatsapp = pgTable("templates_whatsapp", {
@@ -410,6 +442,9 @@ export const templatesWhatsapp = pgTable("templates_whatsapp", {
   corpo: text().notNull(),
   statusMeta: text(), // APPROVED | PENDING | REJECTED
   aprovadoDrJoao: boolean().notNull().default(false),
+  /** Onde o modelo é usado: reabordagem | lembrete | reativacao | outro. */
+  uso: text().notNull().default("reabordagem"),
+  aprovadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
   atualizadoEm: agora(),
 });
 

@@ -32,6 +32,8 @@ const schema = z.object({
   // WhatsApp Cloud API (Meta)
   WA_GRAPH_VERSION: z.string().default("v23.0"),
   WA_PHONE_NUMBER_ID: z.string().optional(),
+  /** Conta do WhatsApp Business (WABA): para sincronizar o status dos templates. */
+  WA_WABA_ID: z.string().optional(),
   WA_ACCESS_TOKEN: z.string().optional(),
   WA_APP_SECRET: z.string().optional(),
   WA_VERIFY_TOKEN: z.string().optional(),

@@ -7,6 +7,7 @@ import { conferirModoEnvio, EnvioBloqueado, processarWebhookMeta } from "../serv
 import { verificarConectores } from "../services/conectores.js";
 import { classificarMensagem, gerarRascunho } from "../services/ia.js";
 import { processarWebhookMp } from "../services/pagamentos.js";
+import { rotinaReabordagem } from "../services/reabordagem.js";
 import { sincronizarAgenda } from "../services/sincronizacao.js";
 import type { Contexto } from "../web/contexto.js";
 
@@ -65,7 +66,11 @@ export async function iniciarWorker(ctx: Contexto) {
       try {
         if (!c.whatsapp) throw new EnvioBloqueado("WhatsApp não configurado.");
         conferirModoEnvio(env, conv.telefone);
-        const r = await c.whatsapp.enviar({ tipo: "texto", para: conv.telefone, texto: m.texto ?? "" });
+        const p = m.payload as { template?: string; idioma?: string; parametros?: string[] } | null;
+        const r =
+          m.tipo === "template" && p?.template
+            ? await c.whatsapp.enviar({ tipo: "template", para: conv.telefone, nome: p.template, idioma: p.idioma, parametros: p.parametros })
+            : await c.whatsapp.enviar({ tipo: "texto", para: conv.telefone, texto: m.texto ?? "" });
         await db.update(mensagens).set({ waMessageId: r.waMessageId, status: "enviada", erro: null }).where(eq(mensagens.id, m.id));
       } catch (e) {
         if (e instanceof EnvioBloqueado || (e instanceof WhatsappErro && e.definitivo)) {
@@ -82,6 +87,10 @@ export async function iniciarWorker(ctx: Contexto) {
     if (c.medx) await sincronizarAgenda(db, c.medx);
   });
   await trabalhar(FILAS.saudeConectores, () => verificarConectores(db, env, c));
+  await trabalhar(FILAS.reabordagemRotina, async () => {
+    const r = await rotinaReabordagem(db);
+    if (r.criadas || r.voltaram || r.paraAprovar) console.log("[reabordagem]", r);
+  });
   await trabalhar(FILAS.limpeza, async () => {
     await limparSessoesVencidas(db);
     // Corpo cru dos webhooks guardado por 90 dias.
@@ -94,6 +103,7 @@ export async function iniciarWorker(ctx: Contexto) {
   await fila.schedule(FILAS.saudeConectores, "*/5 * * * *", {}, { tz });
   await fila.schedule(FILAS.medxSincAgenda, "*/10 6-21 * * *", {}, { tz });
   await fila.schedule(FILAS.limpeza, "30 3 * * *", {}, { tz });
+  await fila.schedule(FILAS.reabordagemRotina, "5 7-20 * * *", {}, { tz });
   await fila.send(FILAS.saudeConectores, {}, { singletonKey: "saude", singletonSeconds: 30 });
 
   console.log("[worker] filas e rotinas ativas");

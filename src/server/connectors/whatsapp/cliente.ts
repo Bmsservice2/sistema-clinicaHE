@@ -93,6 +93,20 @@ export class WhatsappCliente {
     });
   }
 
+  /** Templates da conta (WABA), com status de aprovação da Meta. */
+  async templates(wabaId: string) {
+    const out: { name: string; status: string; category: string; language: string; components?: { type: string; text?: string }[] }[] = [];
+    let url: string | null = `https://graph.facebook.com/${this.o.graphVersion}/${wabaId}/message_templates?fields=name,status,category,language,components&limit=100`;
+    while (url) {
+      const res = await (this.o.fetch ?? fetch)(url, { headers: { authorization: `Bearer ${this.o.accessToken}` } });
+      if (!res.ok) throw new WhatsappErro(res.status, undefined, `HTTP ${res.status} ao listar templates`);
+      const j = (await res.json()) as { data: typeof out; paging?: { next?: string } };
+      out.push(...j.data);
+      url = j.paging?.next ?? null;
+    }
+    return out;
+  }
+
   /** Saúde do conector: lê o próprio número (nome verificado, qualidade, limite). */
   async numero() {
     const res = await (this.o.fetch ?? fetch)(

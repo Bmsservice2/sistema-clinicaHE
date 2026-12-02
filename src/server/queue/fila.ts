@@ -12,6 +12,7 @@ export const FILAS = {
   mpProcessar: "mp.processar-webhook",
   medxSincAgenda: "medx.sinc-agenda",
   medxSincContatos: "medx.sinc-contatos",
+  reabordagemRotina: "reabordagem.rotina",
   saudeConectores: "sistema.saude-conectores",
   limpeza: "sistema.limpeza",
   falhas: "sistema.falhas",

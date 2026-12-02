@@ -189,7 +189,7 @@ export async function detalharConversa(db: Db, u: Usuario, id: string) {
     db
       .select()
       .from(reabordagens)
-      .where(and(eq(reabordagens.conversaId, c.id), inArray(reabordagens.status, ["ativa", "aguarda_aprovacao"])))
+      .where(and(eq(reabordagens.conversaId, c.id), inArray(reabordagens.status, ["ativa", "aguarda_aprovacao", "respondeu"])))
       .limit(1),
   ]);
 
