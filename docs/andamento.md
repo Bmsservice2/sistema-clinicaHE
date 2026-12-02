@@ -27,7 +27,7 @@ Legenda: ✅ pronto e testado · 🟡 pronto, falta validar com credencial real 
 | Código | Entrega | Situação |
 |---|---|---|
 | S1 | Início · fila do dia | ✅ fila única por prazo (conversas pela classificação da IA, sinais, reabordagens, lote de confirmações, exceções), agenda de hoje do espelho do MedX, tempo de resposta do dia |
-| S2 | Conversas com rascunho da IA | ⏳ 04/12 (backend de entrada, classificação, rascunho e envio já pronto) |
+| S2 | Conversas com rascunho da IA | ✅ filas por perfil (clínico só o Dr. João responde), classificação visível, rascunho no campo com trechos da base, enviar como está / editado, outra versão com instrução, descartar, janela de 24 h, ficha lateral (consultas, sinal, consentimento, reabordagem), encaminhar e encerrar. Falta testar com a chave da Claude e o número da Meta |
 | S5 · S6 · I1 | Objeções, reabordagem, roteiro | — |
 | R1–R4 | Reativação | — |
 | A1–A6 · P4 | Agenda, sinal, confirmações, pós-venda | — |

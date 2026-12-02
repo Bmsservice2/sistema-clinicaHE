@@ -15,6 +15,13 @@
       "when": 1796235710958,
       "tag": "0001_agenda_nomes",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796236115544,
+      "tag": "0002_conversa_classificacao",
+      "breakpoints": true
     }
   ]
 }

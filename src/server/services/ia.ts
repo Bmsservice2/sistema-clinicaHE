@@ -51,7 +51,12 @@ export async function classificarMensagem(db: Db, fila: Fila, claude: ClaudeClie
     const destino = filaPara(resultado);
     await db
       .update(conversas)
-      .set({ classificacao: resultado.categoria, classificadaEm: new Date(), ...(destino ? { fila: destino } : {}) })
+      .set({
+        classificacao: resultado.categoria,
+        classificacaoDetalhe: { objecao: resultado.objecao, urgente: resultado.urgente, resumo: resultado.resumo },
+        classificadaEm: new Date(),
+        ...(destino ? { fila: destino } : {}),
+      })
       .where(eq(conversas.id, conv.id));
     await auditar(db, { tipo: "ia" }, "ia.classificou", { entidade: "conversa", entidadeId: conv.id, dados: { categoria: resultado.categoria, objecao: resultado.objecao } });
     if (resultado.categoria !== "opt_out" && resultado.categoria !== "outro") {

@@ -1,0 +1,1 @@
+ALTER TABLE "conversas" ADD COLUMN "classificacao_detalhe" jsonb;

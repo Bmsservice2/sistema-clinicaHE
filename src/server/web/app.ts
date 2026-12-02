@@ -10,6 +10,7 @@ import Fastify from "fastify";
 import { carregarSessao, ErroHttp, type Contexto } from "./contexto.js";
 import { rotasAdmin } from "./routes/admin.js";
 import { rotasAuth } from "./routes/auth.js";
+import { rotasConversas } from "./routes/conversas.js";
 import { rotasInicio } from "./routes/inicio.js";
 import { rotasWebhooks } from "./routes/webhooks.js";
 
@@ -76,6 +77,7 @@ export async function criarApp(ctx: Contexto) {
   rotasAuth(app, ctx);
   rotasAdmin(app, ctx);
   rotasInicio(app, ctx);
+  rotasConversas(app, ctx);
   rotasWebhooks(app, ctx);
 
   // Painel (SPA) servido pelo mesmo processo.

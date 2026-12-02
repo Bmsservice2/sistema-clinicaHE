@@ -253,6 +253,8 @@ export const conversas = pgTable(
     fila: filaEnum().notNull().default("recepcao"),
     status: text().notNull().default("aberta"), // aberta | aguardando_paciente | encerrada
     classificacao: text(),
+    /** { objecao, urgente, resumo } da última classificação. */
+    classificacaoDetalhe: jsonb(),
     classificadaEm: ts(),
     ultimaEntradaEm: ts(),
     ultimaMensagemEm: ts(),
