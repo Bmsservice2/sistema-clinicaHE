@@ -164,6 +164,38 @@ export class ClaudeCliente {
     return { resultado: r.parsed_output, uso: u };
   }
 
+  /**
+   * Sugestão de resposta para o banco de objeções (S5). Sem dado de paciente:
+   * só a voz e as regras da clínica. O texto ainda passa pela aprovação do Dr. João.
+   */
+  async sugerirRespostaObjecao(args: { base: string; categoria: string; gatilho: string; atual?: string | null }): Promise<{ texto: string; uso: UsoIa }> {
+    const inicio = Date.now();
+    const r = await this.client.beta.messages.parse({
+      model: this.modelos.rascunho,
+      max_tokens: 1024,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system: [
+        { type: "text", text: SISTEMA_OBJECAO },
+        { type: "text", text: `<base_da_clinica>\n${args.base}\n</base_da_clinica>`, cache_control: { type: "ephemeral" } },
+      ],
+      messages: [
+        {
+          role: "user",
+          content: [
+            `<categoria>${args.categoria}</categoria>`,
+            `<o_paciente_diz>${args.gatilho}</o_paciente_diz>`,
+            args.atual ? `<resposta_atual>${args.atual}</resposta_atual>\nMelhore a resposta atual mantendo o sentido.` : "Escreva a resposta.",
+          ].join("\n"),
+        },
+      ],
+      output_config: { effort: "low", format: betaZodOutputFormat(z.object({ texto: z.string() })) },
+    });
+    const u = uso(r.model ?? this.modelos.rascunho, r.usage, inicio, r.stop_reason);
+    if (r.stop_reason === "refusal" || !r.parsed_output) throw new IaRecusou(u);
+    return { texto: r.parsed_output.texto, uso: u };
+  }
+
   /** Saúde do conector sem gastar tokens. */
   async saude() {
     const m = await this.client.models.retrieve(this.modelos.rascunho);
@@ -196,3 +228,12 @@ Regras:
 - Mensagens curtas, naturais de WhatsApp, em português do Brasil, tratando o paciente pelo primeiro nome quando houver.
 - Em objeções, adapte a resposta aprovada da base para a conversa, sem mudar o sentido nem prometer o que não está nela.
 - Em trechos_usados, liste os identificadores entre colchetes dos trechos da base que você usou (ex.: "regra:sinal", "objecao:3").`;
+
+const SISTEMA_OBJECAO = `Você escreve respostas-padrão de WhatsApp para objeções comuns de pacientes da Clínica HE Performance, na voz do Dr. João. A resposta entra num banco revisado e aprovado pelo Dr. João e depois é adaptada a cada conversa.
+
+Regras:
+- Curta (2 a 4 frases), acolhedora, sem pressão e sem prometer resultado.
+- Use só fatos que estão na base da clínica. Não invente valores, descontos, prazos ou condições.
+- Nunca inclua conteúdo clínico: dose, medicação, diagnóstico, efeito colateral ou interpretação de exame.
+- Termine com um próximo passo simples (ex.: oferecer segurar um horário).
+- Não use o nome do paciente (a resposta é um modelo).`;

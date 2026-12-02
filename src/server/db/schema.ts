@@ -9,6 +9,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigserial,
+  serial,
   boolean,
   date,
   index,
@@ -329,18 +330,31 @@ export const iaChamadas = pgTable(
   (t) => [index().on(t.em)],
 );
 
+/**
+ * Banco de quebra de objeções (S5). `resposta` é o texto aprovado pelo Dr. João, o único
+ * que a IA usa; `proposta` é a versão nova esperando aprovação (não tira a atual do ar).
+ */
 export const objecoes = pgTable("objecoes", {
   id: id(),
+  /** Número fixo (#1, #2…) citado pelos rascunhos em "objecao:N". */
+  numero: serial().notNull().unique(),
   categoria: text().notNull(), // preco | decisao | agenda | distancia | convenio | outra
   gatilho: text().notNull(), // como o paciente costuma dizer
   resposta: text(),
-  versao: integer().notNull().default(1),
+  proposta: text(),
+  versao: integer().notNull().default(0),
   status: text().notNull().default("curadoria"), // curadoria | aguarda_aprovacao | aprovada | arquivada
   regra: text(), // ex.: "sem conteúdo clínico"
+  origem: text(), // equipe | conversa | ia
+  motivoDevolucao: text(),
   aprovadaPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
   aprovadaEm: ts(),
+  enviadaPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+  enviadaEm: ts(),
+  /** Sem uso: usos e fechamentos são calculados dos rascunhos e cobranças. */
   usos: integer().notNull().default(0),
   fechamentos: integer().notNull().default(0),
+  criadaPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
   criadaEm: agora(),
   atualizadaEm: agora(),
 });
@@ -351,8 +365,25 @@ export const objecaoVersoes = pgTable("objecao_versoes", {
   versao: integer().notNull(),
   resposta: text().notNull(),
   autorId: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+  aprovadaPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
   em: agora(),
 });
+
+/** Cada objeção que a IA detecta nas conversas: alimenta a curadoria. */
+export const objecaoOcorrencias = pgTable(
+  "objecao_ocorrencias",
+  {
+    id: id(),
+    conversaId: uuid().references(() => conversas.id, { onDelete: "cascade" }),
+    mensagemId: uuid().references(() => mensagens.id, { onDelete: "set null" }).unique(),
+    categoria: text().notNull(),
+    texto: text().notNull(),
+    objecaoId: uuid().references(() => objecoes.id, { onDelete: "set null" }),
+    situacao: text().notNull().default("nova"), // nova | vinculada | virou_objecao | ignorada
+    em: agora(),
+  },
+  (t) => [index().on(t.situacao, t.categoria)],
+);
 
 export const reabordagens = pgTable(
   "reabordagens",

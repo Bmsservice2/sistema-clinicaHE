@@ -22,6 +22,13 @@
       "when": 1796236115544,
       "tag": "0002_conversa_classificacao",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796237985882,
+      "tag": "0003_objecoes",
+      "breakpoints": true
     }
   ]
 }

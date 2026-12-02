@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { agendamentos, cobrancas, conversas, excecoes, mensagens, pacientes, rascunhos, reabordagens, sincronizacoes } from "../db/schema.js";
+import { agendamentos, cobrancas, conversas, excecoes, mensagens, objecoes, pacientes, rascunhos, reabordagens, sincronizacoes } from "../db/schema.js";
 import { horaDoDia, inicioDoDia } from "../lib/datas.js";
 import { lerRegra } from "./regras.js";
 
@@ -19,6 +19,7 @@ export type TipoItem =
   | "conversa"
   | "reabordagem"
   | "lote"
+  | "aprovacao"
   | "excecao";
 
 export interface ItemFila {
@@ -49,6 +50,7 @@ export interface DadosFila {
   cobrancas: { id: string; nome: string; valor: string; status: string; expiraEm: Date | null }[];
   reabordagens: { id: string; nome: string; origem: string; passo: number; totalPassos: number; proximoEnvioEm: Date | null }[];
   confirmacoesAmanha: number;
+  objecoesAguardando?: number;
   excecoes: { id: string; titulo: string; detalhe: string | null; tentativas: number; criadaEm: Date }[];
 }
 
@@ -127,6 +129,17 @@ export function montarFila(d: DadosFila, agora: Date, prazoRespostaMin: number):
     });
   }
 
+  if (d.objecoesAguardando) {
+    itens.push({
+      id: "aprovacao:objecoes",
+      tipo: "aprovacao",
+      titulo: "Respostas de objeção para aprovar",
+      detalhe: `${d.objecoesAguardando} ${d.objecoesAguardando === 1 ? "resposta aguardando" : "respostas aguardando"} o Dr. João`,
+      prazo: horaDoDia(agora, 18).toISOString(),
+      acao: { rotulo: "Revisar", destino: "/objecoes" },
+    });
+  }
+
   for (const e of d.excecoes) {
     itens.push({
       id: `excecao:${e.id}`,
@@ -157,7 +170,7 @@ export function situacaoNaAgenda(a: { status: number; confirmacao: string | null
 }
 
 /** Carrega tudo do banco para a S1. */
-export async function carregarInicio(db: Db, agora = new Date()) {
+export async function carregarInicio(db: Db, opts: { aprovaObjecoes?: boolean } = {}, agora = new Date()) {
   const prazoMin = await lerRegra(db, "atendimento.prazo_resposta_minutos");
   const hoje = inicioDoDia(agora);
   const amanha = inicioDoDia(agora, 1);
@@ -259,8 +272,13 @@ export async function carregarInicio(db: Db, agora = new Date()) {
       ) r on true`),
   ]);
 
+  const objecoesAguardando = opts.aprovaObjecoes
+    ? ((await db.select({ n: sql<number>`count(*)::int` }).from(objecoes).where(eq(objecoes.status, "aguarda_aprovacao")))[0]?.n ?? 0)
+    : 0;
+
   const fila = montarFila(
     {
+      objecoesAguardando,
       conversas: convs,
       cobrancas: cobs,
       reabordagens: reabs,

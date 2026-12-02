@@ -6,6 +6,7 @@ import { IaRecusou, type Classificacao, type ClaudeCliente, type Turno, type Uso
 import { BLOCOS_PARA_IA, montarFicha } from "../connectors/claude/ficha.js";
 import type { MedxCliente } from "../connectors/medx/cliente.js";
 import { FILAS, type Fila } from "../queue/fila.js";
+import { condicaoEmUso, registrarOcorrencia } from "./objecoes.js";
 import { lerRegra } from "./regras.js";
 
 async function registrar(db: Db, finalidade: string, conversaId: string | null, u: UsoIa | null, extra: { camposFicha?: string[]; erro?: string } = {}) {
@@ -58,6 +59,9 @@ export async function classificarMensagem(db: Db, fila: Fila, claude: ClaudeClie
         ...(destino ? { fila: destino } : {}),
       })
       .where(eq(conversas.id, conv.id));
+    if (resultado.categoria === "objecao" && m.texto) {
+      await registrarOcorrencia(db, { conversaId: conv.id, mensagemId: m.id, categoria: resultado.objecao ?? "outra", texto: m.texto });
+    }
     await auditar(db, { tipo: "ia" }, "ia.classificou", { entidade: "conversa", entidadeId: conv.id, dados: { categoria: resultado.categoria, objecao: resultado.objecao } });
     if (resultado.categoria !== "opt_out" && resultado.categoria !== "outro") {
       await fila.send(FILAS.iaRascunhar, { conversaId: conv.id, mensagemId, classificacao: resultado });
@@ -76,12 +80,12 @@ export async function montarBase(db: Db) {
     lerRegra(db, "sinal.validade_horas"),
     lerRegra(db, "consulta.valor"),
   ]);
-  const aprovadas = await db.select().from(objecoes).where(eq(objecoes.status, "aprovada")).orderBy(asc(objecoes.criadaEm));
+  const aprovadas = await db.select().from(objecoes).where(condicaoEmUso).orderBy(asc(objecoes.numero));
   return [
     `[voz] ${voz}`,
     `[regra:sinal] Para confirmar a consulta é cobrado um sinal de ${sinal}% pelo Pix, válido por ${validade} h. Sem o pagamento no prazo a vaga volta para a agenda.`,
     valor != null ? `[regra:valor] Valor da consulta: R$ ${valor.toFixed(2).replace(".", ",")}.` : `[regra:valor] Valor da consulta: a recepção informa (não citar valor).`,
-    ...aprovadas.map((o, i) => `[objecao:${i + 1}] (${o.categoria}) Quando o paciente diz algo como "${o.gatilho}": ${o.resposta}`),
+    ...aprovadas.map((o) => `[objecao:${o.numero}] (${o.categoria}) Quando o paciente diz algo como "${o.gatilho}": ${o.resposta}`),
   ].join("\n");
 }
 

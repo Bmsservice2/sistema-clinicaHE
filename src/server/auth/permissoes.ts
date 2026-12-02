@@ -50,7 +50,8 @@ export type Permissao = (typeof PERMISSOES)[number];
 const MATRIZ: Record<Perfil, { telas: Tela[]; permissoes: Permissao[] }> = {
   admin: {
     telas: Object.keys(TELAS) as Tela[],
-    permissoes: [...PERMISSOES],
+    // A BMS faz a curadoria; quem aprova a resposta de objeção é o Dr. João (direção).
+    permissoes: PERMISSOES.filter((p) => p !== "objecoes:aprovar"),
   },
   direcao: {
     telas: ["inicio", "conversas", "agenda", "confirmacoes", "objecoes", "reabordagem", "reativacao", "aplicacoes", "estoque", "financeiro", "direcao", "integracoes"],
