@@ -25,7 +25,7 @@ export function criarConectores(env: Env, db: Db) {
     claude: env.ANTHROPIC_API_KEY
       ? new ClaudeCliente(env.ANTHROPIC_API_KEY, { classificacao: env.CLAUDE_MODELO_CLASSIFICACAO, rascunho: env.CLAUDE_MODELO_RASCUNHO })
       : null,
-    mercadopago: env.MP_ACCESS_TOKEN ? new MercadoPagoCliente({ accessToken: env.MP_ACCESS_TOKEN }) : null,
+    mercadopago: env.MP_ACCESS_TOKEN ? new MercadoPagoCliente({ accessToken: env.MP_ACCESS_TOKEN, baseUrl: env.MP_BASE_URL }) : null,
     gmail:
       env.GMAIL_CLIENT_ID && env.GMAIL_CLIENT_SECRET && env.GMAIL_REFRESH_TOKEN
         ? new GmailCliente({ clientId: env.GMAIL_CLIENT_ID, clientSecret: env.GMAIL_CLIENT_SECRET, refreshToken: env.GMAIL_REFRESH_TOKEN })

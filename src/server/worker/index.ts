@@ -7,6 +7,7 @@ import { conferirModoEnvio, EnvioBloqueado, processarWebhookMeta } from "../serv
 import { verificarConectores } from "../services/conectores.js";
 import { classificarMensagem, gerarRascunho } from "../services/ia.js";
 import { processarWebhookMp } from "../services/pagamentos.js";
+import { rotinaSinal } from "../services/agenda.js";
 import { rotinaReabordagem } from "../services/reabordagem.js";
 import { montarBaseReativacao, rotinaReativacao } from "../services/reativacao.js";
 import { lancarNoMedx, lerCaixaDeCobrancas, sincronizarRelatorioMp } from "../services/financeiro.js";
@@ -21,6 +22,7 @@ const TITULOS: Partial<Record<NomeFila, string>> = {
   [FILAS.iaRascunhar]: "Claude · rascunho",
   [FILAS.medxSincAgenda]: "MedX · sincronização da agenda",
   [FILAS.reativacaoBase]: "Reativação · montagem da base pelo MedX",
+  [FILAS.agendaSinal]: "Agenda · conferência do sinal e confirmação no MedX",
   [FILAS.financeiroEmail]: "Financeiro · leitura do e-mail de cobranças",
   [FILAS.financeiroMedx]: "Financeiro · lançamento da conta paga no MedX",
   [FILAS.financeiroRelatorioMp]: "Financeiro · relatório do Mercado Pago",
@@ -52,7 +54,19 @@ export async function iniciarWorker(ctx: Contexto) {
   }
 
   await trabalhar<{ eventoId: string }>(FILAS.waProcessar, (d) => processarWebhookMeta(db, fila, c.medx, d.eventoId), 4);
-  await trabalhar<{ eventoId: string }>(FILAS.mpProcessar, (d) => processarWebhookMp(db, c.mercadopago, d.eventoId), 2);
+  await trabalhar<{ eventoId: string }>(
+    FILAS.mpProcessar,
+    async (d) => {
+      const r = await processarWebhookMp(db, c.mercadopago, d.eventoId);
+      // Pago: confirma no MedX já, sem esperar a rotina.
+      if (r?.status === "paga") await fila.send(FILAS.agendaSinal, {}, { singletonKey: "sinal", singletonSeconds: 5 });
+    },
+    2,
+  );
+  await trabalhar(FILAS.agendaSinal, async () => {
+    const r = await rotinaSinal(db, { medx: c.medx, escrita: c.medxEscrita, mp: c.mercadopago });
+    if (r.confirmadas || r.expiradas) console.log("[sinal]", r);
+  });
   await trabalhar<{ mensagemId: string }>(FILAS.iaClassificar, (d) => classificarMensagem(db, fila, c.claude, d.mensagemId), 4);
   await trabalhar<{ conversaId: string; mensagemId?: string; classificacao?: never; instrucao?: string }>(
     FILAS.iaRascunhar,
@@ -129,6 +143,7 @@ export async function iniciarWorker(ctx: Contexto) {
   await fila.schedule(FILAS.medxSincAgenda, "*/10 6-21 * * *", {}, { tz });
   await fila.schedule(FILAS.limpeza, "30 3 * * *", {}, { tz });
   await fila.schedule(FILAS.reabordagemRotina, "5 7-20 * * *", {}, { tz });
+  await fila.schedule(FILAS.agendaSinal, "*/5 * * * *", {}, { tz });
   await fila.schedule(FILAS.reativacaoRotina, "20 7-21 * * *", {}, { tz });
   if (c.medx) await fila.schedule(FILAS.reativacaoBase, "30 2 * * *", {}, { tz });
   if (c.gmail) await fila.schedule(FILAS.financeiroEmail, "*/30 7-20 * * *", {}, { tz });

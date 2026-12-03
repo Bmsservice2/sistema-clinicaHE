@@ -264,6 +264,19 @@ table.tabela { width: 100%; border-collapse: collapse; }
 .calendario-barras i { display: block; background: var(--azul); }
 .calendario-barras i.socia { background: #8b6cc7; }
 
+/* ── agenda e sinal (S3) ── */
+.regra-sinal { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; background: var(--azul-claro); color: #18487f; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 13px; }
+.quadro { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.quadro-coluna { background: #eef1f5; border-radius: 12px; padding: 10px; min-height: 120px; }
+.quadro-coluna h3 { font-size: 13px; margin: 2px 4px 8px; display: flex; gap: 6px; align-items: center; }
+.cartao-sinal { background: #fff; border: 1px solid var(--linha); border-radius: 10px; padding: 10px; margin-bottom: 8px; box-shadow: var(--sombra); }
+.horarios { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.horarios-dia { border: 1px solid var(--linha); border-radius: 10px; padding: 8px; }
+.horarios-dia > b { display: block; font-size: 13px; margin-bottom: 6px; text-transform: capitalize; }
+.horarios-dia > div { display: flex; flex-wrap: wrap; gap: 4px; }
+@media (max-width: 1100px) { .quadro { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .quadro { grid-template-columns: 1fr; } }
+
 /* ── entrada ── */
 .tela-entrada { min-height: 100%; display: grid; place-items: center; padding: 24px 16px; background: linear-gradient(160deg, var(--navy) 0%, #143766 100%); }
 .caixa-entrada { width: 100%; max-width: 380px; background: #fff; border-radius: 16px; padding: 28px 24px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); }

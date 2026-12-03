@@ -9,6 +9,7 @@ import { sql } from "drizzle-orm";
 import Fastify from "fastify";
 import { carregarSessao, ErroHttp, type Contexto } from "./contexto.js";
 import { rotasAdmin } from "./routes/admin.js";
+import { rotasAgenda } from "./routes/agenda.js";
 import { rotasAuth } from "./routes/auth.js";
 import { rotasConversas } from "./routes/conversas.js";
 import { rotasFinanceiro } from "./routes/financeiro.js";
@@ -92,6 +93,7 @@ export async function criarApp(ctx: Contexto) {
   rotasReabordagem(app, ctx);
   rotasReativacao(app, ctx);
   rotasFinanceiro(app, ctx);
+  rotasAgenda(app, ctx);
   rotasWebhooks(app, ctx);
 
   // Painel (SPA) servido pelo mesmo processo.

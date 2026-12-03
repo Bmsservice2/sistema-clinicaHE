@@ -69,10 +69,13 @@ export class MercadoPagoErro extends Error {
 const reais = (v: number) => v.toFixed(2);
 
 export class MercadoPagoCliente {
-  constructor(private o: { accessToken: string; fetch?: typeof fetch }) {}
+  constructor(private o: { accessToken: string; baseUrl?: string; fetch?: typeof fetch }) {}
+  private get base() {
+    return this.o.baseUrl ?? "https://api.mercadopago.com";
+  }
 
   private async chamar<R>(metodo: "GET" | "POST", rota: string, corpo?: unknown, chaveIdem?: string): Promise<R> {
-    const res = await (this.o.fetch ?? fetch)(`https://api.mercadopago.com${rota}`, {
+    const res = await (this.o.fetch ?? fetch)(`${this.base}${rota}`, {
       method: metodo,
       headers: {
         authorization: `Bearer ${this.o.accessToken}`,
@@ -132,7 +135,7 @@ export class MercadoPagoCliente {
     return this.chamar<{ file_name: string; date_created?: string; status?: string; begin_date?: string; end_date?: string }[]>("GET", "/v1/account/release_report/list");
   }
   async baixarRelatorio(nome: string): Promise<string> {
-    const res = await (this.o.fetch ?? fetch)(`https://api.mercadopago.com/v1/account/release_report/${encodeURIComponent(nome)}`, {
+    const res = await (this.o.fetch ?? fetch)(`${this.base}/v1/account/release_report/${encodeURIComponent(nome)}`, {
       headers: { authorization: `Bearer ${this.o.accessToken}` },
       signal: AbortSignal.timeout(60_000),
     });

@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { api, ErroApi, NOMES_PERFIL, type Eu } from "./api";
 import "./estilo.css";
+import { Agenda } from "./pages/Agenda";
 import { Auditoria } from "./pages/Auditoria";
 import { EmBreve } from "./pages/EmBreve";
 import { Entrar, TrocarSenha } from "./pages/Entrar";
@@ -96,12 +97,13 @@ function Painel({ eu }: { eu: Eu }) {
           <Route path="/reabordagem" element={<Reabordagem pode={pode} />} />
           <Route path="/reativacao" element={<Reativacao />} />
           <Route path="/financeiro" element={<Financeiro pode={pode} />} />
+          <Route path="/agenda" element={<Agenda pode={pode} />} />
           <Route path="/integracoes" element={<Integracoes pode={pode} />} />
           <Route path="/regras" element={<Regras pode={pode} />} />
           <Route path="/usuarios" element={<Usuarios eu={eu} />} />
           <Route path="/auditoria" element={<Auditoria />} />
           {eu.telas
-            .filter((t) => !["integracoes", "inicio", "conversas", "objecoes", "reabordagem", "reativacao", "financeiro"].includes(t.chave))
+            .filter((t) => !["integracoes", "inicio", "conversas", "objecoes", "reabordagem", "reativacao", "financeiro", "agenda"].includes(t.chave))
             .map((t) => (
               <Route key={t.chave} path={`/${t.chave}`} element={<EmBreve tela={t} />} />
             ))}

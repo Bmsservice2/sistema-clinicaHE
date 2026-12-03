@@ -15,6 +15,7 @@ export const FILAS = {
   reabordagemRotina: "reabordagem.rotina",
   reativacaoBase: "reativacao.base",
   reativacaoRotina: "reativacao.rotina",
+  agendaSinal: "agenda.sinal",
   financeiroEmail: "financeiro.email",
   financeiroMedx: "financeiro.lancar-medx",
   financeiroRelatorioMp: "financeiro.relatorio-mp",

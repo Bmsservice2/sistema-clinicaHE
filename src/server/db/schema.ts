@@ -467,6 +467,18 @@ export const cobrancas = pgTable(
     payload: jsonb(),
     criadaPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
     criadaEm: agora(),
+    // A2 · pré-reserva no MedX ligada ao sinal
+    pacienteMedxId: integer(),
+    pacienteNome: text(),
+    agendaInicio: ts(),
+    profissionalId: integer(),
+    profissionalNome: text(),
+    /** pre_reserva · confirmada · cancelada · bloqueada · falhou */
+    medxSituacao: text(),
+    medxErro: text(),
+    confirmadaEm: ts(),
+    canceladaEm: ts(),
+    conferidaEm: ts(),
   },
   (t) => [index().on(t.status, t.expiraEm)],
 );

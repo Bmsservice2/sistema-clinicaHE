@@ -54,6 +54,9 @@ const schema = z.object({
   MP_ACCESS_TOKEN: z.string().optional(),
   MP_WEBHOOK_SECRET: z.string().optional(),
   MP_COBRANCA: modo.default("desligado"),
+  /** E-mail usado como pagador do Pix quando o paciente não informa o dele (a Orders API exige). */
+  MP_EMAIL_PAGADOR_PADRAO: z.string().email().optional(),
+  MP_BASE_URL: z.string().url().optional(),
 });
 
 export type Env = z.infer<typeof schema>;
