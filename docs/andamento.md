@@ -34,5 +34,5 @@ Legenda: ✅ pronto e testado · 🟡 pronto, falta validar com credencial real 
 | R1–R4 | Reativação | ✅ base sem retorno pela agenda do MedX (12 meses atrás × 6 meses à frente), segmentos A/B/C e prioridade pela última consulta, exclusões com motivo (consulta marcada, consultou há pouco, sem telefone, opt-out, conversa recente); lote do dia com modelo aprovado e frase da IA (ou padrão), edição e retirada por contato, aprovação do lote, limite diário da Meta, base legal registrada em cada envio (D4); respostas classificadas; funil e consultas retomadas × ticket médio. Testado com MedX simulado; falta o token real |
 | A1–A6 · P4 | Agenda, sinal, confirmações, pós-venda | — |
 | E1–E4 · P1–P3 | Estoque e aplicação | — (ver novidade de estoque em `docs/medx-api-v1.md`) |
-| C1–C5 | Financeiro | — |
+| C1–C5 | Financeiro | ✅ contas lidas do Gmail pela IA com conferência da linha digitável (valor e vencimento), envio de boleto em PDF/foto e cadastro manual; fila e calendário clínica × sócia; conciliação pelo relatório de liberações do Mercado Pago (Pix de sinal, Point, contas pagas, divergências); lançamento no MedX só depois de pago, com a data de pagamento; aprovação do pagamento pela direção. Payouts (C5) liga com a conta PJ. Guia em `docs/financeiro.md` |
 | S11 | Painel da direção | — |

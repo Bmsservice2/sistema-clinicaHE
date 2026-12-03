@@ -72,6 +72,26 @@ export const DEFINICOES = {
     schema: z.number().int().min(1).max(60),
     padrao: 5,
   },
+  "financeiro.email_busca": {
+    descricao: "Busca do Gmail que separa os e-mails de cobrança (mesma sintaxe da busca do Gmail).",
+    schema: z.string().min(3).max(500),
+    padrao: 'newer_than:45d (boleto OR fatura OR cobrança OR cobranca OR vencimento OR "segunda via" OR "linha digitável")',
+  },
+  "financeiro.medx_subgrupo_id": {
+    descricao: "Subgrupo financeiro do MedX usado no lançamento das despesas pagas (C4). Vazio = sem subgrupo.",
+    schema: z.number().int().nullable(),
+    padrao: null,
+  },
+  "financeiro.medx_conta_id": {
+    descricao: "Conta corrente do MedX usada no lançamento das despesas pagas (C4). Vazio = padrão do MedX.",
+    schema: z.number().int().nullable(),
+    padrao: null,
+  },
+  "financeiro.lancar_medx_automatico": {
+    descricao: "Lançar no MedX assim que a conta (centro clínica) for marcada como paga.",
+    schema: z.boolean(),
+    padrao: true,
+  },
   "atendimento.prazo_resposta_minutos": {
     descricao: "Prazo para responder uma mensagem do paciente; ordena a fila do dia (S1).",
     schema: z.number().int().min(1).max(240),

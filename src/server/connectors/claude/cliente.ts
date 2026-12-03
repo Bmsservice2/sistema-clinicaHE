@@ -40,6 +40,18 @@ export const Rascunho = z.object({
 });
 export type Rascunho = z.infer<typeof Rascunho>;
 
+export const ContaExtraida = z.object({
+  eh_cobranca: z.boolean(),
+  fornecedor: z.string().nullable(),
+  descricao: z.string().nullable(),
+  valor: z.number().nullable(),
+  vencimento: z.string().nullable(), // yyyy-MM-dd
+  linha_digitavel: z.string().nullable(),
+  pix_copia_e_cola: z.string().nullable(),
+  centro_sugerido: z.enum(["clinica", "socia"]).nullable(),
+});
+export type ContaExtraida = z.infer<typeof ContaExtraida>;
+
 export interface UsoIa {
   modelo: string;
   tokensEntrada: number;
@@ -225,6 +237,39 @@ export class ClaudeCliente {
     return { linhas: new Map(r.parsed_output.linhas.map((l) => [l.ref, l.frase.trim()])), uso: u };
   }
 
+  /**
+   * C1 · Extrai os dados de uma conta (boleto, fatura, nota) do e-mail e dos anexos.
+   * Modelo rápido; a linha digitável é conferida depois pelo servidor.
+   */
+  async extrairConta(args: {
+    assunto: string;
+    remetente: string;
+    texto: string;
+    anexos: { nome: string; tipo: string; base64: string }[];
+  }): Promise<{ resultado: ContaExtraida; uso: UsoIa }> {
+    const inicio = Date.now();
+    const blocos: Anthropic.Messages.ContentBlockParam[] = [];
+    for (const a of args.anexos) {
+      if (a.tipo === "application/pdf") blocos.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: a.base64 }, title: a.nome });
+      else if (/^image\/(png|jpe?g)$/.test(a.tipo))
+        blocos.push({ type: "image", source: { type: "base64", media_type: a.tipo === "image/png" ? "image/png" : "image/jpeg", data: a.base64 } });
+    }
+    blocos.push({
+      type: "text",
+      text: `<email>\nDe: ${args.remetente}\nAssunto: ${args.assunto}\n\n${args.texto.slice(0, 12_000)}\n</email>\nExtraia os dados da conta a pagar.`,
+    });
+    const r = await this.client.messages.parse({
+      model: this.modelos.classificacao,
+      max_tokens: 1024,
+      system: SISTEMA_CONTA,
+      messages: [{ role: "user", content: blocos }],
+      output_config: { format: zodOutputFormat(ContaExtraida) },
+    });
+    const u = uso(this.modelos.classificacao, r.usage, inicio, r.stop_reason);
+    if (r.stop_reason === "refusal" || !r.parsed_output) throw new IaRecusou(u);
+    return { resultado: r.parsed_output, uso: u };
+  }
+
   /** Saúde do conector sem gastar tokens. */
   async saude() {
     const m = await this.client.models.retrieve(this.modelos.rascunho);
@@ -274,3 +319,12 @@ const SISTEMA_REATIVACAO = `Você escreve, na voz do Dr. João (Clínica HE Perf
 - Segmento C (agendou e não conseguiu vir): acolha sem cobrar, sem citar falta.
 - Nunca fale de saúde, sintomas, tratamento, peso, resultado, remédio ou exame. Nunca prometa preço, desconto ou condição.
 Devolva o mesmo "ref" recebido em cada item.`;
+
+const SISTEMA_CONTA = `Você lê e-mails da caixa de cobranças da Clínica HE Performance e extrai a conta a pagar.
+- eh_cobranca = true só para boleto, fatura, nota com valor a pagar ou aviso de vencimento de algo que a clínica (ou a sócia, Dra. Renata) paga. Newsletter, propaganda, comprovante de algo já pago, nota de venda da própria clínica = false.
+- fornecedor: nome curto de quem cobra (ex.: "Light", "Distribuidora X", "Aluguel – Imobiliária Y").
+- valor em reais (número com ponto decimal). vencimento em yyyy-MM-dd.
+- linha_digitavel: copie exatamente os números da linha digitável do boleto, se houver (47 ou 48 dígitos).
+- pix_copia_e_cola: o código Pix "copia e cola" (começa com 000201), se houver.
+- centro_sugerido: "socia" quando a conta for claramente pessoal da Dra. Renata (cartão pessoal, condomínio da casa, escola…); "clinica" para despesas da clínica; null se não der para saber.
+Use null quando não houver a informação. Não invente.`;

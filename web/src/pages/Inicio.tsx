@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, dataHora } from "../api";
 
-type TipoItem = "objecao" | "agendar" | "remarcacao" | "clinico" | "sinal" | "confirmacao" | "conversa" | "reabordagem" | "lote" | "aprovacao" | "excecao";
+type TipoItem = "objecao" | "agendar" | "remarcacao" | "clinico" | "sinal" | "confirmacao" | "conversa" | "reabordagem" | "lote" | "aprovacao" | "conta" | "excecao";
 type Situacao = "confirmada" | "aguardando_sinal" | "primeira" | "agendada" | "chegou" | "atendido" | "faltou" | "desmarcada";
 
 interface Item {
@@ -44,6 +44,7 @@ const TIPOS: Record<TipoItem, [string, string]> = {
   reabordagem: ["Reabordagem", "p-laranja"],
   lote: ["Lote", "p-cinza"],
   aprovacao: ["Aprovar", "p-roxo"],
+  conta: ["Conta", "p-amarelo"],
   excecao: ["Exceção", "p-vermelho"],
 };
 
@@ -62,7 +63,7 @@ const FILTROS: [string, string, (i: Item) => boolean][] = [
   ["todos", "Tudo", () => true],
   ["conversas", "Conversas", (i) => ["objecao", "agendar", "remarcacao", "clinico", "confirmacao", "conversa"].includes(i.tipo)],
   ["sinais", "Sinais", (i) => i.tipo === "sinal"],
-  ["outros", "Lotes e exceções", (i) => ["lote", "excecao", "reabordagem", "aprovacao"].includes(i.tipo)],
+  ["outros", "Lotes e exceções", (i) => ["lote", "excecao", "reabordagem", "aprovacao", "conta"].includes(i.tipo)],
 ];
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });

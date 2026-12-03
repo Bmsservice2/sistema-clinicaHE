@@ -75,6 +75,10 @@ Mudou `src/server/db/schema.ts`? Gere a migração com `npm run db:generate -- -
 
 `APP_SECRET` cifra os segredos do 2FA: gere com `openssl rand -hex 32` e não troque depois (trocar obriga todos a reconfigurar o 2FA).
 
+## Financeiro
+
+Gmail da caixa de cobranças, Mercado Pago e lançamento no MedX: ver [docs/financeiro.md](docs/financeiro.md).
+
 ## MedX
 
 Contrato v1 conferido no swagger publicado em 30/11/2026 (78 rotas). Notas e diferenças em relação à referência de 16/11 em [docs/medx-api-v1.md](docs/medx-api-v1.md). O host `integracao-app.medx.med.br` precisa estar liberado na rede da VPS.

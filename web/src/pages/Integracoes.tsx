@@ -37,9 +37,10 @@ const NOMES: Record<string, string> = {
   whatsapp: "WhatsApp Cloud",
   claude: "Claude API",
   mercadopago: "Mercado Pago",
+  email: "Gmail · cobranças",
   backup: "Backup S3",
 };
-const ORDEM = ["medx", "whatsapp", "claude", "mercadopago", "backup"];
+const ORDEM = ["medx", "whatsapp", "claude", "mercadopago", "email", "backup"];
 
 const MODOS: Record<string, [string, string]> = {
   desligado: ["Desligado", "p-cinza"],

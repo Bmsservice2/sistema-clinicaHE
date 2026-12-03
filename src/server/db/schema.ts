@@ -521,5 +521,81 @@ export const reativacaoLotes = pgTable("reativacao_lotes", {
   criadoEm: agora(),
 });
 
+// ───────────────────────── Financeiro (C1–C5) ─────────────────────────
+
+/** Contas a pagar lidas do e-mail de cobranças (C1) ou cadastradas à mão. */
+export const contasPagar = pgTable(
+  "contas_pagar",
+  {
+    id: id(),
+    origem: text().notNull(), // email | upload | manual
+    emailId: text().unique(),
+    remetente: text(),
+    assunto: text(),
+    recebidoEm: ts(),
+    fornecedor: text().notNull(),
+    descricao: text(),
+    valor: numeric({ precision: 12, scale: 2 }),
+    vencimento: date(),
+    linhaDigitavel: text(),
+    pixCopiaECola: text(),
+    /** clinica | socia (C2: contas da sócia não vão para o MedX da clínica). */
+    centro: text().notNull().default("clinica"),
+    /** conferida (IA e linha digitável batem) · revisar · manual */
+    leitura: text().notNull().default("revisar"),
+    leituraDetalhe: jsonb(),
+    arquivoNome: text(),
+    arquivoTipo: text(),
+    arquivo: text(), // base64 do PDF/imagem (boletos são pequenos)
+    /** a_pagar · aprovada · paga · cancelada · duplicada */
+    status: text().notNull().default("a_pagar"),
+    aprovadaPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    aprovadaEm: ts(),
+    pagaEm: date(),
+    pagaComo: text(), // conciliacao_mp | manual | payout
+    movimentoId: uuid(),
+    medxStatus: text(), // pendente | lancada | bloqueada | falhou | nao_aplica
+    medxOperacaoId: uuid(),
+    medxErro: text(),
+    criadaPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    criadaEm: agora(),
+    atualizadaEm: agora(),
+  },
+  (t) => [index().on(t.status, t.vencimento), index().on(t.linhaDigitavel)],
+);
+
+/** E-mails já lidos (cobrança ou não), para não processar duas vezes. */
+export const emailsLidos = pgTable("emails_lidos", {
+  emailId: text().primaryKey(),
+  assunto: text(),
+  remetente: text(),
+  ehCobranca: boolean(),
+  contaId: uuid(),
+  erro: text(),
+  lidoEm: agora(),
+});
+
+/** Movimentos do relatório do Mercado Pago (C3): Pix recebidos, Point, contas pagas, tarifas. */
+export const mpMovimentos = pgTable(
+  "mp_movimentos",
+  {
+    id: id(),
+    /** SOURCE_ID do relatório + tipo, para não importar duas vezes. */
+    chave: text().notNull().unique(),
+    data: ts().notNull(),
+    tipo: text().notNull(), // pix_recebido | point | conta_paga | tarifa | saque | outro
+    descricao: text(),
+    referencia: text(),
+    valor: numeric({ precision: 12, scale: 2 }).notNull(), // + entrada, − saída
+    meio: text(),
+    /** conciliado · divergente · ignorado */
+    situacao: text().notNull().default("divergente"),
+    cobrancaId: uuid(),
+    contaId: uuid(),
+    importadoEm: agora(),
+  },
+  (t) => [index().on(t.data), index().on(t.situacao)],
+);
+
 export type Usuario = typeof usuarios.$inferSelect;
 export type Perfil = (typeof perfilEnum.enumValues)[number];

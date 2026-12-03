@@ -1,0 +1,525 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useRef, useState } from "react";
+import { api, dataHora } from "../api";
+
+interface Conta {
+  id: string;
+  origem: string;
+  fornecedor: string;
+  descricao: string | null;
+  valor: number | null;
+  vencimento: string | null;
+  linhaDigitavel: string | null;
+  pixCopiaECola: string | null;
+  centro: "clinica" | "socia";
+  leitura: "conferida" | "revisar" | "manual";
+  leituraDetalhe: { avisos?: string[]; duplicadaDe?: string } | null;
+  status: "a_pagar" | "aprovada" | "paga" | "cancelada" | "duplicada";
+  aprovadaEm: string | null;
+  pagaEm: string | null;
+  pagaComo: string | null;
+  medxStatus: string | null;
+  medxErro: string | null;
+  assunto: string | null;
+  remetente: string | null;
+  temArquivo: boolean;
+}
+interface Painel {
+  hoje: string;
+  kpis: { vencem7: number; valor7: number; vencidas: number; revisar: number; pagasSemBaixa: number; aprovar: number; divergencias: number; conciliadoMesPct: number | null };
+  contas: Conta[];
+  calendario: { dia: string; centro: string; total: number; n: number }[];
+  conciliacao: { tipo: string; situacao: string; n: number; total: number }[];
+  divergencias: { id: string; data: string; tipo: string; descricao: string | null; valor: number }[];
+  sincronizacao: { email: { em: string; resumo: string } | null; mercadoPago: { em: string; resumo: string } | null };
+  conectores: { email: boolean; ia: boolean; mercadoPago: boolean; medx: boolean };
+}
+
+const reais = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
+const dataBr = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
+const STATUS: Record<Conta["status"], [string, string]> = {
+  a_pagar: ["A pagar", "p-amarelo"],
+  aprovada: ["Pagamento aprovado", "p-azul"],
+  paga: ["Paga", "p-verde"],
+  cancelada: ["Cancelada", "p-cinza"],
+  duplicada: ["Possível duplicada", "p-laranja"],
+};
+const LEITURA: Record<Conta["leitura"], [string, string]> = {
+  conferida: ["conferida", "p-verde"],
+  revisar: ["revisar", "p-laranja"],
+  manual: ["conferida à mão", "p-cinza"],
+};
+const MEDX: Record<string, string> = { pendente: "MedX: aguardando lançamento", lancada: "MedX: lançada", bloqueada: "MedX: gravação bloqueada neste ambiente", falhou: "MedX: falhou", nao_aplica: "sócia: fora do MedX" };
+const TIPOS_MP: Record<string, string> = { pix_recebido: "Pix recebidos", point: "Cartão · Point", conta_paga: "Contas pagas", tarifa: "Tarifas", saque: "Saques e transferências", outro: "Outros" };
+
+const lerArquivo = (f: File, como: "base64" | "texto") =>
+  new Promise<string>((ok, erro) => {
+    const r = new FileReader();
+    r.onerror = () => erro(r.error);
+    r.onload = () => ok(como === "texto" ? String(r.result) : String(r.result).split(",")[1] ?? "");
+    if (como === "texto") r.readAsText(f);
+    else r.readAsDataURL(f);
+  });
+
+export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
+  const qc = useQueryClient();
+  const [status, setStatus] = useState("abertas");
+  const [centro, setCentro] = useState("");
+  const [aberta, setAberta] = useState<string | null>(null);
+  const [nova, setNova] = useState(false);
+  const [msg, setMsg] = useState<{ tipo: "ok" | "erro" | "info"; texto: string } | null>(null);
+  const pdfRef = useRef<HTMLInputElement>(null);
+  const csvRef = useRef<HTMLInputElement>(null);
+
+  const q = useQuery({
+    queryKey: ["financeiro", status, centro],
+    queryFn: () => api<Painel>(`/api/financeiro?status=${status}${centro ? `&centro=${centro}` : ""}`),
+    refetchInterval: 30_000,
+  });
+  const recarregar = () => {
+    qc.invalidateQueries({ queryKey: ["financeiro"] });
+    qc.invalidateQueries({ queryKey: ["inicio"] });
+  };
+  const acao = useMutation({
+    mutationFn: ({ rota, corpo }: { rota: string; corpo?: unknown }) => api<Record<string, unknown>>(rota, { corpo: corpo ?? {} }),
+    onError: (e) => setMsg({ tipo: "erro", texto: (e as Error).message }),
+  });
+
+  const enviarArquivo = async (f: File) => {
+    setMsg({ tipo: "info", texto: "Lendo o arquivo…" });
+    try {
+      const r = await acao.mutateAsync({ rota: "/api/financeiro/contas/arquivo", corpo: { nome: f.name, tipo: f.type, base64: await lerArquivo(f, "base64") } });
+      setMsg({ tipo: "ok", texto: r.lidoPorIa ? `Conta lida pela IA (${r.leitura === "conferida" ? "conferida com a linha digitável" : "confira os dados"}).` : "Arquivo salvo. Preencha os dados da conta." });
+      if (r.id) setAberta(String(r.id));
+      recarregar();
+    } catch {
+      /* mensagem já exibida */
+    }
+  };
+  const importarCsv = async (f: File) => {
+    setMsg({ tipo: "info", texto: "Importando o relatório…" });
+    try {
+      const r = (await acao.mutateAsync({ rota: "/api/financeiro/relatorio", corpo: { csv: await lerArquivo(f, "texto") } })) as { linhas: number; novos: number; conciliados: number; contasPagas: string[] };
+      setMsg({ tipo: "ok", texto: `${r.linhas} movimentos lidos, ${r.novos} novos, ${r.conciliados} conciliados${r.contasPagas.length ? `, ${r.contasPagas.length} contas baixadas como pagas` : ""}.` });
+      recarregar();
+    } catch {
+      /* idem */
+    }
+  };
+
+  if (q.isLoading) return <div className="vazio">Carregando…</div>;
+  if (q.error) return <div className="aviso erro">{(q.error as Error).message}</div>;
+  const d = q.data!;
+  const k = d.kpis;
+
+  return (
+    <>
+      <div className="topo">
+        <div>
+          <h1>S10 · Financeiro</h1>
+          <div className="sub">Contas lidas do e-mail, vencimentos, conciliação do Mercado Pago e lançamento no MedX só depois de pago.</div>
+        </div>
+        <div className="acoes" style={{ flexWrap: "wrap" }}>
+          <input ref={pdfRef} type="file" accept="application/pdf,image/png,image/jpeg" hidden onChange={(e) => e.target.files?.[0] && enviarArquivo(e.target.files[0]).finally(() => (e.target.value = ""))} />
+          <input ref={csvRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => e.target.files?.[0] && importarCsv(e.target.files[0]).finally(() => (e.target.value = ""))} />
+          {d.conectores.email && (
+            <button className="botao" onClick={() => acao.mutateAsync({ rota: "/api/financeiro/ler-email" }).then(() => setMsg({ tipo: "info", texto: "Leitura do e-mail iniciada; as contas aparecem em instantes." }))}>
+              Ler e-mail agora
+            </button>
+          )}
+          <button className="botao" onClick={() => csvRef.current?.click()}>
+            Importar relatório do Mercado Pago
+          </button>
+          <button className="botao" onClick={() => pdfRef.current?.click()}>
+            Enviar boleto (PDF ou foto)
+          </button>
+          <button className="botao primario" onClick={() => setNova(true)}>
+            + Conta
+          </button>
+        </div>
+      </div>
+      {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
+      {!d.conectores.email && (
+        <div className="aviso info" style={{ marginBottom: 12 }}>
+          A leitura automática do e-mail de cobranças liga quando o acesso ao Gmail for configurado (D7). Até lá, envie o boleto ou cadastre a conta.
+        </div>
+      )}
+
+      <div className="kpis">
+        <div className={`kpi ${k.vencem7 ? "destaque" : ""}`}>
+          <b>{k.vencem7}</b>
+          <span>vencem em 7 dias · {reais(k.valor7)}</span>
+        </div>
+        <div className={`kpi ${k.vencidas ? "destaque" : ""}`}>
+          <b>{k.vencidas}</b>
+          <span>vencidas</span>
+        </div>
+        <div className="kpi">
+          <b>{k.revisar}</b>
+          <span>para revisar a leitura</span>
+        </div>
+        <div className="kpi">
+          <b>{k.pagasSemBaixa}</b>
+          <span>pagas sem lançamento no MedX</span>
+        </div>
+        <div className="kpi">
+          <b>{k.conciliadoMesPct != null ? `${k.conciliadoMesPct}%` : "—"}</b>
+          <span>do mês conciliado</span>
+        </div>
+        <div className={`kpi ${k.divergencias ? "destaque" : ""}`}>
+          <b>{k.divergencias}</b>
+          <span>{k.divergencias === 1 ? "divergência" : "divergências"} na conciliação</span>
+        </div>
+      </div>
+
+      {nova && <NovaConta fechar={() => setNova(false)} criada={(id) => { setNova(false); setAberta(id); recarregar(); }} />}
+
+      <div className="grade g-objecoes">
+        <div className="cartao">
+          <h2 style={{ flexWrap: "wrap" }}>
+            Contas a pagar
+            <span className="chips" style={{ marginLeft: "auto" }}>
+              {[["", "Clínica e sócia"], ["clinica", "Clínica"], ["socia", "Sócia"]].map(([c, r]) => (
+                <button key={c} className={`chip ${centro === c ? "ativo" : ""}`} onClick={() => setCentro(c!)}>
+                  {r}
+                </button>
+              ))}
+            </span>
+          </h2>
+          <div className="abas" role="tablist" style={{ marginTop: 0 }}>
+            {[["abertas", "Abertas"], ["pagas", "Pagas"], ["todas", "Todas"]].map(([s, r]) => (
+              <button key={s} role="tab" aria-selected={status === s} className={`aba ${status === s ? "ativa" : ""}`} onClick={() => setStatus(s!)}>
+                {r}
+              </button>
+            ))}
+          </div>
+          {d.contas.length === 0 ? (
+            <div className="vazio">Nenhuma conta aqui.</div>
+          ) : (
+            <div className="rolagem">
+              <table className="tabela">
+                <thead>
+                  <tr>
+                    <th>Conta</th>
+                    <th>Vencimento</th>
+                    <th className="num">Valor</th>
+                    <th>Leitura</th>
+                    <th>Situação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.contas.map((c) => {
+                    const vencida = c.vencimento && c.vencimento < d.hoje && ["a_pagar", "aprovada"].includes(c.status);
+                    return (
+                      <Fragment key={c.id}>
+                        <tr className={`clicavel ${aberta === c.id ? "sel" : ""}`} onClick={() => setAberta(aberta === c.id ? null : c.id)}>
+                          <td>
+                            <b>{c.fornecedor}</b> {c.centro === "socia" && <span className="pilula p-roxo">sócia</span>}
+                            <div className="mudo" style={{ fontSize: 12 }}>{c.descricao ?? (c.origem === "email" ? c.assunto : c.origem === "upload" ? "enviada em arquivo" : "cadastro manual")}</div>
+                          </td>
+                          <td className={vencida ? "texto-vermelho" : ""}>{dataBr(c.vencimento)}{vencida ? " · vencida" : ""}</td>
+                          <td className="num">{reais(c.valor)}</td>
+                          <td>
+                            <span className={`pilula ${LEITURA[c.leitura][1]}`} title={c.leituraDetalhe?.avisos?.join("; ")}>
+                              {LEITURA[c.leitura][0]}
+                            </span>
+                          </td>
+                          <td>
+                            <span className={`pilula ${STATUS[c.status][1]}`}>{STATUS[c.status][0]}</span>
+                            {c.status === "paga" && c.medxStatus && <div className="mudo" style={{ fontSize: 11 }}>{MEDX[c.medxStatus] ?? c.medxStatus}</div>}
+                          </td>
+                        </tr>
+                        {aberta === c.id && (
+                          <tr>
+                            <td colSpan={5} style={{ background: "#fafbfd" }}>
+                              <EditorConta conta={c} pode={pode} hoje={d.hoje} recarregar={recarregar} />
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div style={{ display: "grid", gap: 14 }}>
+          <Calendario painel={d} />
+          <div className="cartao">
+            <h2>Conciliação Mercado Pago <small className="mudo" style={{ fontWeight: 500 }}>este mês</small></h2>
+            {d.conciliacao.length === 0 ? (
+              <div className="mudo">Nenhum relatório importado neste mês. {d.conectores.mercadoPago ? "A importação roda 3 vezes por dia." : "Importe o CSV do relatório de liberações."}</div>
+            ) : (
+              Object.entries(
+                d.conciliacao.reduce<Record<string, { n: number; total: number; conc: number }>>((a, c) => {
+                  const x = (a[c.tipo] ??= { n: 0, total: 0, conc: 0 });
+                  x.n += c.n;
+                  x.total += c.total;
+                  if (c.situacao === "conciliado") x.conc += c.n;
+                  return a;
+                }, {}),
+              ).map(([tipo, x]) => (
+                <div className="linha-kv" key={tipo}>
+                  <span>
+                    {TIPOS_MP[tipo] ?? tipo} · {x.n}
+                    {x.conc ? <span className="mudo"> ({x.conc} conciliados)</span> : null}
+                  </span>
+                  <b>{reais(x.total)}</b>
+                </div>
+              ))
+            )}
+            {d.divergencias.length > 0 && (
+              <>
+                <div className="rotulo-pequeno" style={{ marginTop: 10 }}>Divergências para conferir</div>
+                {d.divergencias.map((v) => (
+                  <div className="linha-kv" key={v.id}>
+                    <span>
+                      {dataHora(v.data)} · {v.descricao ?? TIPOS_MP[v.tipo]}
+                      <div className="mudo" style={{ fontSize: 11 }}>{v.valor > 0 ? "entrada sem cobrança do painel ligada" : "saída sem conta a pagar com o mesmo valor"}</div>
+                    </span>
+                    <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                      <b>{reais(v.valor)}</b>
+                      <button className="botao" onClick={() => acao.mutateAsync({ rota: `/api/financeiro/movimentos/${v.id}/ignorar` }).then(recarregar)}>
+                        Ignorar
+                      </button>
+                    </span>
+                  </div>
+                ))}
+              </>
+            )}
+            <div className="mudo" style={{ fontSize: 12, marginTop: 8 }}>
+              {d.sincronizacao.mercadoPago ? `Última importação automática: ${dataHora(d.sincronizacao.mercadoPago.em)} · ${d.sincronizacao.mercadoPago.resumo}` : ""}
+              {d.sincronizacao.email ? ` · E-mail: ${dataHora(d.sincronizacao.email.em)} · ${d.sincronizacao.email.resumo}` : ""}
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Calendario({ painel: d }: { painel: Painel }) {
+  const dias = Array.from({ length: 30 }, (_, i) => {
+    const dt = new Date(`${d.hoje}T12:00:00-03:00`);
+    dt.setDate(dt.getDate() + i);
+    return dt.toISOString().slice(0, 10);
+  });
+  const por = (dia: string, centro: string) => d.calendario.find((c) => c.dia === dia && c.centro === centro)?.total ?? 0;
+  const max = Math.max(1, ...dias.map((x) => por(x, "clinica") + por(x, "socia")));
+  const comConta = dias.filter((x) => por(x, "clinica") + por(x, "socia") > 0);
+  return (
+    <div className="cartao">
+      <h2>Próximos 30 dias</h2>
+      <div className="calendario-barras" aria-hidden="true">
+        {dias.map((x) => {
+          const cl = por(x, "clinica");
+          const so = por(x, "socia");
+          return (
+            <div key={x} title={`${dataBr(x)} · clínica ${reais(cl)} · sócia ${reais(so)}`}>
+              <i className="socia" style={{ height: `${(so / max) * 100}%` }} />
+              <i style={{ height: `${(cl / max) * 100}%` }} />
+            </div>
+          );
+        })}
+      </div>
+      <div className="mudo" style={{ fontSize: 11, display: "flex", gap: 12, margin: "4px 0 8px" }}>
+        <span><span className="ponto" style={{ background: "var(--azul)" }} /> clínica</span>
+        <span><span className="ponto" style={{ background: "#8b6cc7" }} /> sócia</span>
+      </div>
+      {comConta.length === 0 ? (
+        <div className="mudo">Nenhum vencimento nos próximos 30 dias.</div>
+      ) : (
+        comConta.slice(0, 8).map((x) => (
+          <div className="linha-kv" key={x}>
+            <span>{dataBr(x)}</span>
+            <b>{reais(por(x, "clinica") + por(x, "socia"))}</b>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+function CamposConta({ v, set }: { v: Record<string, string>; set: (k: string, val: string) => void }) {
+  const [linhaInfo, setLinhaInfo] = useState<string | null>(null);
+  const conferirLinha = async () => {
+    if (!v.linhaDigitavel?.replace(/\D/g, "")) return setLinhaInfo(null);
+    const r = await api<{ valido: boolean; valor?: number | null; vencimento?: string | null; erro?: string }>("/api/financeiro/linha", { corpo: { linha: v.linhaDigitavel } });
+    if (!r.valido) return setLinhaInfo(`Linha inválida: ${r.erro ?? "confira os números"}`);
+    if (r.valor != null && !v.valor) set("valor", String(r.valor));
+    if (r.vencimento && !v.vencimento) set("vencimento", r.vencimento);
+    setLinhaInfo(`Linha válida · ${reais(r.valor ?? null)}${r.vencimento ? ` · vence ${dataBr(r.vencimento)}` : ""}`);
+  };
+  return (
+    <div className="form-conta">
+      <div className="campo">
+        <label>Fornecedor</label>
+        <input value={v.fornecedor ?? ""} onChange={(e) => set("fornecedor", e.target.value)} />
+      </div>
+      <div className="campo">
+        <label>Descrição</label>
+        <input value={v.descricao ?? ""} onChange={(e) => set("descricao", e.target.value)} />
+      </div>
+      <div className="campo">
+        <label>Valor (R$)</label>
+        <input type="number" step="0.01" min="0" value={v.valor ?? ""} onChange={(e) => set("valor", e.target.value)} />
+      </div>
+      <div className="campo">
+        <label>Vencimento</label>
+        <input type="date" value={v.vencimento ?? ""} onChange={(e) => set("vencimento", e.target.value)} />
+      </div>
+      <div className="campo">
+        <label>Centro</label>
+        <select value={v.centro ?? "clinica"} onChange={(e) => set("centro", e.target.value)}>
+          <option value="clinica">Clínica</option>
+          <option value="socia">Sócia</option>
+        </select>
+      </div>
+      <div className="campo" style={{ gridColumn: "1 / -1" }}>
+        <label>Linha digitável</label>
+        <input value={v.linhaDigitavel ?? ""} onChange={(e) => set("linhaDigitavel", e.target.value)} onBlur={conferirLinha} placeholder="Cole os números do boleto" />
+        {linhaInfo && <span className="ajuda">{linhaInfo}</span>}
+      </div>
+      <div className="campo" style={{ gridColumn: "1 / -1" }}>
+        <label>Pix copia e cola</label>
+        <input value={v.pixCopiaECola ?? ""} onChange={(e) => set("pixCopiaECola", e.target.value)} />
+      </div>
+    </div>
+  );
+}
+
+const corpoConta = (v: Record<string, string>) => ({
+  fornecedor: v.fornecedor?.trim() || "Fornecedor",
+  descricao: v.descricao?.trim() || null,
+  valor: v.valor ? Number(v.valor) : null,
+  vencimento: v.vencimento || null,
+  linhaDigitavel: v.linhaDigitavel?.trim() || null,
+  pixCopiaECola: v.pixCopiaECola?.trim() || null,
+  centro: (v.centro as "clinica" | "socia") || "clinica",
+});
+
+function NovaConta({ fechar, criada }: { fechar: () => void; criada: (id: string) => void }) {
+  const [v, setV] = useState<Record<string, string>>({ centro: "clinica" });
+  const [erro, setErro] = useState<string | null>(null);
+  const salvar = async () => {
+    try {
+      const r = await api<{ id: string }>("/api/financeiro/contas", { corpo: corpoConta(v) });
+      criada(r.id);
+    } catch (e) {
+      setErro((e as Error).message);
+    }
+  };
+  return (
+    <div className="cartao" style={{ marginBottom: 14 }}>
+      <h2>Nova conta</h2>
+      <CamposConta v={v} set={(k, val) => setV((x) => ({ ...x, [k]: val }))} />
+      {erro && <div className="aviso erro">{erro}</div>}
+      <div className="acoes-linha">
+        <button className="botao primario" disabled={!v.fornecedor?.trim()} onClick={salvar}>
+          Salvar
+        </button>
+        <button className="botao" onClick={fechar}>
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function EditorConta({ conta: c, pode, hoje, recarregar }: { conta: Conta; pode: (p: string) => boolean; hoje: string; recarregar: () => void }) {
+  const [v, setV] = useState<Record<string, string>>({
+    fornecedor: c.fornecedor,
+    descricao: c.descricao ?? "",
+    valor: c.valor != null ? String(c.valor) : "",
+    vencimento: c.vencimento ?? "",
+    linhaDigitavel: c.linhaDigitavel ?? "",
+    pixCopiaECola: c.pixCopiaECola ?? "",
+    centro: c.centro,
+  });
+  const [pagaEm, setPagaEm] = useState(hoje);
+  const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
+  const fazer = async (rota: string, corpo: unknown, texto: string, metodo?: string) => {
+    try {
+      await api(rota, { corpo, metodo });
+      setMsg({ tipo: "ok", texto });
+      recarregar();
+    } catch (e) {
+      setMsg({ tipo: "erro", texto: (e as Error).message });
+    }
+  };
+  const copiar = (t: string) => navigator.clipboard?.writeText(t).then(() => setMsg({ tipo: "ok", texto: "Copiado." }));
+  const editavel = c.status !== "paga" && c.status !== "cancelada";
+
+  return (
+    <div style={{ padding: "4px 2px" }}>
+      {c.leituraDetalhe?.avisos?.length ? (
+        <div className="aviso atencao" style={{ marginBottom: 8 }}>
+          Conferir: {c.leituraDetalhe.avisos.join(" · ")}
+        </div>
+      ) : null}
+      {c.status === "duplicada" && <div className="aviso atencao" style={{ marginBottom: 8 }}>Parece repetida (mesma linha digitável, ou mesmo fornecedor, valor e vencimento). Cancele se for.</div>}
+      {c.origem === "email" && (
+        <div className="mudo" style={{ fontSize: 12, marginBottom: 8 }}>
+          E-mail de {c.remetente} · “{c.assunto}”
+        </div>
+      )}
+      {editavel ? (
+        <CamposConta v={v} set={(k, val) => setV((x) => ({ ...x, [k]: val }))} />
+      ) : (
+        <div className="mudo" style={{ marginBottom: 8 }}>
+          {c.status === "paga" ? `Paga em ${dataBr(c.pagaEm)} (${c.pagaComo === "conciliacao_mp" ? "baixada pelo relatório do Mercado Pago" : "marcada à mão"}).` : "Conta cancelada."}{" "}
+          {c.medxStatus && (MEDX[c.medxStatus] ?? c.medxStatus)}
+          {c.medxErro && <div style={{ fontSize: 12 }}>{c.medxErro}</div>}
+        </div>
+      )}
+      <div className="acoes-linha" style={{ marginTop: 6 }}>
+        {editavel && (
+          <button className="botao" onClick={() => fazer(`/api/financeiro/contas/${c.id}`, corpoConta(v), "Salvo.", "PATCH")}>
+            Salvar
+          </button>
+        )}
+        {c.status === "a_pagar" && pode("financeiro:aprovar") && (
+          <button className="botao primario" onClick={() => fazer(`/api/financeiro/contas/${c.id}/aprovar`, {}, "Pagamento aprovado. Pague pelo app do Mercado Pago; a baixa vem pelo relatório.")}>
+            Aprovar pagamento
+          </button>
+        )}
+        {(c.status === "a_pagar" || c.status === "aprovada") && pode("financeiro:aprovar") && (
+          <span className="linha-instrucao" style={{ marginTop: 0 }}>
+            <input type="date" value={pagaEm} onChange={(e) => setPagaEm(e.target.value)} aria-label="Data do pagamento" style={{ flex: "0 0 150px" }} />
+            <button className="botao" onClick={() => fazer(`/api/financeiro/contas/${c.id}/paga`, { pagaEm }, "Marcada como paga.")}>
+              Marcar paga
+            </button>
+          </span>
+        )}
+        {c.status === "paga" && c.centro === "clinica" && c.medxStatus !== "lancada" && pode("financeiro:aprovar") && (
+          <button className="botao" onClick={() => fazer(`/api/financeiro/contas/${c.id}/lancar-medx`, {}, "Lançamento no MedX enfileirado.")}>
+            Lançar no MedX
+          </button>
+        )}
+        {c.linhaDigitavel && (
+          <button className="botao" onClick={() => copiar(c.linhaDigitavel!)}>
+            Copiar linha digitável
+          </button>
+        )}
+        {c.pixCopiaECola && (
+          <button className="botao" onClick={() => copiar(c.pixCopiaECola!)}>
+            Copiar Pix
+          </button>
+        )}
+        {c.temArquivo && (
+          <a className="botao" href={`/api/financeiro/contas/${c.id}/arquivo`} target="_blank" rel="noreferrer">
+            Ver arquivo
+          </a>
+        )}
+        {editavel && (
+          <button className="botao perigo" onClick={() => fazer(`/api/financeiro/contas/${c.id}/cancelar`, {}, "Conta cancelada.")}>
+            Cancelar conta
+          </button>
+        )}
+      </div>
+      {msg && <div className={`aviso ${msg.tipo}`} style={{ marginTop: 8 }}>{msg.texto}</div>}
+    </div>
+  );
+}

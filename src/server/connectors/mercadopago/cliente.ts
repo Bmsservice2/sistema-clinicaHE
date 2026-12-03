@@ -121,6 +121,25 @@ export class MercadoPagoCliente {
     return this.chamar<OrderPix>("POST", `/v1/orders/${encodeURIComponent(id)}/cancel`, undefined, `cancel-${id}`);
   }
 
+  /**
+   * C3 · Relatório de liberações (release report) em CSV: pede a geração do período e
+   * baixa o arquivo mais recente pronto. Conferir com as credenciais da conta PJ.
+   */
+  async pedirRelatorio(inicio: Date, fim: Date) {
+    return this.chamar<unknown>("POST", "/v1/account/release_report", { begin_date: inicio.toISOString(), end_date: fim.toISOString() });
+  }
+  async listarRelatorios() {
+    return this.chamar<{ file_name: string; date_created?: string; status?: string; begin_date?: string; end_date?: string }[]>("GET", "/v1/account/release_report/list");
+  }
+  async baixarRelatorio(nome: string): Promise<string> {
+    const res = await (this.o.fetch ?? fetch)(`https://api.mercadopago.com/v1/account/release_report/${encodeURIComponent(nome)}`, {
+      headers: { authorization: `Bearer ${this.o.accessToken}` },
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!res.ok) throw new MercadoPagoErro(res.status, await res.text().catch(() => null));
+    return res.text();
+  }
+
   /** Saúde: conta ligada ao token. */
   conta() {
     return this.chamar<{ id: number; nickname?: string; site_id?: string }>("GET", "/users/me");

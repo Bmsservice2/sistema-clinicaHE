@@ -11,6 +11,7 @@ import { carregarSessao, ErroHttp, type Contexto } from "./contexto.js";
 import { rotasAdmin } from "./routes/admin.js";
 import { rotasAuth } from "./routes/auth.js";
 import { rotasConversas } from "./routes/conversas.js";
+import { rotasFinanceiro } from "./routes/financeiro.js";
 import { rotasInicio } from "./routes/inicio.js";
 import { rotasObjecoes } from "./routes/objecoes.js";
 import { rotasReabordagem } from "./routes/reabordagem.js";
@@ -90,6 +91,7 @@ export async function criarApp(ctx: Contexto) {
   rotasObjecoes(app, ctx);
   rotasReabordagem(app, ctx);
   rotasReativacao(app, ctx);
+  rotasFinanceiro(app, ctx);
   rotasWebhooks(app, ctx);
 
   // Painel (SPA) servido pelo mesmo processo.

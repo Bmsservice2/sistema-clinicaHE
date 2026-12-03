@@ -4,10 +4,11 @@ import type { Env } from "../env.js";
 import { ClaudeCliente } from "../connectors/claude/cliente.js";
 import { MedxCliente } from "../connectors/medx/cliente.js";
 import { EscritaMedx } from "../connectors/medx/escrita.js";
+import { GmailCliente } from "../connectors/gmail/cliente.js";
 import { MercadoPagoCliente } from "../connectors/mercadopago/cliente.js";
 import { WhatsappCliente } from "../connectors/whatsapp/cliente.js";
 
-export type NomeConector = "medx" | "whatsapp" | "claude" | "mercadopago" | "backup";
+export type NomeConector = "medx" | "whatsapp" | "claude" | "mercadopago" | "email" | "backup";
 
 /** Monta os conectores que têm credencial. Os demais ficam null e aparecem como "não configurado" no S12. */
 export function criarConectores(env: Env, db: Db) {
@@ -25,6 +26,10 @@ export function criarConectores(env: Env, db: Db) {
       ? new ClaudeCliente(env.ANTHROPIC_API_KEY, { classificacao: env.CLAUDE_MODELO_CLASSIFICACAO, rascunho: env.CLAUDE_MODELO_RASCUNHO })
       : null,
     mercadopago: env.MP_ACCESS_TOKEN ? new MercadoPagoCliente({ accessToken: env.MP_ACCESS_TOKEN }) : null,
+    gmail:
+      env.GMAIL_CLIENT_ID && env.GMAIL_CLIENT_SECRET && env.GMAIL_REFRESH_TOKEN
+        ? new GmailCliente({ clientId: env.GMAIL_CLIENT_ID, clientSecret: env.GMAIL_CLIENT_SECRET, refreshToken: env.GMAIL_REFRESH_TOKEN })
+        : null,
   };
 }
 export type Conectores = ReturnType<typeof criarConectores>;
@@ -74,6 +79,10 @@ export async function verificarConectores(db: Db, env: Env, c: Conectores) {
     checar("mercadopago", !!c.mercadopago, async () => {
       const u = await c.mercadopago!.conta();
       return { conta: u.nickname ?? u.id, cobranca: env.MP_COBRANCA };
+    }),
+    checar("email", !!c.gmail, async () => {
+      const p = await c.gmail!.perfil();
+      return { caixa: p.emailAddress };
     }),
   ]);
 }

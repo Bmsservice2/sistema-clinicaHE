@@ -254,6 +254,16 @@ table.tabela { width: 100%; border-collapse: collapse; }
 .form-lote { display: grid; grid-template-columns: minmax(0, 1.2fr) 160px minmax(0, 1.4fr) auto; gap: 0 14px; align-items: start; }
 @media (max-width: 1000px) { .form-lote { grid-template-columns: 1fr; } }
 
+/* ── financeiro (S10) ── */
+.form-conta { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 12px; }
+.form-conta .campo input, .form-conta .campo select { width: 100%; }
+.tabela .form-conta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1000px) { .form-conta { grid-template-columns: 1fr 1fr; } }
+.calendario-barras { display: grid; grid-template-columns: repeat(30, 1fr); gap: 2px; height: 70px; align-items: end; }
+.calendario-barras div { display: flex; flex-direction: column-reverse; height: 100%; background: #f2f5f9; border-radius: 3px; overflow: hidden; }
+.calendario-barras i { display: block; background: var(--azul); }
+.calendario-barras i.socia { background: #8b6cc7; }
+
 /* ── entrada ── */
 .tela-entrada { min-height: 100%; display: grid; place-items: center; padding: 24px 16px; background: linear-gradient(160deg, var(--navy) 0%, #143766 100%); }
 .caixa-entrada { width: 100%; max-width: 380px; background: #fff; border-radius: 16px; padding: 28px 24px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); }

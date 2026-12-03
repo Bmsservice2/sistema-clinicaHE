@@ -45,6 +45,11 @@ const schema = z.object({
   CLAUDE_MODELO_CLASSIFICACAO: z.string().default("claude-haiku-5-5"),
   CLAUDE_MODELO_RASCUNHO: z.string().default("claude-sonnet-5-5"),
 
+  // Gmail (caixa de cobranças, só leitura)
+  GMAIL_CLIENT_ID: z.string().optional(),
+  GMAIL_CLIENT_SECRET: z.string().optional(),
+  GMAIL_REFRESH_TOKEN: z.string().optional(),
+
   // Mercado Pago
   MP_ACCESS_TOKEN: z.string().optional(),
   MP_WEBHOOK_SECRET: z.string().optional(),

@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { agendamentos, cobrancas, conversas, excecoes, mensagens, objecoes, pacientes, rascunhos, reabordagens, sincronizacoes } from "../db/schema.js";
-import { horaDoDia, inicioDoDia } from "../lib/datas.js";
+import { agendamentos, cobrancas, contasPagar, conversas, excecoes, mensagens, objecoes, pacientes, rascunhos, reabordagens, sincronizacoes } from "../db/schema.js";
+import { diaNaClinica, horaDoDia, inicioDoDia } from "../lib/datas.js";
 import { lerRegra } from "./regras.js";
 
 /**
@@ -20,6 +20,7 @@ export type TipoItem =
   | "reabordagem"
   | "lote"
   | "aprovacao"
+  | "conta"
   | "excecao";
 
 export interface ItemFila {
@@ -51,6 +52,7 @@ export interface DadosFila {
   reabordagens: { id: string; nome: string; origem: string; passo: number; totalPassos: number; proximoEnvioEm: Date | null }[];
   confirmacoesAmanha: number;
   objecoesAguardando?: number;
+  contas?: { id: string; fornecedor: string; valor: string | null; vencimento: string | null; centro: string; status: string }[];
   excecoes: { id: string; titulo: string; detalhe: string | null; tentativas: number; criadaEm: Date }[];
 }
 
@@ -140,6 +142,18 @@ export function montarFila(d: DadosFila, agora: Date, prazoRespostaMin: number):
     });
   }
 
+  for (const c of d.contas ?? []) {
+    const venc = c.vencimento ? new Date(`${c.vencimento}T18:00:00-03:00`) : agora;
+    itens.push({
+      id: `conta:${c.id}`,
+      tipo: "conta",
+      titulo: c.fornecedor,
+      detalhe: `${c.valor != null ? reais(c.valor) : "valor a conferir"} · vence ${c.vencimento ? c.vencimento.split("-").reverse().slice(0, 2).join("/") : "—"}${c.centro === "socia" ? " · sócia" : ""}${c.status === "aprovada" ? " · pagamento aprovado" : ""}`,
+      prazo: venc.toISOString(),
+      acao: { rotulo: c.status === "aprovada" ? "Ver" : "Aprovar", destino: "/financeiro" },
+    });
+  }
+
   for (const e of d.excecoes) {
     itens.push({
       id: `excecao:${e.id}`,
@@ -170,7 +184,7 @@ export function situacaoNaAgenda(a: { status: number; confirmacao: string | null
 }
 
 /** Carrega tudo do banco para a S1. */
-export async function carregarInicio(db: Db, opts: { aprovaObjecoes?: boolean } = {}, agora = new Date()) {
+export async function carregarInicio(db: Db, opts: { aprovaObjecoes?: boolean; financeiro?: boolean } = {}, agora = new Date()) {
   const prazoMin = await lerRegra(db, "atendimento.prazo_resposta_minutos");
   const hoje = inicioDoDia(agora);
   const amanha = inicioDoDia(agora, 1);
@@ -277,9 +291,19 @@ export async function carregarInicio(db: Db, opts: { aprovaObjecoes?: boolean } 
     ? ((await db.select({ n: sql<number>`count(*)::int` }).from(objecoes).where(eq(objecoes.status, "aguarda_aprovacao")))[0]?.n ?? 0)
     : 0;
 
+  // Contas que vencem até depois de amanhã (ou já vencidas), para quem cuida do financeiro.
+  const contas = opts.financeiro
+    ? await db
+        .select({ id: contasPagar.id, fornecedor: contasPagar.fornecedor, valor: contasPagar.valor, vencimento: contasPagar.vencimento, centro: contasPagar.centro, status: contasPagar.status })
+        .from(contasPagar)
+        .where(and(inArray(contasPagar.status, ["a_pagar", "aprovada"]), lt(contasPagar.vencimento, diaNaClinica(new Date(depoisDeAmanha.getTime() + 86400_000)))))
+        .limit(50)
+    : [];
+
   const fila = montarFila(
     {
       objecoesAguardando,
+      contas,
       conversas: convs,
       cobrancas: cobs,
       reabordagens: reabs,
