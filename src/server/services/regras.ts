@@ -77,6 +77,27 @@ export const DEFINICOES = {
     schema: z.number().int().min(1).max(240),
     padrao: 15,
   },
+  "reativacao.base_legal": {
+    descricao: "Base legal registrada a cada envio de reativação (D4). Confirmar o texto com o jurídico.",
+    schema: z.string().min(10).max(500),
+    padrao:
+      "Legítimo interesse (LGPD art. 7º, IX): paciente da clínica, contato de retorno ao acompanhamento, com opção de não receber mais em toda mensagem. Texto provisório até a confirmação do jurídico (D4).",
+  },
+  "reativacao.meses_atras": {
+    descricao: "Quantos meses de agenda do MedX são lidos para montar a base sem retorno.",
+    schema: z.number().int().min(1).max(36),
+    padrao: 12,
+  },
+  "reativacao.dias_sem_retorno": {
+    descricao: "Paciente que consultou há menos que isso não entra na reativação.",
+    schema: z.number().int().min(15).max(365),
+    padrao: 60,
+  },
+  "reativacao.carencia_dias": {
+    descricao: "Não reativar quem conversou com a clínica no WhatsApp há menos que estes dias.",
+    schema: z.number().int().min(0).max(180),
+    padrao: 30,
+  },
   "reativacao.limite_diario": {
     descricao: "Contatos novos por dia na reativação (limite da Meta: 250 até a verificação, depois 2.000).",
     schema: z.number().int().min(0).max(100_000),

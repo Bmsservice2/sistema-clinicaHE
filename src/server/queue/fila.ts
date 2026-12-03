@@ -13,6 +13,8 @@ export const FILAS = {
   medxSincAgenda: "medx.sinc-agenda",
   medxSincContatos: "medx.sinc-contatos",
   reabordagemRotina: "reabordagem.rotina",
+  reativacaoBase: "reativacao.base",
+  reativacaoRotina: "reativacao.rotina",
   saudeConectores: "sistema.saude-conectores",
   limpeza: "sistema.limpeza",
   falhas: "sistema.falhas",
@@ -27,6 +29,7 @@ const OPCOES: Partial<Record<NomeFila, { retryLimit: number; retryDelay: number 
   [FILAS.iaRascunhar]: { retryLimit: 3, retryDelay: 10 },
   [FILAS.medxSincAgenda]: { retryLimit: 2, retryDelay: 60 },
   [FILAS.medxSincContatos]: { retryLimit: 2, retryDelay: 120 },
+  [FILAS.reativacaoBase]: { retryLimit: 1, retryDelay: 300 },
 };
 
 /** O web só enfileira; manutenção e agendamentos (cron) rodam no worker. */

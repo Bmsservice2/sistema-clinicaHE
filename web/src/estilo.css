@@ -244,6 +244,16 @@ table.tabela { width: 100%; border-collapse: collapse; }
 .form-modelo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 12px; padding: 12px; border: 1px solid var(--linha); border-radius: 10px; margin-bottom: 12px; background: #fafbfd; }
 @media (max-width: 860px) { .painel-reab, .form-modelo { grid-template-columns: 1fr; } }
 
+/* ── reativação (S7) ── */
+.funil { display: grid; gap: 8px; }
+.funil-linha { display: grid; grid-template-columns: 96px minmax(0, 1fr) 44px; gap: 8px; align-items: center; font-size: 13px; }
+.funil-linha b { text-align: right; font-variant-numeric: tabular-nums; }
+.barra { display: inline-block; height: 8px; background: #eef1f5; border-radius: 99px; overflow: hidden; }
+.funil .barra { display: block; }
+.barra i { display: block; height: 100%; background: var(--azul); border-radius: 99px; }
+.form-lote { display: grid; grid-template-columns: minmax(0, 1.2fr) 160px minmax(0, 1.4fr) auto; gap: 0 14px; align-items: start; }
+@media (max-width: 1000px) { .form-lote { grid-template-columns: 1fr; } }
+
 /* ── entrada ── */
 .tela-entrada { min-height: 100%; display: grid; place-items: center; padding: 24px 16px; background: linear-gradient(160deg, var(--navy) 0%, #143766 100%); }
 .caixa-entrada { width: 100%; max-width: 380px; background: #fff; border-radius: 16px; padding: 28px 24px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); }

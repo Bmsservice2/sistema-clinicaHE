@@ -196,6 +196,35 @@ export class ClaudeCliente {
     return { texto: r.parsed_output.texto, uso: u };
   }
 
+  /**
+   * R2 · Frase personalizada de cada contato do lote de reativação (vai no {{2}} do modelo).
+   * Ficha mínima: primeiro nome, mês da última consulta e segmento. Nada de saúde.
+   */
+  async linhasReativacao(args: {
+    base: string;
+    contatos: { ref: string; primeiroNome: string; ultimaConsulta: string | null; segmento: "A" | "B" | "C" }[];
+  }): Promise<{ linhas: Map<string, string>; uso: UsoIa }> {
+    const inicio = Date.now();
+    const r = await this.client.beta.messages.parse({
+      model: this.modelos.rascunho,
+      max_tokens: 8000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system: [
+        { type: "text", text: SISTEMA_REATIVACAO },
+        { type: "text", text: `<base_da_clinica>\n${args.base}\n</base_da_clinica>`, cache_control: { type: "ephemeral" } },
+      ],
+      messages: [{ role: "user", content: `<contatos>\n${JSON.stringify(args.contatos)}\n</contatos>\nEscreva uma frase para cada contato.` }],
+      output_config: {
+        effort: "low",
+        format: betaZodOutputFormat(z.object({ linhas: z.array(z.object({ ref: z.string(), frase: z.string() })) })),
+      },
+    });
+    const u = uso(r.model ?? this.modelos.rascunho, r.usage, inicio, r.stop_reason);
+    if (r.stop_reason === "refusal" || !r.parsed_output) throw new IaRecusou(u);
+    return { linhas: new Map(r.parsed_output.linhas.map((l) => [l.ref, l.frase.trim()])), uso: u };
+  }
+
   /** Saúde do conector sem gastar tokens. */
   async saude() {
     const m = await this.client.models.retrieve(this.modelos.rascunho);
@@ -237,3 +266,11 @@ Regras:
 - Nunca inclua conteúdo clínico: dose, medicação, diagnóstico, efeito colateral ou interpretação de exame.
 - Termine com um próximo passo simples (ex.: oferecer segurar um horário).
 - Não use o nome do paciente (a resposta é um modelo).`;
+
+const SISTEMA_REATIVACAO = `Você escreve, na voz do Dr. João (Clínica HE Performance), UMA frase curta de reaproximação para cada paciente de uma lista de reativação. A frase entra no meio de um modelo de WhatsApp já aprovado ("Oi, {nome}! <sua frase> O Dr. João abriu horários…"), então:
+- 1 frase, até 120 caracteres, sem saudação, sem nome, sem pergunta final e sem emoji.
+- Segmento A (consultou há poucos meses): lembre com leveza o tempo desde a última consulta (use o mês, se houver).
+- Segmento B (consultou há mais tempo): tom de "faz tempo, como você está?".
+- Segmento C (agendou e não conseguiu vir): acolha sem cobrar, sem citar falta.
+- Nunca fale de saúde, sintomas, tratamento, peso, resultado, remédio ou exame. Nunca prometa preço, desconto ou condição.
+Devolva o mesmo "ref" recebido em cada item.`;

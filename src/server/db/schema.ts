@@ -471,5 +471,55 @@ export const cobrancas = pgTable(
   (t) => [index().on(t.status, t.expiraEm)],
 );
 
+// ───────────────────────── Reativação (R1–R4) ─────────────────────────
+
+/** Base "sem retorno" montada a partir da agenda do MedX (R1) e o andamento de cada contato. */
+export const reativacaoContatos = pgTable(
+  "reativacao_contatos",
+  {
+    id: id(),
+    pacienteMedxId: integer().notNull().unique(),
+    pacienteId: uuid().references(() => pacientes.id, { onDelete: "set null" }),
+    nome: text().notNull(),
+    telefone: text(),
+    /** A = consultou há até 6 meses · B = consultou antes disso · C = agendou e não veio. */
+    segmento: text().notNull(),
+    prioridade: integer().notNull(),
+    ultimaConsultaEm: ts(),
+    ultimoAgendamentoEm: ts(),
+    ultimoStatus: integer(),
+    vezesCompareceu: integer().notNull().default(0),
+    /** elegivel · excluido · no_lote · enviado · respondeu · agendou · opt_out */
+    situacao: text().notNull().default("elegivel"),
+    motivoExclusao: text(),
+    loteId: uuid(),
+    parametros: text().array(),
+    conversaId: uuid().references(() => conversas.id, { onDelete: "set null" }),
+    mensagemId: uuid().references(() => mensagens.id, { onDelete: "set null" }),
+    enviadoEm: ts(),
+    respondeuEm: ts(),
+    respostaCategoria: text(),
+    agendouEm: ts(),
+    montadoEm: agora(),
+    atualizadoEm: agora(),
+  },
+  (t) => [index().on(t.situacao, t.prioridade), index().on(t.conversaId), index().on(t.loteId)],
+);
+
+export const reativacaoLotes = pgTable("reativacao_lotes", {
+  id: id(),
+  numero: serial().notNull().unique(),
+  template: text().notNull(),
+  status: text().notNull().default("rascunho"), // rascunho · enviado · descartado
+  quantidade: integer().notNull().default(0),
+  enviados: integer().notNull().default(0),
+  naoEnviados: integer().notNull().default(0),
+  personalizadoPorIa: boolean().notNull().default(false),
+  criadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+  aprovadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+  aprovadoEm: ts(),
+  criadoEm: agora(),
+});
+
 export type Usuario = typeof usuarios.$inferSelect;
 export type Perfil = (typeof perfilEnum.enumValues)[number];

@@ -246,7 +246,8 @@ export async function carregarInicio(db: Db, opts: { aprovaObjecoes?: boolean } 
         status: agendamentos.status,
         statusNome: agendamentos.statusNome,
         confirmacao: agendamentos.confirmacao,
-        sinal: sql<string | null>`(select ${cobrancas.status} from ${cobrancas} where ${cobrancas.agendamentoMedxId} = ${agendamentos.medxId} order by ${cobrancas.criadaEm} desc limit 1)`,
+        // Nomes qualificados à mão: sem join, o drizzle escreve as colunas sem a tabela.
+        sinal: sql<string | null>`(select c.status from cobrancas c where c.agendamento_medx_id = agendamentos.medx_id order by c.criada_em desc limit 1)`,
       })
       .from(agendamentos)
       .where(and(gte(agendamentos.inicio, hoje), lt(agendamentos.inicio, amanha)))

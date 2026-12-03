@@ -8,6 +8,7 @@ import { verificarConectores } from "../services/conectores.js";
 import { classificarMensagem, gerarRascunho } from "../services/ia.js";
 import { processarWebhookMp } from "../services/pagamentos.js";
 import { rotinaReabordagem } from "../services/reabordagem.js";
+import { montarBaseReativacao, rotinaReativacao } from "../services/reativacao.js";
 import { sincronizarAgenda } from "../services/sincronizacao.js";
 import type { Contexto } from "../web/contexto.js";
 
@@ -18,6 +19,7 @@ const TITULOS: Partial<Record<NomeFila, string>> = {
   [FILAS.iaClassificar]: "Claude · classificação",
   [FILAS.iaRascunhar]: "Claude · rascunho",
   [FILAS.medxSincAgenda]: "MedX · sincronização da agenda",
+  [FILAS.reativacaoBase]: "Reativação · montagem da base pelo MedX",
 };
 
 export async function iniciarWorker(ctx: Contexto) {
@@ -87,6 +89,14 @@ export async function iniciarWorker(ctx: Contexto) {
     if (c.medx) await sincronizarAgenda(db, c.medx);
   });
   await trabalhar(FILAS.saudeConectores, () => verificarConectores(db, env, c));
+  await trabalhar(FILAS.reativacaoBase, async () => {
+    if (!c.medx) throw new Error("MedX não configurado: a base de reativação vem da agenda do MedX.");
+    console.log("[reativacao] base", await montarBaseReativacao(db, c.medx));
+  });
+  await trabalhar(FILAS.reativacaoRotina, async () => {
+    const r = await rotinaReativacao(db);
+    if (r.agendaram) console.log("[reativacao]", r);
+  });
   await trabalhar(FILAS.reabordagemRotina, async () => {
     const r = await rotinaReabordagem(db);
     if (r.criadas || r.voltaram || r.paraAprovar) console.log("[reabordagem]", r);
@@ -104,6 +114,8 @@ export async function iniciarWorker(ctx: Contexto) {
   await fila.schedule(FILAS.medxSincAgenda, "*/10 6-21 * * *", {}, { tz });
   await fila.schedule(FILAS.limpeza, "30 3 * * *", {}, { tz });
   await fila.schedule(FILAS.reabordagemRotina, "5 7-20 * * *", {}, { tz });
+  await fila.schedule(FILAS.reativacaoRotina, "20 7-21 * * *", {}, { tz });
+  if (c.medx) await fila.schedule(FILAS.reativacaoBase, "30 2 * * *", {}, { tz });
   await fila.send(FILAS.saudeConectores, {}, { singletonKey: "saude", singletonSeconds: 30 });
 
   console.log("[worker] filas e rotinas ativas");

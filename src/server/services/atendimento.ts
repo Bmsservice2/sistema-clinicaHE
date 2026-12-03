@@ -122,6 +122,10 @@ export async function processarWebhookMeta(db: Db, fila: Fila, medx: MedxCliente
       await registrarOptOut(db, { tipo: "webhook" }, telefone, conv.pacienteId, "mensagem do paciente");
       continue;
     }
+    // Respondeu a um lote de reativação (R3).
+    await db.execute(sql`
+      update reativacao_contatos set situacao = 'respondeu', respondeu_em = now(), atualizado_em = now()
+      where conversa_id = ${conv.id} and situacao = 'enviado'`);
     // Paciente respondeu: a cadência de reabordagem para e a conversa volta para a atendente.
     await db
       .update(reabordagens)
@@ -157,13 +161,20 @@ export async function registrarOptOut(db: Db, ator: Ator, telefone: string, paci
     update ${reabordagens} set status = 'opt_out', encerrada_motivo = 'opt_out', atualizada_em = now()
     where status in ('ativa','aguarda_aprovacao','respondeu')
       and conversa_id in (select id from ${conversas} where telefone = ${telefone})`);
+  await db.execute(sql`
+    update reativacao_contatos set situacao = 'opt_out', atualizado_em = now()
+    where situacao in ('elegivel','no_lote','enviado','respondeu') and telefone in ${variacoesTelefone(telefone)}`);
   await auditar(db, ator, "lgpd.opt_out", { entidade: "telefone", entidadeId: telefone.slice(-4), dados: { origem } });
 }
 
 // ───────────── envio ─────────────
 
 export class EnvioBloqueado extends Error {
-  constructor(motivo: string) {
+  /** modo = trava do ambiente · opt_out = contato pediu para sair · template · janela */
+  constructor(
+    motivo: string,
+    public codigo: "modo" | "opt_out" | "template" | "janela" = "modo",
+  ) {
     super(motivo);
     this.name = "EnvioBloqueado";
   }
@@ -189,7 +200,7 @@ export async function enviarTexto(
   const [conv] = await db.select().from(conversas).where(eq(conversas.id, args.conversaId));
   if (!conv) throw new Error("Conversa não encontrada.");
   if (!conv.janelaAte || conv.janelaAte.getTime() < Date.now()) {
-    throw new EnvioBloqueado("Fora da janela de 24 h: só é possível enviar um template aprovado.");
+    throw new EnvioBloqueado("Fora da janela de 24 h: só é possível enviar um template aprovado.", "janela");
   }
   conferirModoEnvio(env, conv.telefone);
   const [msg] = await db
@@ -241,11 +252,11 @@ export async function enviarTemplate(
   const [conv] = await db.select().from(conversas).where(eq(conversas.id, args.conversaId));
   if (!conv) throw new Error("Conversa não encontrada.");
   if (conv.optOut || (await optOutPara(db, conv.telefone, args.finalidade))) {
-    throw new EnvioBloqueado("Este contato pediu para não receber esse tipo de mensagem.");
+    throw new EnvioBloqueado("Este contato pediu para não receber esse tipo de mensagem.", "opt_out");
   }
   const [t] = await db.select().from(templatesWhatsapp).where(eq(templatesWhatsapp.nome, args.template));
-  if (!t) throw new EnvioBloqueado("Modelo de mensagem não encontrado.");
-  if (!templatePronto(t)) throw new EnvioBloqueado("O modelo precisa estar aprovado pela Meta e pelo Dr. João antes do envio.");
+  if (!t) throw new EnvioBloqueado("Modelo de mensagem não encontrado.", "template");
+  if (!templatePronto(t)) throw new EnvioBloqueado("O modelo precisa estar aprovado pela Meta e pelo Dr. João antes do envio.", "template");
   conferirModoEnvio(env, conv.telefone);
   const [msg] = await db
     .insert(mensagens)

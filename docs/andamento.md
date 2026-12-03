@@ -31,7 +31,7 @@ Legenda: ✅ pronto e testado · 🟡 pronto, falta validar com credencial real 
 | S5 | Banco de quebra de objeções | ✅ curadoria (BMS/direção) → aprovação do Dr. João (pode ajustar ou devolver com motivo), versões, IA usa só o aprovado, revisão não tira a versão do ar, ocorrências detectadas nas conversas, usos e fechamento por resposta, aviso de conteúdo clínico, sugestão da IA, exportação para treinamento |
 | S6 | Reabordagem | ✅ cadência por regra (2, 5, 15 dias), aprovação por envio (modelo aprovado pela Meta e pelo Dr. João, ou texto livre dentro da janela), pular/adiar/encerrar, entrada automática (objeção sem resposta e sinal expirado) ou pela conversa, para quando o paciente responde, "voltou" com sinal pago ou consulta marcada, opt-out encerra; cadastro e aprovação dos modelos de mensagem com sincronização da Meta (WA_WABA_ID) |
 | I1 | Roteiro de operação | — |
-| R1–R4 | Reativação | — |
+| R1–R4 | Reativação | ✅ base sem retorno pela agenda do MedX (12 meses atrás × 6 meses à frente), segmentos A/B/C e prioridade pela última consulta, exclusões com motivo (consulta marcada, consultou há pouco, sem telefone, opt-out, conversa recente); lote do dia com modelo aprovado e frase da IA (ou padrão), edição e retirada por contato, aprovação do lote, limite diário da Meta, base legal registrada em cada envio (D4); respostas classificadas; funil e consultas retomadas × ticket médio. Testado com MedX simulado; falta o token real |
 | A1–A6 · P4 | Agenda, sinal, confirmações, pós-venda | — |
 | E1–E4 · P1–P3 | Estoque e aplicação | — (ver novidade de estoque em `docs/medx-api-v1.md`) |
 | C1–C5 | Financeiro | — |

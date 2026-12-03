@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { auditar } from "../auditoria.js";
 import type { Db } from "../db/client.js";
 import { conversas, iaChamadas, mensagens, objecoes, pacientes, rascunhos } from "../db/schema.js";
@@ -59,6 +59,14 @@ export async function classificarMensagem(db: Db, fila: Fila, claude: ClaudeClie
         ...(destino ? { fila: destino } : {}),
       })
       .where(eq(conversas.id, conv.id));
+    // R3: a 1ª resposta a um lote de reativação ganha a categoria (agendar, objeção, dúvida, opt-out).
+    const categoriaReativacao =
+      { agendamento: "agendar", contato_novo: "agendar", remarcacao: "agendar", confirmacao: "agendar", objecao: "objecao", opt_out: "opt_out", caso_clinico: "clinico" }[
+        resultado.categoria as string
+      ] ?? "duvida";
+    await db.execute(sql`
+      update reativacao_contatos set resposta_categoria = ${categoriaReativacao}, atualizado_em = now()
+      where conversa_id = ${conv.id} and respondeu_em is not null and resposta_categoria is null`);
     if (resultado.categoria === "objecao" && m.texto) {
       await registrarOcorrencia(db, { conversaId: conv.id, mensagemId: m.id, categoria: resultado.objecao ?? "outra", texto: m.texto });
     }
