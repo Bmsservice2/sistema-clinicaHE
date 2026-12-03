@@ -53,11 +53,17 @@ export async function criarApp(ctx: Contexto) {
   await app.register(rateLimit, { global: false });
 
   // CSRF: cookie SameSite=Lax + checagem de origem nas escritas da API.
-  const origemPermitida = new URL(ctx.env.PUBLIC_URL).origin;
+  // Aceita o PUBLIC_URL e o próprio endereço em que o painel foi aberto (mesma origem);
+  // continua recusando escrita disparada por outro site.
+  const origemPublica = new URL(ctx.env.PUBLIC_URL).origin;
+  if (ctx.env.NODE_ENV === "production" && /localhost|127\.0\.0\.1/.test(origemPublica)) {
+    app.log.warn(`PUBLIC_URL está em ${origemPublica}: configure o domínio real no Coolify.`);
+  }
   app.addHook("onRequest", async (req, reply) => {
     if (req.url.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
       const origem = req.headers.origin;
-      if (origem && origem !== origemPermitida && ctx.env.NODE_ENV === "production") {
+      const mesmaOrigem = `${req.protocol}://${req.host}`;
+      if (origem && origem !== origemPublica && origem !== mesmaOrigem && ctx.env.NODE_ENV === "production") {
         return reply.code(403).send({ erro: "Origem não permitida." });
       }
     }
