@@ -12,6 +12,7 @@ import { montarLote, rotinaLembretes } from "../services/lembretes.js";
 import { rotinaPosvenda } from "../services/posvenda.js";
 import { sincronizarEstoque } from "../services/estoque.js";
 import { sincronizarTratamentos } from "../services/aplicacao.js";
+import { rotinaBaixas } from "../services/baixaDose.js";
 import { rotinaRetornos } from "../services/retornos.js";
 import { rotinaVagas } from "../services/vagas.js";
 import { rotinaReabordagem } from "../services/reabordagem.js";
@@ -81,6 +82,7 @@ export async function iniciarWorker(ctx: Contexto) {
     const v = await rotinaVagas(db);
     if (v.novas) console.log("[vagas]", v);
     await rotinaRetornos(db);
+    await rotinaBaixas(db);
   });
   await trabalhar(FILAS.lembretesLote, async () => {
     // Relê a agenda antes de montar, para pegar o que foi marcado ou desmarcado agora.

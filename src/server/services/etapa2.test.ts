@@ -207,3 +207,20 @@ describe("P1–P3 · aplicação", () => {
     expect(d).toEqual(["2026-12-07", "2026-12-14", "2026-12-21"]);
   });
 });
+
+describe("E4 · baixa por dose", () => {
+  it("lote FEFO: vence antes, sem vencido, com saldo", async () => {
+    const { loteFefo } = await import("./baixaDose.js");
+    const l = (lote: string, validade: string, saldo: number, vencido = false, fefo = false) => ({ lote, validade, validadeTexto: validade.slice(5, 7) + "/" + validade.slice(2, 4), saldo, vencido, sugeridoFefo: fefo });
+    expect(loteFefo([l("B", "2027-06-30", 10), l("A", "2027-01-31", 5), l("V", "2026-10-31", 9, true)], 2)?.lote).toBe("A");
+    expect(loteFefo([l("B", "2027-06-30", 10), l("A", "2027-01-31", 1)], 2)?.lote).toBe("B");
+    expect(loteFefo([], 1)).toBeNull();
+  });
+  it("divergência entre o esperado e a queda do saldo", async () => {
+    const { divergencia } = await import("./baixaDose.js");
+    expect(divergencia(10, 10.5).situacao).toBe("ok");
+    expect(divergencia(10, 4)).toEqual({ diferenca: -6, situacao: "sem_baixa" });
+    expect(divergencia(10, 18).situacao).toBe("saida_a_mais");
+    expect(divergencia(10, null).situacao).toBe("sem_historico");
+  });
+});

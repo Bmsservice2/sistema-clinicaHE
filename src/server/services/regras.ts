@@ -84,6 +84,11 @@ export const DEFINICOES = {
     schema: z.number().int().min(30).max(365),
     padrao: 180,
   },
+  "estoque.baixa_pelo_painel": {
+    descricao: "D8: o painel grava no MedX a saída dos insumos de cada sessão aplicada (estoque/saidas). Desligado = a enfermagem baixa no MedX e o painel só confere. Ligar só se a baixa da sessão no MedX não tirar os insumos do estoque (evita baixa dupla).",
+    schema: z.boolean(),
+    padrao: false,
+  },
   "estoque.janela_consumo_dias": {
     descricao: "Quantos dias de leituras do saldo entram no consumo médio por dia (E1).",
     schema: z.number().int().min(7).max(180),

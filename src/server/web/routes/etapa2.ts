@@ -9,6 +9,7 @@ import { alterarItem, aprovarLote, montarLote, telaConfirmacoes } from "../../se
 import { ErroPosvenda, iniciarSequencia, marcarPerdido, painelPosvenda } from "../../services/posvenda.js";
 import { definirOrigem, ORIGENS, painelPrimeiroContato, type Origem } from "../../services/primeiroContato.js";
 import { pode } from "../../auth/permissoes.js";
+import { painelBaixas, registrarBaixa, salvarInsumo } from "../../services/baixaDose.js";
 import { avisarFim, ErroAplicacao, filaEnfermagem, procedimentosDoMedx, programarSessoes, salvarProtocolo } from "../../services/aplicacao.js";
 import { alterarPedido, configurarItem, editarItens, gerarSugeridos, mudarStatus, novoPedido, painelCompras, receber, receitaDoPedido, salvarFornecedor } from "../../services/compras.js";
 import { acompanhar, ajustarItem, buscarNoMedx, deixarDeAcompanhar, ErroEstoque, painelEstoque } from "../../services/estoque.js";
@@ -405,6 +406,41 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
     try {
       await avisarFim(db, { env, fila, medx: c.medx }, req.usuario!, (req.params as { id: string }).id, req.ip);
       return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  // ───────────── E4 · baixa por dose ─────────────
+
+  app.get("/api/aplicacoes/baixas", lerAplic, async (req) => {
+    const { dias } = z.object({ dias: z.coerce.number().int().min(7).max(120).default(30) }).parse(req.query);
+    return { ...(await painelBaixas(db, dias)), modos: { medxEscrita: env.MEDX_ESCRITA } };
+  });
+
+  app.post("/api/aplicacoes/insumos", { preHandler: exigir("regras:editar") }, async (req, reply) => {
+    try {
+      const d = z.object({ procedimentoId: z.number().int(), itemId: z.number().int(), quantidade: z.number().min(0).max(10_000) }).parse(req.body);
+      await salvarInsumo(db, req.usuario!, d);
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/aplicacoes/baixas/:id", lerAplic, async (req, reply) => {
+    try {
+      const d = z
+        .object({
+          acao: z.enum(["gravar", "no_medx", "nao_usou"]),
+          itens: z
+            .array(z.object({ itemId: z.number().int(), nome: z.string().max(200), quantidade: z.number().min(0).max(10_000), lote: z.string().max(60).nullable(), validade: z.string().max(30).nullable() }))
+            .max(50)
+            .nullish(),
+        })
+        .parse(req.body);
+      const id = z.string().uuid().parse((req.params as { id: string }).id);
+      return await registrarBaixa(db, { escrita: c.medxEscrita }, req.usuario!, id, d.acao, d.itens ?? null, req.ip);
     } catch (e) {
       return tratar(reply, e);
     }

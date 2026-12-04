@@ -50,7 +50,7 @@ const dia = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-
 const amanhaIso = () => new Date(Date.now() - 3 * 3600_000 + 86400_000).toISOString().slice(0, 10);
 const STATUS_HOJE: Record<number, [string, string]> = { 2: ["Chegou", "p-azul"], 10: ["Em aplicação", "p-azul"], 11: ["Aplicada", "p-verde"], 3: ["Faltou", "p-vermelho"] };
 
-type Aba = "hoje" | "tratamentos" | "protocolos";
+type Aba = "hoje" | "tratamentos" | "baixas" | "protocolos";
 
 export function Aplicacoes({ pode }: { pode: (p: string) => boolean }) {
   const qc = useQueryClient();
@@ -89,6 +89,7 @@ export function Aplicacoes({ pode }: { pode: (p: string) => boolean }) {
             [
               ["hoje", "Hoje"],
               ["tratamentos", "Tratamentos"],
+              ["baixas", "Baixa por dose"],
               ["protocolos", "Protocolos"],
             ] as const
           ).map(([k, t]) => (
@@ -140,6 +141,7 @@ export function Aplicacoes({ pode }: { pode: (p: string) => boolean }) {
 
       {aba === "hoje" && <Hoje d={d} />}
       {aba === "tratamentos" && <Tratamentos d={d} pode={pode} acao={(rota, corpo, ok) => acao.mutate({ rota, corpo, ok })} />}
+      {aba === "baixas" && <Baixas />}
       {aba === "protocolos" && <Protocolos d={d} pode={pode} />}
     </>
   );
@@ -450,9 +452,239 @@ function Protocolos({ d, pode }: { d: Fila; pode: (p: string) => boolean }) {
                 </td>
               </tr>
             ))}
+            {d.protocolos.length > 0 && (
+              <tr>
+                <td colSpan={5}>
+                  <Insumos protocolos={d.protocolos} editar={editar} />
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       )}
+    </div>
+  );
+}
+
+// ───────────── E4 · baixa por dose ─────────────
+
+interface ItemBaixa {
+  itemId: number;
+  nome: string;
+  quantidade: number;
+  lote: string | null;
+  validade: string | null;
+}
+interface Baixas {
+  regra: { baixaPeloPainel: boolean; dias: number };
+  insumos: { id: string; procedimentoId: number; itemId: number; nome: string; quantidade: number }[];
+  pendentes: { id: string; agendamentoMedxId: number; pacienteNome: string | null; procedimentoId: number; inicio: string; situacao: string; erro: string | null; sugestao: ItemBaixa[] }[];
+  recentes: { id: string; pacienteNome: string | null; inicio: string; situacao: string; registradaEm: string | null }[];
+  divergencias: { itemId: number; nome: string; esperado: number; observado: number | null; diasComLeitura: number; diferenca: number | null; situacao: "ok" | "sem_baixa" | "saida_a_mais" | "sem_historico" }[];
+  modos: { medxEscrita: string };
+}
+const DIV: Record<Baixas["divergencias"][number]["situacao"], [string, string]> = {
+  ok: ["Bate", "p-verde"],
+  sem_baixa: ["Faltou baixa no MedX", "p-vermelho"],
+  saida_a_mais: ["Saiu mais que o previsto", "p-laranja"],
+  sem_historico: ["Aguardando 7 dias de leitura", "p-cinza"],
+};
+const FEITO: Record<string, string> = { baixada: "baixada pelo painel", no_medx: "baixada no MedX", nao_usou: "não usou insumo" };
+
+function Baixas() {
+  const qc = useQueryClient();
+  const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
+  const [edit, setEdit] = useState<Record<string, ItemBaixa[]>>({});
+  const q = useQuery({ queryKey: ["baixas"], queryFn: () => api<Baixas>("/api/aplicacoes/baixas"), refetchInterval: 60_000 });
+  const reg = useMutation({
+    mutationFn: ({ id, acao, itens }: { id: string; acao: "gravar" | "no_medx" | "nao_usou"; itens: ItemBaixa[] | null }) => api(`/api/aplicacoes/baixas/${id}`, { corpo: { acao, itens } }),
+    onSuccess: (_r, v) => {
+      setMsg({ tipo: "ok", texto: v.acao === "gravar" ? "Saída gravada no estoque do MedX." : "Registrado." });
+      qc.invalidateQueries({ queryKey: ["baixas"] });
+    },
+    onError: (e) => setMsg({ tipo: "erro", texto: (e as Error).message }),
+  });
+  if (q.isLoading) return <div className="vazio">Carregando…</div>;
+  if (q.error || !q.data) return <div className="aviso erro">{(q.error as Error)?.message}</div>;
+  const d = q.data;
+  return (
+    <>
+      <div className={`aviso ${d.regra.baixaPeloPainel ? "info" : "atencao"}`} style={{ marginBottom: 12 }}>
+        {d.regra.baixaPeloPainel ? (
+          <>
+            <b>Baixa pelo painel ligada (D8):</b> a saída dos insumos de cada sessão é gravada no estoque do MedX, com o lote que vence primeiro. Gravação no MedX: <b>{d.modos.medxEscrita}</b>.
+          </>
+        ) : (
+          <>
+            <b>Baixa no MedX (D8 ainda não decidida):</b> a enfermagem baixa os insumos no MedX e marca aqui; o painel confere pela queda do saldo. Para o painel gravar a saída, ligue a regra <Link to="/regras">estoque.baixa_pelo_painel</Link> — só se a baixa
+            da sessão no MedX não tirar os insumos do estoque (evita baixa dupla).
+          </>
+        )}
+      </div>
+      {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
+      {d.insumos.length === 0 && <div className="aviso info" style={{ marginBottom: 12 }}>Cadastre os insumos (dose) de cada protocolo na aba Protocolos.</div>}
+
+      <div className="g-larga">
+        <div className="cartao">
+          <h3>Sessões aplicadas aguardando baixa</h3>
+          {d.pendentes.length === 0 ? (
+            <div className="vazio">Nenhuma sessão pendente.</div>
+          ) : (
+            <ul className="lista-simples fila-tablet">
+              {d.pendentes.map((b) => {
+                const itens = edit[b.id] ?? b.sugestao;
+                const mudar = (k: number, campo: keyof ItemBaixa, v: string) =>
+                  setEdit({ ...edit, [b.id]: itens.map((x, j) => (j === k ? { ...x, [campo]: campo === "quantidade" ? Number(v.replace(",", ".")) || 0 : v || null } : x)) });
+                return (
+                  <li key={b.id} style={{ display: "block" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                      <div>
+                        <b>{b.pacienteNome ?? "Paciente"}</b>
+                        <div className="mudo" style={{ fontSize: 12 }}>
+                          {dataHora(b.inicio)} · {d.insumos.find((i) => i.procedimentoId === b.procedimentoId) ? "" : "sem insumos cadastrados"}
+                        </div>
+                      </div>
+                      {b.situacao !== "pendente" && <span className="pilula p-vermelho">{b.situacao === "bloqueada" ? "travada" : "falhou"}</span>}
+                    </div>
+                    {b.erro && <div className="texto-vermelho" style={{ fontSize: 12 }}>{b.erro}</div>}
+                    <table className="tabela" style={{ marginTop: 4 }}>
+                      <tbody>
+                        {itens.map((i, k) => (
+                          <tr key={i.itemId}>
+                            <td style={{ fontSize: 13 }}>{i.nome}</td>
+                            <td className="num">
+                              <input aria-label={`Quantidade de ${i.nome}`} style={{ width: 70, textAlign: "right" }} value={String(i.quantidade)} onChange={(e) => mudar(k, "quantidade", e.target.value)} />
+                            </td>
+                            <td>
+                              <input aria-label={`Lote de ${i.nome}`} placeholder="lote" style={{ width: 110 }} value={i.lote ?? ""} onChange={(e) => mudar(k, "lote", e.target.value)} />
+                            </td>
+                            <td>
+                              <input aria-label={`Validade de ${i.nome}`} placeholder="validade" style={{ width: 90 }} value={i.validade ?? ""} onChange={(e) => mudar(k, "validade", e.target.value)} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    <div className="acoes-linha" style={{ marginTop: 6 }}>
+                      {d.regra.baixaPeloPainel && (
+                        <button className="botao primario" disabled={reg.isPending} onClick={() => reg.mutate({ id: b.id, acao: "gravar", itens })}>
+                          Dar baixa no MedX
+                        </button>
+                      )}
+                      <button className={`botao ${d.regra.baixaPeloPainel ? "" : "primario"}`} onClick={() => reg.mutate({ id: b.id, acao: "no_medx", itens })}>
+                        Já baixei no MedX
+                      </button>
+                      <button className="botao" onClick={() => confirm("Marcar que essa sessão não usou insumo?") && reg.mutate({ id: b.id, acao: "nao_usou", itens: null })}>
+                        Não usou
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {d.recentes.length > 0 && (
+            <>
+              <div className="rotulo-pequeno" style={{ marginTop: 12 }}>Resolvidas</div>
+              <ul className="lista-simples">
+                {d.recentes.slice(0, 10).map((r) => (
+                  <li key={r.id}>
+                    <span>
+                      <b>{r.pacienteNome}</b> <span className="mudo" style={{ fontSize: 12 }}>{dataHora(r.inicio)}</span>
+                    </span>
+                    <span className="mudo" style={{ fontSize: 12 }}>{FEITO[r.situacao] ?? r.situacao}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+
+        <div className="cartao">
+          <h3>Divergência de saldo ({d.regra.dias} dias)</h3>
+          <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>
+            Esperado = sessões aplicadas × dose do protocolo. No MedX = queda do saldo lida pelo painel.
+          </div>
+          {d.divergencias.length === 0 ? (
+            <div className="mudo">Sem insumos cadastrados.</div>
+          ) : (
+            <ul className="lista-simples">
+              {d.divergencias.map((v) => (
+                <li key={v.itemId} style={{ display: "block" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                    <b style={{ fontSize: 13 }}>{v.nome}</b>
+                    <span className={`pilula ${DIV[v.situacao][1]}`}>{DIV[v.situacao][0]}</span>
+                  </div>
+                  <div className="mudo" style={{ fontSize: 12 }}>
+                    esperado {v.esperado.toLocaleString("pt-BR")} · no MedX {v.observado == null ? "—" : v.observado.toLocaleString("pt-BR")}
+                    {v.diferenca != null && v.diferenca !== 0 ? ` · diferença ${v.diferenca > 0 ? "+" : ""}${v.diferenca.toLocaleString("pt-BR")}` : ""}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Dose de cada protocolo: itens do estoque gastos por sessão. */
+function Insumos({ protocolos, editar }: { protocolos: Protocolo[]; editar: boolean }) {
+  const qc = useQueryClient();
+  const b = useQuery({ queryKey: ["baixas"], queryFn: () => api<Baixas>("/api/aplicacoes/baixas") });
+  const est = useQuery({ queryKey: ["estoque"], queryFn: () => api<{ itens: { itemId: number; nome: string; apresentacao: string | null }[] }>("/api/estoque"), enabled: editar });
+  const [novo, setNovo] = useState<Record<number, { itemId: string; qtd: string }>>({});
+  const [erro, setErro] = useState<string | null>(null);
+  const salvar = useMutation({
+    mutationFn: (x: { procedimentoId: number; itemId: number; quantidade: number }) => api("/api/aplicacoes/insumos", { corpo: x }),
+    onSuccess: () => {
+      setErro(null);
+      setNovo({});
+      qc.invalidateQueries({ queryKey: ["baixas"] });
+    },
+    onError: (e) => setErro((e as Error).message),
+  });
+  return (
+    <div>
+      <div className="rotulo-pequeno">Dose por sessão (insumos do estoque)</div>
+      {erro && <div className="aviso erro">{erro}</div>}
+      {protocolos.filter((p) => p.ativo).map((p) => {
+        const ins = b.data?.insumos.filter((i) => i.procedimentoId === p.procedimentoId) ?? [];
+        const n = novo[p.procedimentoId] ?? { itemId: "", qtd: "1" };
+        return (
+          <div key={p.procedimentoId} style={{ marginBottom: 8 }}>
+            <b style={{ fontSize: 13 }}>{p.nome}:</b>{" "}
+            {ins.length === 0 ? <span className="mudo" style={{ fontSize: 13 }}>nenhum insumo</span> : null}
+            {ins.map((i) => (
+              <span key={i.id} className="pilula p-cinza" style={{ marginRight: 4 }}>
+                {i.quantidade.toLocaleString("pt-BR")} × {i.nome}
+                {editar && (
+                  <button className="link" aria-label={`Tirar ${i.nome}`} style={{ marginLeft: 4 }} onClick={() => salvar.mutate({ procedimentoId: p.procedimentoId, itemId: i.itemId, quantidade: 0 })}>
+                    ✕
+                  </button>
+                )}
+              </span>
+            ))}
+            {editar && (
+              <span style={{ display: "inline-flex", gap: 4, marginLeft: 6 }}>
+                <select aria-label={`Insumo de ${p.nome}`} value={n.itemId} onChange={(e) => setNovo({ ...novo, [p.procedimentoId]: { ...n, itemId: e.target.value } })} style={{ maxWidth: 220 }}>
+                  <option value="">+ item do estoque…</option>
+                  {est.data?.itens.map((i) => (
+                    <option key={i.itemId} value={i.itemId}>
+                      {i.nome}
+                    </option>
+                  ))}
+                </select>
+                <input aria-label="Quantidade por sessão" style={{ width: 60 }} value={n.qtd} onChange={(e) => setNovo({ ...novo, [p.procedimentoId]: { ...n, qtd: e.target.value } })} />
+                <button className="botao" disabled={!n.itemId} onClick={() => salvar.mutate({ procedimentoId: p.procedimentoId, itemId: Number(n.itemId), quantidade: Number(n.qtd.replace(",", ".")) || 0 })}>
+                  Incluir
+                </button>
+              </span>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

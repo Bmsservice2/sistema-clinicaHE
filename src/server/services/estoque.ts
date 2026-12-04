@@ -142,6 +142,7 @@ const paraLote = (l: LoteEstoque) => ({
   itemId: l.itemId,
   lote: l.lote || null,
   validade: dataDeValidade(l.vencimento, l.validade),
+  validadeTexto: l.validade || null,
   saldo: String(l.saldo),
   vencido: l.vencido,
   sugeridoFefo: l.sugeridoFefo,

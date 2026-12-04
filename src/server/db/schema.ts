@@ -712,6 +712,46 @@ export const tratamentos = pgTable(
   (t) => [uniqueIndex().on(t.faturaMedxId, t.faturaItemId), index().on(t.situacao), index().on(t.pacienteMedxId, t.procedimentoId)],
 );
 
+// ───────────────────────── Baixa por dose (E4 · T7b) ─────────────────────────
+
+/** Insumos gastos em cada sessão do protocolo (dose). */
+export const protocoloInsumos = pgTable(
+  "protocolo_insumos",
+  {
+    id: id(),
+    procedimentoId: integer().notNull(),
+    itemId: integer().notNull(),
+    nome: text().notNull(),
+    quantidade: numeric({ precision: 14, scale: 3 }).notNull(),
+  },
+  (t) => [uniqueIndex().on(t.procedimentoId, t.itemId)],
+);
+
+/**
+ * Baixa dos insumos de cada sessão aplicada. pendente · baixada (saída gravada pelo painel)
+ * · no_medx (enfermagem baixou no MedX) · nao_usou · bloqueada · falhou
+ */
+export const baixasDose = pgTable(
+  "baixas_dose",
+  {
+    id: id(),
+    agendamentoMedxId: integer().notNull().unique(),
+    pacienteMedxId: integer(),
+    pacienteNome: text(),
+    procedimentoId: integer().notNull(),
+    inicio: ts().notNull(),
+    situacao: text().notNull().default("pendente"),
+    /** [{ itemId, nome, quantidade, lote, validade }] */
+    itens: jsonb(),
+    medxOperacaoId: uuid(),
+    erro: text(),
+    registradaPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    registradaEm: ts(),
+    criadaEm: agora(),
+  },
+  (t) => [index().on(t.situacao, t.inicio)],
+);
+
 // ───────────────────────── Compras (E2–E3) ─────────────────────────
 
 export const fornecedores = pgTable("fornecedores", {
@@ -796,6 +836,8 @@ export const estoqueLotes = pgTable(
     itemId: integer().notNull(),
     lote: text(),
     validade: date(),
+    /** Validade como o MedX guarda (texto), para devolver igual na saída. */
+    validadeTexto: text(),
     saldo: numeric({ precision: 14, scale: 3 }).notNull(),
     vencido: boolean().notNull().default(false),
     sugeridoFefo: boolean().notNull().default(false),
