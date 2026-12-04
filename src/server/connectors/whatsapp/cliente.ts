@@ -128,6 +128,7 @@ export interface MensagemRecebida {
   tipo: string;
   texto: string | null;
   respondendoA?: string;
+  referral?: { source_type?: string; source_id?: string; source_url?: string; headline?: string; body?: string; ctwa_clid?: string };
   bruto: unknown;
 }
 export interface StatusRecebido {
@@ -154,6 +155,8 @@ interface WebhookMeta {
           image?: { caption?: string };
           document?: { caption?: string; filename?: string };
           context?: { id: string };
+          /** Anúncio "clique para o WhatsApp" (Click to WhatsApp) ou post impulsionado. */
+          referral?: { source_type?: string; source_id?: string; source_url?: string; headline?: string; body?: string; ctwa_clid?: string };
         }[];
         statuses?: { id: string; status: string; timestamp: string; errors?: { title?: string; message?: string }[] }[];
       };
@@ -187,6 +190,7 @@ export function lerWebhookMeta(payload: unknown): { mensagens: MensagemRecebida[
           tipo: m.type,
           texto,
           respondendoA: m.context?.id,
+          referral: m.referral,
           bruto: m,
         });
       }

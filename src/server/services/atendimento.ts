@@ -7,6 +7,8 @@ import { lerWebhookMeta } from "../connectors/whatsapp/cliente.js";
 import type { MedxCliente } from "../connectors/medx/cliente.js";
 import { normalizarTelefone, telefoneLocal, variacoesTelefone } from "../lib/telefone.js";
 import { FILAS, type Fila } from "../queue/fila.js";
+import { respostaAoLembrete } from "./lembretes.js";
+import { registrarPrimeiroContato } from "./primeiroContato.js";
 import { renderizarTemplate, templatePronto } from "./templates.js";
 
 const JANELA_MS = 24 * 3600_000;
@@ -72,6 +74,7 @@ export async function processarWebhookMeta(db: Db, fila: Fila, medx: MedxCliente
   for (const m of recebidas) {
     const telefone = normalizarTelefone(m.de) ?? m.de;
     let [conv] = await db.select().from(conversas).where(eq(conversas.telefone, telefone));
+    const novaConversa = !conv;
     if (!conv) {
       let pacienteId: string | null = null;
       try {
@@ -103,6 +106,7 @@ export async function processarWebhookMeta(db: Db, fila: Fila, medx: MedxCliente
       .onConflictDoNothing({ target: mensagens.waMessageId })
       .returning();
     if (!nova) continue; // reentrega da Meta
+    await registrarPrimeiroContato(db, conv, m, novaConversa);
 
     const saida = pedidoDeSaida(m.texto);
     await db
@@ -122,6 +126,8 @@ export async function processarWebhookMeta(db: Db, fila: Fila, medx: MedxCliente
       await registrarOptOut(db, { tipo: "webhook" }, telefone, conv.pacienteId, "mensagem do paciente");
       continue;
     }
+    // Respondeu ao lembrete da consulta (A3): "sim" confirma, "remarcar" fica para a atendente.
+    await respostaAoLembrete(db, conv.id, m.texto);
     // Respondeu a um lote de reativação (R3).
     await db.execute(sql`
       update reativacao_contatos set situacao = 'respondeu', respondeu_em = now(), atualizado_em = now()

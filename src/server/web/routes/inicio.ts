@@ -1,7 +1,7 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { pode } from "../../auth/permissoes.js";
-import { cobrancas, contasPagar, conversas, objecaoOcorrencias, objecoes, reabordagens, sincronizacoes } from "../../db/schema.js";
+import { cobrancas, contasPagar, conversas, objecaoOcorrencias, lembretes, objecoes, reabordagens, sincronizacoes } from "../../db/schema.js";
 import { diaNaClinica } from "../../lib/datas.js";
 import { filasDoUsuario } from "../../services/conversas.js";
 import { carregarInicio } from "../../services/inicio.js";
@@ -22,7 +22,7 @@ export function rotasInicio(app: FastifyInstance, ctx: Contexto) {
     const p = (perm: Parameters<typeof pode>[1]) => pode(u.perfil, perm);
     const filas = filasDoUsuario(u);
     const em7 = diaNaClinica(new Date(Date.now() + 7 * 86400_000));
-    const [conv, sinal, obj, reab, fin, sinc] = await Promise.all([
+    const [conv, sinal, obj, reab, fin, sinc, lemb] = await Promise.all([
       p("conversas:ler") && filas.length
         ? db.select({ n: contar }).from(conversas).where(and(eq(conversas.status, "aberta"), sql`${conversas.naoLidas} > 0`, inArray(conversas.fila, filas)))
         : [],
@@ -40,9 +40,13 @@ export function rotasInicio(app: FastifyInstance, ctx: Contexto) {
             .where(and(inArray(contasPagar.status, ["a_pagar", "aprovada"]), sql`${contasPagar.vencimento} <= ${em7}::date`))
         : [],
       db.select().from(sincronizacoes).where(eq(sincronizacoes.chave, "medx.agenda")),
+      // Lote de lembretes para aprovar e quem pediu para remarcar.
+      p("agenda:ler")
+        ? db.select({ n: contar }).from(lembretes).where(and(inArray(lembretes.situacao, ["no_lote", "remarcar"]), gte(lembretes.inicio, new Date())))
+        : [],
     ]);
     return {
-      contadores: { conversas: conta(conv), agenda: conta(sinal), objecoes: conta(obj), reabordagem: conta(reab), financeiro: conta(fin) },
+      contadores: { conversas: conta(conv), agenda: conta(sinal), objecoes: conta(obj), reabordagem: conta(reab), financeiro: conta(fin), confirmacoes: conta(lemb) },
       medx: sinc[0] ? { em: sinc[0].executadaEm, ok: sinc[0].ok } : null,
     };
   });

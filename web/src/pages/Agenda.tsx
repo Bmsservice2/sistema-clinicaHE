@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, dataHora } from "../api";
+import { PrimeirosContatos } from "./PrimeirosContatos";
 
 interface Cartao {
   id: string;
@@ -196,6 +197,8 @@ export function Agenda({ pode }: { pode: (p: string) => boolean }) {
           );
         })}
       </div>
+
+      <PrimeirosContatos />
     </>
   );
 }

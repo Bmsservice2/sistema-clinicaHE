@@ -85,7 +85,7 @@ export interface PedidoPreReserva {
   enviarWhatsapp: boolean;
 }
 
-function conferirModoCobranca(env: Env, telefone: string | null, pacienteMedxId: number | null) {
+export function conferirModoCobranca(env: Env, telefone: string | null, pacienteMedxId: number | null) {
   if (env.MP_COBRANCA === "liberado") return;
   if (env.MP_COBRANCA === "desligado") throw new ErroAgenda(409, "Cobrança Pix desligada neste ambiente (MP_COBRANCA=desligado).");
   const teste =
@@ -231,48 +231,68 @@ async function cancelarNoMedx(db: Db, escrita: EscritaMedx, ator: Ator, cobranca
   }
 }
 
+/**
+ * Grava a confirmação no campo "confirmacao" do agendamento no MedX (atualizar_agendamento
+ * com o `versao` lido agora). Devolve "desmarcado" se o agendamento já estiver cancelado.
+ */
+export async function gravarConfirmacao(
+  medx: MedxCliente,
+  escrita: EscritaMedx,
+  a: { agendamentoId: number; pacienteMedxId: number | null; texto: string; motivo: string },
+): Promise<"confirmada" | "desmarcado"> {
+  const ag = await medx.agendamento(a.agendamentoId);
+  if (ag.status?.id === 0) return "desmarcado";
+  const ator: Ator = { tipo: "sistema" };
+  const { operacao } = await escrita.preparar({
+    area: "agenda/cadastros",
+    pacienteId: a.pacienteMedxId ?? undefined,
+    ator,
+    motivo: a.motivo,
+    pedido: {
+      acao: "atualizar_agendamento",
+      agendamento: {
+        id: ag.id,
+        versao: ag.versao,
+        profissionalId: ag.profissional?.id,
+        pacienteId: ag.paciente?.id,
+        tipoId: ag.tipo?.id,
+        procedimentoId: ag.procedimentoId ?? undefined,
+        inicio: ag.inicio,
+        fim: ag.fim,
+        status: ag.status?.id ?? 1,
+        descricao: ag.descricao ?? undefined,
+        sms: ag.sms ?? undefined,
+        chegada: ag.chegada ?? undefined,
+        atendidoEm: ag.atendidoEm ?? undefined,
+        saiuEm: ag.saiuEm ?? undefined,
+        confirmacao: a.texto,
+      },
+    },
+  });
+  await escrita.executar(operacao.id, ator);
+  return "confirmada";
+}
+
 /** Confirma no MedX (campo confirmacao do agendamento) e prepara a mensagem para a atendente. */
 export async function confirmarNoMedx(db: Db, medx: MedxCliente, escrita: EscritaMedx, cobrancaId: string) {
   const [c] = await db.select().from(cobrancas).where(eq(cobrancas.id, cobrancaId));
   if (!c || c.status !== "paga" || c.medxSituacao === "confirmada" || !c.agendamentoMedxId) return null;
   const ator: Ator = { tipo: "sistema" };
   try {
-    const a = await medx.agendamento(c.agendamentoMedxId);
-    if (a.status?.id === 0) {
-      // A pré-reserva já tinha sido desmarcada: quem pagou precisa de um horário novo.
-      await db.update(cobrancas).set({ medxSituacao: "cancelada", medxErro: "Pago depois de a pré-reserva ser cancelada: remarque com o paciente." }).where(eq(cobrancas.id, c.id));
+    const quando = (c.pagaEm ?? new Date()).toLocaleString("pt-BR", { ...fuso, dateStyle: "short", timeStyle: "short" });
+    const r = await gravarConfirmacao(medx, escrita, {
+      agendamentoId: c.agendamentoMedxId,
+      pacienteMedxId: c.pacienteMedxId,
+      motivo: "sinal pago",
+      texto: `Sinal de R$ ${Number(c.valor).toFixed(2).replace(".", ",")} pago via Pix em ${quando} (painel)`,
+    });
+    if (r === "desmarcado") {
+      // O agendamento já tinha sido desmarcado: quem pagou precisa de um horário novo.
+      await db.update(cobrancas).set({ medxSituacao: "cancelada", medxErro: "Pago depois de o agendamento ser desmarcado: remarque com o paciente." }).where(eq(cobrancas.id, c.id));
       return "pago_sem_horario";
     }
-    const quando = (c.pagaEm ?? new Date()).toLocaleString("pt-BR", { ...fuso, dateStyle: "short", timeStyle: "short" });
-    const { operacao } = await escrita.preparar({
-      area: "agenda/cadastros",
-      pacienteId: c.pacienteMedxId ?? undefined,
-      ator,
-      motivo: "sinal pago",
-      pedido: {
-        acao: "atualizar_agendamento",
-        agendamento: {
-          id: a.id,
-          versao: a.versao,
-          profissionalId: a.profissional?.id,
-          pacienteId: a.paciente?.id,
-          tipoId: a.tipo?.id,
-          procedimentoId: a.procedimentoId ?? undefined,
-          inicio: a.inicio,
-          fim: a.fim,
-          status: a.status?.id ?? 1,
-          descricao: a.descricao ?? undefined,
-          sms: a.sms ?? undefined,
-          chegada: a.chegada ?? undefined,
-          atendidoEm: a.atendidoEm ?? undefined,
-          saiuEm: a.saiuEm ?? undefined,
-          confirmacao: `Sinal de R$ ${Number(c.valor).toFixed(2).replace(".", ",")} pago via Pix em ${quando} (painel)`,
-        },
-      },
-    });
-    await escrita.executar(operacao.id, ator);
     await db.update(cobrancas).set({ medxSituacao: "confirmada", confirmadaEm: new Date(), medxErro: null }).where(eq(cobrancas.id, c.id));
-    await auditar(db, ator, "agenda.confirmada_medx", { entidade: "cobranca", entidadeId: c.id, dados: { agendamentoId: a.id } });
+    await auditar(db, ator, "agenda.confirmada_medx", { entidade: "cobranca", entidadeId: c.id, dados: { agendamentoId: c.agendamentoMedxId } });
     // Confirmação para o paciente: pronta na conversa, sai com o clique da atendente.
     if (c.conversaId && c.agendaInicio) {
       await db.update(rascunhos).set({ status: "substituido" }).where(and(eq(rascunhos.conversaId, c.conversaId), eq(rascunhos.status, "pendente")));
@@ -333,7 +353,7 @@ export async function rotinaSinal(db: Db, ctx: { medx: MedxCliente | null; escri
     const pagas = await db
       .select({ id: cobrancas.id })
       .from(cobrancas)
-      .where(and(eq(cobrancas.status, "paga"), inArray(cobrancas.medxSituacao, ["pre_reserva", "falhou"]), isNotNull(cobrancas.agendamentoMedxId)));
+      .where(and(eq(cobrancas.status, "paga"), inArray(cobrancas.medxSituacao, ["pre_reserva", "agendado", "falhou"]), isNotNull(cobrancas.agendamentoMedxId)));
     for (const p of pagas) if ((await confirmarNoMedx(db, ctx.medx, ctx.escrita, p.id)) === "confirmada") confirmadas++;
   }
   // Pix vencido: devolve a vaga. A reabordagem pega a cobrança expirada (S6).

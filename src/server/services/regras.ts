@@ -24,6 +24,31 @@ export const DEFINICOES = {
     schema: z.number().int().min(1).max(7),
     padrao: 2,
   },
+  "lembrete.cobrar_sinal": {
+    descricao: "O lembrete leva o Pix do sinal de quem ainda não pagou (paciente da casa e consulta marcada direto no MedX) (T5).",
+    schema: z.boolean(),
+    padrao: true,
+  },
+  "retorno.valor": {
+    descricao: "Valor da consulta de retorno do paciente da casa, em reais, para o sinal do lembrete. Vazio = mesmo valor da consulta.",
+    schema: z.number().min(0).nullable(),
+    padrao: null,
+  },
+  "posvenda.dias_para_sequencia": {
+    descricao: "Dias depois do orçamento (indicado) sem fechar para o contato entrar na sequência de pós-venda (T9).",
+    schema: z.number().int().min(1).max(60),
+    padrao: 3,
+  },
+  "posvenda.sequencia_automatica": {
+    descricao: "Coloca na sequência de pós-venda, sozinho, quem recebeu orçamento de protocolo e não fechou (cada envio ainda passa pela aprovação).",
+    schema: z.boolean(),
+    padrao: true,
+  },
+  "posvenda.janela_dias": {
+    descricao: "Quantos dias de orçamentos e faturas do MedX são lidos no pós-venda.",
+    schema: z.number().int().min(7).max(365),
+    padrao: 90,
+  },
   "vaga.lista_espera": {
     descricao: "Vaga liberada é oferecida a quem está na lista de espera (D6).",
     schema: z.boolean(),

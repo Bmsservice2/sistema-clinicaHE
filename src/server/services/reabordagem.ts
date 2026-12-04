@@ -262,7 +262,7 @@ export async function rotinaReabordagem(db: Db) {
     // Sinal expirado: a vaga voltou para a agenda; o contato entra na reabordagem.
     const expirados = await db.execute<{ id: string; conversa_id: string; expira_em: Date }>(sql`
       select p.id, p.conversa_id, p.expira_em from cobrancas p
-      where p.status = 'expirada' and p.conversa_id is not null and p.expira_em > now() - interval '7 days'
+      where p.status = 'expirada' and p.finalidade = 'sinal_consulta' and p.conversa_id is not null and p.expira_em > now() - interval '7 days'
         and not exists (select 1 from ${reabordagens} r where r.cobranca_id = p.id)
         and not exists (select 1 from cobrancas q where q.conversa_id = p.conversa_id and q.status = 'paga' and q.paga_em > p.expira_em)`);
     for (const p of expirados) {

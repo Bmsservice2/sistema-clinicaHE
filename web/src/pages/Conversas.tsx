@@ -45,6 +45,9 @@ interface Detalhe {
     janelaAte: string | null;
     optOut: boolean;
     podeResponder: boolean;
+    origem: string | null;
+    origemDetalhe: { como?: string; indicadoPor?: string | null; titulo?: string | null; trecho?: string } | null;
+    primeiroContatoEm: string | null;
   };
   paciente: { id: string; medxId: number | null; numeroFicha: number | null; nome: string; origem: string | null; indicadoPor: string | null } | null;
   mensagens: Mensagem[];
@@ -64,6 +67,17 @@ interface Consulta {
   status: string | null;
   confirmacao: string | null;
 }
+
+export const ORIGENS_CONTATO: Record<string, string> = {
+  anuncio: "Anúncio",
+  instagram: "Instagram",
+  google: "Google",
+  site: "Site",
+  indicacao: "Indicação",
+  paciente_da_casa: "Paciente da casa",
+  reativacao: "Reativação",
+  outro: "Outro",
+};
 
 const CLASSES: Record<string, [string, string]> = {
   contato_novo: ["Contato novo", "p-verde"],
@@ -438,6 +452,45 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
             </>
           ) : (
             <div className="mudo">Contato novo: ainda não está no MedX.</div>
+          )}
+        </div>
+
+        <div className="lateral-bloco">
+          <h3>Primeiro contato</h3>
+          <div className="linha-kv">
+            <span>Desde</span>
+            <b>{c.primeiroContatoEm ? dataHora(c.primeiroContatoEm) : "—"}</b>
+          </div>
+          <div className="linha-kv" style={{ alignItems: "center" }}>
+            <span>Origem</span>
+            {pode("conversas:responder") ? (
+              <select
+                aria-label="Origem do contato"
+                value={c.origem ?? ""}
+                onChange={(e) => e.target.value && acao.mutate({ rota: "origem", corpo: { origem: e.target.value } })}
+                style={{ width: "auto", padding: "4px 10px" }}
+              >
+                <option value="">Não sei ainda</option>
+                {Object.entries(ORIGENS_CONTATO).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <b>{c.origem ? ORIGENS_CONTATO[c.origem] ?? c.origem : "—"}</b>
+            )}
+          </div>
+          {c.origemDetalhe && (
+            <div className="mudo" style={{ fontSize: 12 }}>
+              {c.origemDetalhe.como === "referral"
+                ? `Pelo anúncio${c.origemDetalhe.titulo ? ` “${c.origemDetalhe.titulo}”` : ""}`
+                : c.origemDetalhe.como === "texto"
+                  ? `Pela 1ª mensagem${c.origemDetalhe.indicadoPor ? ` · indicação de ${c.origemDetalhe.indicadoPor}` : ""}`
+                  : c.origemDetalhe.como === "medx"
+                    ? "Telefone já estava no MedX"
+                    : "Informada pela atendente"}
+            </div>
           )}
         </div>
 

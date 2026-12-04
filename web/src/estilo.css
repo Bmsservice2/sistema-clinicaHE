@@ -373,3 +373,16 @@ table.tabela { width: 100%; border-collapse: separate; border-spacing: 0 8px; ma
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .kpi { padding: 12px 14px; }
 }
+
+/* ── etapa 2: primeiros contatos, confirmações, pós-venda ── */
+.lista-simples { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.lista-simples li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: 14px; background: #fffefb; }
+.tabela tr.selecionada td { background: var(--bege); }
+button.link { background: none; border: 0; padding: 0; color: var(--ouro); cursor: pointer; font: inherit; text-decoration: underline; }
+.lembrete-linha td { vertical-align: top; }
+.lembrete-linha.fora td { opacity: 0.6; }
+.barra-lote { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.barra-lote select { width: auto; }
+.previa-modelo { white-space: pre-wrap; font-size: 13px; background: var(--creme); border: 1px dashed var(--linha); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+.barra-pct { height: 8px; background: var(--bege); border-radius: 99px; overflow: hidden; min-width: 80px; }
+.barra-pct i { display: block; height: 100%; background: linear-gradient(90deg, var(--ouro-claro), var(--ouro)); }

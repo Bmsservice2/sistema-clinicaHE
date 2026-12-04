@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
+import { Posvenda } from "./Posvenda";
 import { Link } from "react-router-dom";
 import { api, dataHora } from "../api";
 
@@ -55,6 +56,7 @@ export function Reabordagem({ pode }: { pode: (p: string) => boolean }) {
   const [origem, setOrigem] = useState<"" | "primeira" | "protocolo">("");
   const [situacao, setSituacao] = useState<"ativas" | "encerradas">("ativas");
   const [aberta, setAberta] = useState<string | null>(null);
+  const [aba, setAba] = useState<"cadencia" | "posvenda">(() => (new URLSearchParams(location.search).get("aba") === "posvenda" ? "posvenda" : "cadencia"));
   const q = useQuery({
     queryKey: ["reabordagens", situacao],
     queryFn: () => api<Dados>(`/api/reabordagens?situacao=${situacao}`),
@@ -72,7 +74,20 @@ export function Reabordagem({ pode }: { pode: (p: string) => boolean }) {
           <h1>S6 · Reabordagem</h1>
           <div className="sub">Quem não fechou entra numa cadência. Cada envio passa pela sua aprovação; se o paciente responder, a cadência para.</div>
         </div>
+        <div className="acoes">
+          <button className={`chip ${aba === "cadencia" ? "ativo" : ""}`} onClick={() => setAba("cadencia")}>
+            Cadência
+          </button>
+          <button className={`chip ${aba === "posvenda" ? "ativo" : ""}`} onClick={() => setAba("posvenda")}>
+            Pós-venda de protocolo
+          </button>
+        </div>
       </div>
+
+      {aba === "posvenda" ? (
+        <Posvenda />
+      ) : (
+      <>
 
       <div className="kpis">
         <div className="kpi">
@@ -183,6 +198,9 @@ export function Reabordagem({ pode }: { pode: (p: string) => boolean }) {
           )}
         </div>
       </div>
+
+      </>
+      )}
 
       <Modelos podeEditar={pode("objecoes:editar")} podeAprovar={pode("objecoes:aprovar")} />
     </>

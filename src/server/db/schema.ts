@@ -264,9 +264,15 @@ export const conversas = pgTable(
     naoLidas: integer().notNull().default(0),
     atribuidaA: uuid().references(() => usuarios.id, { onDelete: "set null" }),
     optOut: boolean().notNull().default(false),
+    // A1 · primeiro contato: de onde veio (anúncio, Instagram, indicação…) desde a 1ª mensagem.
+    /** anuncio · instagram · google · site · indicacao · paciente_da_casa · reativacao · outro */
+    origem: text(),
+    /** { como: "referral" | "texto" | "atendente", anuncio?, titulo?, indicadoPor?, trecho? } */
+    origemDetalhe: jsonb(),
+    primeiroContatoEm: ts(),
     criadaEm: agora(),
   },
-  (t) => [index().on(t.fila, t.status, t.ultimaMensagemEm)],
+  (t) => [index().on(t.fila, t.status, t.ultimaMensagemEm), index().on(t.primeiroContatoEm)],
 );
 
 export const mensagens = pgTable(
@@ -481,6 +487,83 @@ export const cobrancas = pgTable(
     conferidaEm: ts(),
   },
   (t) => [index().on(t.status, t.expiraEm)],
+);
+
+// ───────────────────────── Lembretes e confirmação (A3) ─────────────────────────
+
+/**
+ * Lote diário de lembretes (T5): cada consulta de D+N sem confirmação recebe o modelo de
+ * lembrete; paciente da casa sem sinal pago recebe também o Pix do sinal. Situação:
+ * no_lote · retirado · enviado · confirmou · remarcar · pagou · sem_resposta · bloqueado · opt_out · sem_telefone
+ */
+export const lembretes = pgTable(
+  "lembretes",
+  {
+    id: id(),
+    agendamentoMedxId: integer().notNull().unique(),
+    dia: date().notNull(), // dia da consulta
+    pacienteMedxId: integer(),
+    pacienteId: uuid().references(() => pacientes.id, { onDelete: "set null" }),
+    nome: text().notNull(),
+    telefone: text(),
+    inicio: ts().notNull(),
+    profissional: text(),
+    tipoNome: text(),
+    /** primeira (1ª consulta) · casa (paciente que já veio) */
+    perfil: text().notNull(),
+    comSinal: boolean().notNull().default(false),
+    valorSinal: numeric({ precision: 12, scale: 2 }),
+    cobrancaId: uuid(),
+    template: text(),
+    parametros: text().array(),
+    situacao: text().notNull().default("no_lote"),
+    motivo: text(),
+    conversaId: uuid().references(() => conversas.id, { onDelete: "set null" }),
+    mensagemId: uuid().references(() => mensagens.id, { onDelete: "set null" }),
+    enviadoEm: ts(),
+    respondeuEm: ts(),
+    resposta: text(),
+    /** confirmada · bloqueada · falhou (gravação "confirmado" no MedX) */
+    medxSituacao: text(),
+    medxErro: text(),
+    aprovadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    criadoEm: agora(),
+    atualizadoEm: agora(),
+  },
+  (t) => [index().on(t.dia, t.situacao), index().on(t.conversaId)],
+);
+
+// ───────────────────────── Pós-venda de protocolo (P4) ─────────────────────────
+
+/**
+ * Orçamento registrado pela recepção no MedX na saída da consulta (= "indicado") e o que
+ * virou fatura (= "fechado"). Quem não fecha entra na sequência (reabordagem "protocolo").
+ * Situação: indicado · sequencia · fechado · perdido · sem_contato
+ */
+export const posvenda = pgTable(
+  "posvenda",
+  {
+    id: id(),
+    orcamentoMedxId: integer().notNull().unique(),
+    data: ts().notNull(),
+    pacienteMedxId: integer(),
+    pacienteId: uuid().references(() => pacientes.id, { onDelete: "set null" }),
+    pacienteNome: text(),
+    profissional: text(),
+    valor: numeric({ precision: 12, scale: 2 }).notNull(),
+    /** [{ procedimento, quantidade, valorTotal, sessoes }] */
+    itens: jsonb(),
+    statusMedx: text(),
+    situacao: text().notNull().default("indicado"),
+    faturaMedxId: integer(),
+    valorFechado: numeric({ precision: 12, scale: 2 }),
+    fechadoEm: ts(),
+    reabordagemId: uuid(),
+    motivo: text(),
+    lidoEm: agora(),
+    atualizadoEm: agora(),
+  },
+  (t) => [index().on(t.situacao, t.data), index().on(t.pacienteMedxId)],
 );
 
 // ───────────────────────── Reativação (R1–R4) ─────────────────────────

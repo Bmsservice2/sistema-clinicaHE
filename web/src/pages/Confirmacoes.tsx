@@ -1,0 +1,326 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { api, dataHora } from "../api";
+
+/** S4 · Confirmações: lote diário de lembretes com o Pix do sinal (A3 · T5). */
+
+interface Item {
+  id: string;
+  agendamentoMedxId: number;
+  nome: string;
+  telefoneFinal: string | null;
+  inicio: string;
+  profissional: string | null;
+  tipoNome: string | null;
+  perfil: "primeira" | "casa";
+  comSinal: boolean;
+  valorSinal: number | null;
+  situacao: string;
+  motivo: string | null;
+  conversaId: string | null;
+  enviadoEm: string | null;
+  resposta: string | null;
+  respondeuEm: string | null;
+  medxSituacao: string | null;
+  medxErro: string | null;
+  cobrancaStatus: string | null;
+}
+interface Tela {
+  dia: string;
+  regra: { antecedencia: number; cobrarSinal: boolean };
+  conferencia: { em: string; resumo: string } | null;
+  modelos: { nome: string; corpo: string; parametros: number }[];
+  resumo: { noLote: number; bloqueados: number; fora: number; enviados: number; confirmaram: number; remarcar: number; taxaConfirmacao: number | null };
+  itens: Item[];
+  amanhaSemConfirmacao: { agendamentoMedxId: number; nome: string | null; inicio: string; profissional: string | null; lembrete: string | null; conversaId: string | null }[];
+  conectores: { medx: boolean; mercadoPago: boolean };
+  modos: { medxEscrita: string; cobranca: string; whatsapp: string };
+}
+
+const SITUACOES: Record<string, [string, string]> = {
+  no_lote: ["No lote", "p-amarelo"],
+  bloqueado: ["Não saiu", "p-vermelho"],
+  retirado: ["Fora do lote", "p-cinza"],
+  sem_telefone: ["Sem celular", "p-cinza"],
+  opt_out: ["Pediu para não receber", "p-cinza"],
+  enviado: ["Enviado · aguardando", "p-azul"],
+  confirmou: ["Confirmou", "p-verde"],
+  pagou: ["Pagou o sinal", "p-verde"],
+  remarcar: ["Quer remarcar", "p-laranja"],
+  sem_resposta: ["Sem resposta", "p-cinza"],
+};
+
+const fuso = { timeZone: "America/Sao_Paulo" } as const;
+const reais = (v: number | null) => (v == null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
+const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { ...fuso, hour: "2-digit", minute: "2-digit" });
+const diaExtenso = (d: string) => new Date(`${d}T12:00:00-03:00`).toLocaleDateString("pt-BR", { ...fuso, weekday: "long", day: "2-digit", month: "long" });
+const somaDias = (d: string, n: number) => new Date(new Date(`${d}T12:00:00-03:00`).getTime() + n * 86400_000).toISOString().slice(0, 10);
+
+export function Confirmacoes({ pode }: { pode: (p: string) => boolean }) {
+  const qc = useQueryClient();
+  const [dia, setDia] = useState<string | null>(null);
+  const [modelo, setModelo] = useState("");
+  const [msg, setMsg] = useState<{ tipo: "ok" | "erro" | "info"; texto: string } | null>(null);
+  const q = useQuery({ queryKey: ["confirmacoes", dia], queryFn: () => api<Tela>(`/api/confirmacoes${dia ? `?dia=${dia}` : ""}`), refetchInterval: 30_000 });
+  const d = q.data;
+  useEffect(() => {
+    if (d && !modelo && d.modelos[0]) setModelo(d.modelos[0].nome);
+  }, [d, modelo]);
+  const recarregar = () => {
+    qc.invalidateQueries({ queryKey: ["confirmacoes"] });
+    qc.invalidateQueries({ queryKey: ["inicio"] });
+    qc.invalidateQueries({ queryKey: ["menu"] });
+  };
+  const erro = (e: unknown) => setMsg({ tipo: "erro", texto: (e as Error).message });
+  const montar = useMutation({
+    mutationFn: () => api<{ novos: number; retirados: number }>("/api/confirmacoes/montar", { corpo: { dia: d?.dia } }),
+    onSuccess: (r) => {
+      setMsg({ tipo: "ok", texto: `Lote atualizado: ${r.novos} novos, ${r.retirados} retirados (desmarcados ou já confirmados no MedX).` });
+      recarregar();
+    },
+    onError: erro,
+  });
+  const item = useMutation({
+    mutationFn: ({ id, corpo }: { id: string; corpo: { incluir?: boolean; comSinal?: boolean } }) => api(`/api/confirmacoes/itens/${id}`, { corpo }),
+    onSuccess: recarregar,
+    onError: erro,
+  });
+  const aprovar = useMutation({
+    mutationFn: () => api<{ enviados: number; bloqueados: number; optOut: number }>("/api/confirmacoes/aprovar", { corpo: { dia: d!.dia, template: modelo } }),
+    onSuccess: (r) => {
+      setMsg({
+        tipo: r.bloqueados ? "info" : "ok",
+        texto: `${r.enviados} lembretes enviados${r.bloqueados ? ` · ${r.bloqueados} não saíram (veja o motivo na linha)` : ""}${r.optOut ? ` · ${r.optOut} pediram para não receber` : ""}.`,
+      });
+      recarregar();
+    },
+    onError: erro,
+  });
+
+  if (q.isLoading) return <div className="vazio">Carregando…</div>;
+  if (q.error || !d) return <div className="aviso erro">{(q.error as Error)?.message}</div>;
+  const m = d.modelos.find((x) => x.nome === modelo);
+  const pendentes = d.resumo.noLote + d.resumo.bloqueados;
+  const podeEnviar = pode("cobranca:criar");
+
+  return (
+    <>
+      <div className="topo">
+        <div>
+          <h1>S4 · Confirmações</h1>
+          <div className="sub">
+            Lote diário de lembretes das consultas de daqui a {d.regra.antecedencia} {d.regra.antecedencia === 1 ? "dia" : "dias"}, com o Pix do sinal de quem ainda não pagou. “Sim” confirma, Pix pago
+            confirma, “remarcar” cai na conversa. A confirmação é gravada no MedX.
+          </div>
+        </div>
+        <div className="acoes">
+          <button className="botao" onClick={() => montar.mutate()} disabled={montar.isPending}>
+            {montar.isPending ? "Lendo a agenda…" : "Atualizar lote"}
+          </button>
+        </div>
+      </div>
+
+      <div className="regra-sinal">
+        <span>
+          <b>Regra:</b> lembrete {d.regra.antecedencia} {d.regra.antecedencia === 1 ? "dia" : "dias"} antes · {d.regra.cobrarSinal ? "com Pix do sinal para quem não pagou" : "sem cobrança de sinal"}.{" "}
+          <Link to="/regras">Ajustar</Link>
+        </span>
+        <span className="mudo">{d.conferencia ? `Montado ${dataHora(d.conferencia.em)} · ${d.conferencia.resumo}` : "O lote é montado sozinho às 7h30 e às 12h."}</span>
+      </div>
+      {(d.modos.whatsapp !== "liberado" || d.modos.cobranca !== "liberado" || d.modos.medxEscrita !== "liberado") && (
+        <div className="aviso atencao" style={{ marginBottom: 12 }}>
+          Ambiente com trava: WhatsApp <b>{d.modos.whatsapp}</b>, cobrança Pix <b>{d.modos.cobranca}</b>, gravação no MedX <b>{d.modos.medxEscrita}</b>. Fora dos números e pacientes de teste, o lembrete fica como
+          “não saiu”.
+        </div>
+      )}
+      {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
+
+      <div className="kpis" style={{ marginBottom: 14 }}>
+        <div className={`kpi ${pendentes ? "destaque" : ""}`}>
+          <span>no lote para aprovar</span>
+          <b>{pendentes}</b>
+        </div>
+        <div className="kpi">
+          <span>enviados</span>
+          <b>{d.resumo.enviados}</b>
+        </div>
+        <div className="kpi">
+          <span>confirmaram (sim ou Pix)</span>
+          <b>{d.resumo.confirmaram}</b>
+        </div>
+        <div className={`kpi ${d.resumo.remarcar ? "destaque" : ""}`}>
+          <span>querem remarcar</span>
+          <b>{d.resumo.remarcar}</b>
+        </div>
+        <div className="kpi">
+          <span>taxa de confirmação</span>
+          <b>{d.resumo.taxaConfirmacao == null ? "—" : `${d.resumo.taxaConfirmacao}%`}</b>
+        </div>
+      </div>
+
+      <div className="g-larga">
+        <div className="cartao">
+          <div className="barra-lote">
+            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <button className="botao" aria-label="Dia anterior" onClick={() => setDia(somaDias(d.dia, -1))}>
+                ‹
+              </button>
+              <h3 style={{ margin: 0 }}>Consultas de {diaExtenso(d.dia)}</h3>
+              <button className="botao" aria-label="Próximo dia" onClick={() => setDia(somaDias(d.dia, 1))}>
+                ›
+              </button>
+              {dia && (
+                <button className="link" onClick={() => setDia(null)}>
+                  lote de hoje
+                </button>
+              )}
+            </div>
+            {podeEnviar && pendentes > 0 && (
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                {d.modelos.length > 0 ? (
+                  <select aria-label="Modelo do lembrete" value={modelo} onChange={(e) => setModelo(e.target.value)}>
+                    {d.modelos.map((x) => (
+                      <option key={x.nome} value={x.nome}>
+                        {x.nome}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+                <button
+                  className="botao primario"
+                  disabled={!modelo || aprovar.isPending}
+                  onClick={() => confirm(`Enviar ${pendentes} lembretes${d.itens.some((i) => i.comSinal && ["no_lote", "bloqueado"].includes(i.situacao)) ? " (com o Pix do sinal de quem não pagou)" : ""}?`) && aprovar.mutate()}
+                >
+                  {aprovar.isPending ? "Enviando…" : `Aprovar e enviar ${pendentes}`}
+                </button>
+              </div>
+            )}
+          </div>
+          {d.modelos.length === 0 && (
+            <div className="aviso info" style={{ marginBottom: 10 }}>
+              Nenhum modelo de lembrete pronto. Cadastre em <Link to="/reabordagem">Reabordagem → Modelos de mensagem</Link> com uso “lembrete”, aprovado pela Meta e pelo Dr. João. Sugestão de texto: “Oi, {"{{1}}"}!
+              Passando para lembrar da sua consulta na Clínica HE {"{{2}}"}. {"{{3}}"} Se não quiser mais receber lembretes, responda PARAR.”
+            </div>
+          )}
+          {m && pendentes > 0 && <div className="previa-modelo">{m.corpo}</div>}
+
+          {d.itens.length === 0 ? (
+            <div className="vazio">Nenhuma consulta a lembrar neste dia. Use “Atualizar lote” depois de a agenda do MedX sincronizar.</div>
+          ) : (
+            <table className="tabela" style={{ marginTop: 10 }}>
+              <thead>
+                <tr>
+                  <th>Hora</th>
+                  <th>Paciente</th>
+                  <th>Sinal</th>
+                  <th>Situação</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.itens.map((i) => {
+                  const editavel = podeEnviar && ["no_lote", "retirado", "bloqueado"].includes(i.situacao);
+                  const [rotulo, cor] = SITUACOES[i.situacao] ?? [i.situacao, "p-cinza"];
+                  return (
+                    <tr key={i.id} className={`lembrete-linha ${["retirado", "sem_telefone", "opt_out"].includes(i.situacao) ? "fora" : ""}`}>
+                      <td>
+                        <b>{hora(i.inicio)}</b>
+                      </td>
+                      <td>
+                        <b>{i.nome}</b>
+                        <div className="mudo" style={{ fontSize: 12 }}>
+                          {[i.perfil === "primeira" ? "1ª consulta" : "paciente da casa", i.perfil === "primeira" ? null : i.tipoNome, i.profissional, i.telefoneFinal ? `final ${i.telefoneFinal}` : null].filter(Boolean).join(" · ")}
+                        </div>
+                        {i.resposta && <div style={{ fontSize: 13, marginTop: 4 }}>“{i.resposta}”</div>}
+                      </td>
+                      <td>
+                        {i.comSinal ? (
+                          <>
+                            <b>{reais(i.valorSinal)}</b>
+                            {i.cobrancaStatus && (
+                              <div className="mudo" style={{ fontSize: 12 }}>
+                                Pix {i.cobrancaStatus === "paga" ? "pago" : i.cobrancaStatus === "aguardando" ? "aguardando" : i.cobrancaStatus}
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <span className="mudo">{i.motivo === "sinal já pago" ? "já pago" : "sem Pix"}</span>
+                        )}
+                        {editavel && d.regra.cobrarSinal && i.motivo !== "sinal já pago" && (
+                          <div>
+                            <button className="link" style={{ fontSize: 12 }} onClick={() => item.mutate({ id: i.id, corpo: { comSinal: !i.comSinal } })}>
+                              {i.comSinal ? "tirar o Pix" : "cobrar o sinal"}
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <span className={`pilula ${cor}`}>{rotulo}</span>
+                        {i.motivo && i.situacao !== "no_lote" && <div className="mudo" style={{ fontSize: 12, marginTop: 4 }}>{i.motivo}</div>}
+                        {i.medxSituacao && (
+                          <div className="mudo" style={{ fontSize: 12, marginTop: 4 }}>
+                            MedX: {i.medxSituacao === "confirmada" ? "confirmado" : i.medxSituacao === "bloqueada" ? "gravação travada neste ambiente" : `falhou · ${i.medxErro ?? ""}`}
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <div className="acoes-linha">
+                          {editavel && i.situacao !== "retirado" && (
+                            <button className="botao" onClick={() => item.mutate({ id: i.id, corpo: { incluir: false } })}>
+                              Tirar
+                            </button>
+                          )}
+                          {editavel && i.situacao === "retirado" && i.telefoneFinal && (
+                            <button className="botao" onClick={() => item.mutate({ id: i.id, corpo: { incluir: true } })}>
+                              Incluir
+                            </button>
+                          )}
+                          {i.conversaId && (
+                            <Link className="botao" to={`/conversas?c=${i.conversaId}`}>
+                              Conversa
+                            </Link>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        <div className="cartao">
+          <h3>Amanhã sem confirmação</h3>
+          <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>
+            Consultas de amanhã que ainda não confirmaram: vale uma ligação ou uma mensagem na conversa.
+          </div>
+          {d.amanhaSemConfirmacao.length === 0 ? (
+            <div className="mudo">Tudo confirmado para amanhã.</div>
+          ) : (
+            <ul className="lista-simples">
+              {d.amanhaSemConfirmacao.map((a) => (
+                <li key={a.agendamentoMedxId}>
+                  <div style={{ minWidth: 0 }}>
+                    <b>
+                      {hora(a.inicio)} · {a.nome ?? "Paciente"}
+                    </b>
+                    <div className="mudo" style={{ fontSize: 12 }}>
+                      {[a.profissional, a.lembrete ? `lembrete: ${(SITUACOES[a.lembrete] ?? [a.lembrete])[0].toLowerCase()}` : "sem lembrete"].filter(Boolean).join(" · ")}
+                    </div>
+                  </div>
+                  {a.conversaId && (
+                    <Link className="botao" to={`/conversas?c=${a.conversaId}`}>
+                      Conversa
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
