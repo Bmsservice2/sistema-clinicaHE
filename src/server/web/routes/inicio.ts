@@ -4,6 +4,7 @@ import { pode } from "../../auth/permissoes.js";
 import { cobrancas, contasPagar, conversas, objecaoOcorrencias, lembretes, objecoes, reabordagens, sincronizacoes } from "../../db/schema.js";
 import { diaNaClinica } from "../../lib/datas.js";
 import { filasDoUsuario } from "../../services/conversas.js";
+import { pedidosParaAprovar } from "../../services/compras.js";
 import { itensParaRepor } from "../../services/estoque.js";
 import { carregarInicio } from "../../services/inicio.js";
 import { exigir, type Contexto } from "../contexto.js";
@@ -48,7 +49,7 @@ export function rotasInicio(app: FastifyInstance, ctx: Contexto) {
               + (select count(*) from lista_espera where situacao = 'aceitou')
               + (select count(*) from retornos where situacao = 'respondeu'))::int as n`)
         : [],
-      p("estoque:ler") ? itensParaRepor(db).then((n) => [{ n }]) : [],
+      p("estoque:ler") ? Promise.all([itensParaRepor(db), p("estoque:aprovar_pedido") ? pedidosParaAprovar(db) : 0]).then(([a, b]) => [{ n: a + b }]) : [],
     ]);
     return {
       contadores: { conversas: conta(conv), agenda: conta(sinal), objecoes: conta(obj), reabordagem: conta(reab), financeiro: conta(fin), confirmacoes: conta(lemb), estoque: conta(est) },

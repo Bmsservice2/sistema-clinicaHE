@@ -139,3 +139,26 @@ describe("E1 · estoque", () => {
     expect(avaliarItem({ saldo: 10, minimoMedx: null, consumoDia: null, prazo: 7, margem: 7 }).situacao).toBe("sem_consumo");
   });
 });
+
+describe("E2–E3 · compras", () => {
+  it("quantidade sugerida cobre mínimo + dias de consumo, descontando o que já foi pedido", async () => {
+    const { quantidadeSugerida } = await import("./compras.js");
+    expect(quantidadeSugerida({ saldo: 12, minimoMedx: 20, minimoSugerido: 14, consumoDia: 1, emPedido: 0, diasCobertura: 30 })).toBe(32);
+    expect(quantidadeSugerida({ saldo: 12, minimoMedx: 20, minimoSugerido: 14, consumoDia: 1, emPedido: 30, diasCobertura: 30 })).toBe(2);
+    expect(quantidadeSugerida({ saldo: 0, minimoMedx: 5, minimoSugerido: null, consumoDia: null, emPedido: 0, diasCobertura: 30 })).toBe(10);
+    expect(quantidadeSugerida({ saldo: 0, minimoMedx: null, minimoSugerido: null, consumoDia: null, emPedido: 0, diasCobertura: 30 })).toBe(1);
+  });
+  it("item controlado sem receita bloqueia a aprovação", async () => {
+    const { bloqueioDeAprovacao } = await import("./compras.js");
+    expect(bloqueioDeAprovacao({ fornecedorId: "f", receita: null }, [{ controlado: true, quantidade: 2 }])).toMatch(/receita/);
+    expect(bloqueioDeAprovacao({ fornecedorId: "f", receita: "abc" }, [{ controlado: true, quantidade: 2 }])).toBeNull();
+    expect(bloqueioDeAprovacao({ fornecedorId: null, receita: null }, [{ controlado: false, quantidade: 2 }])).toMatch(/fornecedor/);
+  });
+  it("texto do pedido", async () => {
+    const { textoDoPedido } = await import("./compras.js");
+    const t = textoDoPedido({ numero: 7, observacao: null }, [{ nome: "Soro", apresentacao: "bolsa", quantidade: 32 }], { nome: "Distribuidora", contato: "Ana" });
+    expect(t).toContain("Olá, Ana!");
+    expect(t).toContain("pedido nº 7");
+    expect(t).toContain("• 32 × Soro (bolsa)");
+  });
+});

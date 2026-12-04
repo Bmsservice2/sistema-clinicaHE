@@ -84,6 +84,11 @@ export const DEFINICOES = {
     schema: z.number().int().min(0).max(60),
     padrao: 7,
   },
+  "estoque.dias_cobertura_pedido": {
+    descricao: "Quantos dias de consumo o pedido sugerido cobre além do mínimo (E2).",
+    schema: z.number().int().min(7).max(180),
+    padrao: 30,
+  },
   "estoque.vencimento_alerta_dias": {
     descricao: "Lotes que vencem dentro desses dias aparecem no alerta de vencimento (E1).",
     schema: z.number().int().min(7).max(365),

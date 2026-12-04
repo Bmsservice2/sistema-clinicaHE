@@ -8,6 +8,8 @@ import { carregarConversa } from "../../services/conversas.js";
 import { alterarItem, aprovarLote, montarLote, telaConfirmacoes } from "../../services/lembretes.js";
 import { ErroPosvenda, iniciarSequencia, marcarPerdido, painelPosvenda } from "../../services/posvenda.js";
 import { definirOrigem, ORIGENS, painelPrimeiroContato, type Origem } from "../../services/primeiroContato.js";
+import { pode } from "../../auth/permissoes.js";
+import { alterarPedido, configurarItem, editarItens, gerarSugeridos, mudarStatus, novoPedido, painelCompras, receber, receitaDoPedido, salvarFornecedor } from "../../services/compras.js";
 import { ajustarItem, ErroEstoque, painelEstoque } from "../../services/estoque.js";
 import { medicaoFaltas } from "../../services/medicao.js";
 import { alterarRetorno, enviarRetornos, telaRetornos } from "../../services/retornos.js";
@@ -207,6 +209,111 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
       const id = z.coerce.number().int().parse((req.params as { id: string }).id);
       const d = z.object({ prazoEntregaDias: z.number().int().min(1).max(120).nullish(), observacao: z.string().max(300).nullish() }).parse(req.body);
       await ajustarItem(db, req.usuario!, id, d);
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  // ───────────── E2–E3 · compras ─────────────
+
+  const lerEstoque = { preHandler: exigir("estoque:ler") };
+  const podeAprovar = (req: { usuario?: { perfil: Parameters<typeof pode>[0] } }) => pode(req.usuario!.perfil, "estoque:aprovar_pedido");
+
+  app.get("/api/compras", lerEstoque, async (req) => ({ ...(await painelCompras(db)), podeAprovar: podeAprovar(req) }));
+
+  app.post("/api/compras/sugerir", lerEstoque, async (req, reply) => {
+    try {
+      return await gerarSugeridos(db, req.usuario!);
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/compras", lerEstoque, async (req, reply) => {
+    try {
+      const d = z.object({ fornecedorId: z.string().uuid().nullish() }).parse(req.body ?? {});
+      return { id: (await novoPedido(db, req.usuario!, d.fornecedorId ?? null)).id };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/compras/:id/itens", lerEstoque, async (req, reply) => {
+    try {
+      const d = z.object({ itens: z.array(z.object({ itemId: z.number().int(), quantidade: z.number().min(0).max(1_000_000) })).min(1).max(200) }).parse(req.body);
+      await editarItens(db, req.usuario!, (req.params as { id: string }).id, d.itens);
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/compras/:id/dados", lerEstoque, async (req, reply) => {
+    try {
+      const d = z
+        .object({
+          fornecedorId: z.string().uuid().nullish(),
+          observacao: z.string().max(500).nullish(),
+          receita: z.object({ nome: z.string().min(1).max(200), tipo: z.string().max(100), base64: z.string().min(10).max(8_000_000) }).nullish(),
+        })
+        .parse(req.body);
+      await alterarPedido(db, req.usuario!, (req.params as { id: string }).id, d);
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.get("/api/compras/:id/receita", { preHandler: exigir("estoque:aprovar_pedido") }, async (req, reply) => {
+    try {
+      const r = await receitaDoPedido(db, (req.params as { id: string }).id);
+      return reply.header("content-type", r.tipo).header("content-disposition", `inline; filename="${encodeURIComponent(r.nome)}"`).send(r.arquivo);
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/compras/:id/:acao", lerEstoque, async (req, reply) => {
+    try {
+      const p = z.object({ id: z.string().uuid(), acao: z.enum(["pedir_aprovacao", "aprovar", "devolver", "enviado", "cancelar", "receber"]) }).parse(req.params);
+      if (p.acao === "receber") {
+        const d = z.object({ itens: z.array(z.object({ itemId: z.number().int(), quantidade: z.number().min(0) })).min(1) }).parse(req.body);
+        return await receber(db, req.usuario!, p.id, d.itens);
+      }
+      const d = z.object({ motivo: z.string().max(300).nullish(), como: z.enum(["whatsapp", "email", "telefone", "outro"]).nullish() }).parse(req.body ?? {});
+      await mudarStatus(db, req.usuario!, p.id, p.acao, { ...d, podeAprovar: podeAprovar(req) });
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/fornecedores", { preHandler: exigir("estoque:aprovar_pedido") }, async (req, reply) => {
+    try {
+      const d = z
+        .object({
+          id: z.string().uuid().nullish(),
+          nome: z.string().min(2).max(120),
+          contato: z.string().max(120).nullish(),
+          telefone: z.string().max(30).nullish(),
+          email: z.string().email().nullish().or(z.literal("")),
+          prazoEntregaDias: z.number().int().min(1).max(120).nullish(),
+          observacao: z.string().max(300).nullish(),
+          ativo: z.boolean().optional(),
+        })
+        .parse(req.body);
+      return { id: (await salvarFornecedor(db, req.usuario!, d)).id };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/estoque/itens/:id/compra", { preHandler: exigir("estoque:aprovar_pedido") }, async (req, reply) => {
+    try {
+      const id = z.coerce.number().int().parse((req.params as { id: string }).id);
+      const d = z.object({ fornecedorId: z.string().uuid().nullish(), controlado: z.boolean().optional(), custoUnitario: z.number().min(0).nullish() }).parse(req.body);
+      await configurarItem(db, req.usuario!, id, d);
       return { ok: true };
     } catch (e) {
       return tratar(reply, e);

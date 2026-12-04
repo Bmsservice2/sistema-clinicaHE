@@ -660,9 +660,78 @@ export const estoqueItens = pgTable("estoque_itens", {
   /** Prazo de entrega do fornecedor, em dias (Dra. Renata, 09/12). Vazio = regra estoque.prazo_padrao_dias. */
   prazoEntregaDias: integer(),
   observacao: text(),
+  // E2 · compra
+  fornecedorId: uuid(),
+  /** Controlado (Portaria 344): pedido só é aprovado com a receita/notificação anexada. */
+  controlado: boolean().notNull().default(false),
+  custoUnitario: numeric({ precision: 12, scale: 2 }),
   lidoEm: ts(),
   atualizadoEm: agora(),
 });
+
+// ───────────────────────── Compras (E2–E3) ─────────────────────────
+
+export const fornecedores = pgTable("fornecedores", {
+  id: id(),
+  nome: text().notNull(),
+  contato: text(),
+  /** WhatsApp do vendedor (só dígitos, com DDI). */
+  telefone: text(),
+  email: text(),
+  prazoEntregaDias: integer(),
+  observacao: text(),
+  ativo: boolean().notNull().default(true),
+  criadoEm: agora(),
+  atualizadoEm: agora(),
+});
+
+/** rascunho · aguarda_aprovacao · aprovado · enviado · parcial · entregue · cancelado */
+export const pedidosCompra = pgTable(
+  "pedidos_compra",
+  {
+    id: id(),
+    numero: serial().notNull().unique(),
+    fornecedorId: uuid().references(() => fornecedores.id, { onDelete: "set null" }),
+    status: text().notNull().default("rascunho"),
+    observacao: text(),
+    receitaNome: text(),
+    receitaTipo: text(),
+    receita: text(), // base64 da receita/notificação (item controlado)
+    criadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    enviadoParaAprovacaoEm: ts(),
+    aprovadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    aprovadoEm: ts(),
+    motivoDevolucao: text(),
+    enviadoEm: ts(),
+    enviadoComo: text(), // whatsapp · email · telefone · outro
+    enviadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    previsaoEntrega: date(),
+    entregueEm: ts(),
+    canceladoMotivo: text(),
+    criadoEm: agora(),
+    atualizadoEm: agora(),
+  },
+  (t) => [index().on(t.status)],
+);
+
+export const pedidoItens = pgTable(
+  "pedido_itens",
+  {
+    id: id(),
+    pedidoId: uuid().notNull().references(() => pedidosCompra.id, { onDelete: "cascade" }),
+    itemId: integer().notNull(),
+    nome: text().notNull(),
+    apresentacao: text(),
+    quantidadeSugerida: numeric({ precision: 14, scale: 3 }),
+    quantidade: numeric({ precision: 14, scale: 3 }).notNull(),
+    custoUnitario: numeric({ precision: 12, scale: 2 }),
+    controlado: boolean().notNull().default(false),
+    recebido: numeric({ precision: 14, scale: 3 }).notNull().default("0"),
+    /** Saldo no MedX quando o pedido saiu: a subida depois disso indica a entrega. */
+    saldoNoEnvio: numeric({ precision: 14, scale: 3 }),
+  },
+  (t) => [index().on(t.pedidoId), index().on(t.itemId)],
+);
 
 /** Saldo do fim de cada dia: o consumo sai da diferença entre os dias (o MedX não expõe as movimentações). */
 export const estoqueSaldos = pgTable(

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { CompraDoItem, Fornecedores, Pedidos } from "./Compras";
 import { api, dataHora } from "../api";
 
 /** S9 · Estoque × mínimo × consumo (E1 · T7a), lido do MedX. */
@@ -47,7 +48,40 @@ const SITUACOES: Record<Situacao, [string, string]> = {
 const num = (v: number | null, casas = 0) => (v == null ? "—" : v.toLocaleString("pt-BR", { maximumFractionDigits: casas }));
 const dia = (d: string | null) => (d ? new Date(`${d.slice(0, 10)}T12:00:00-03:00`).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "2-digit" }) : "—");
 
+type Aba = "estoque" | "pedidos" | "fornecedores";
+
 export function Estoque({ pode }: { pode: (p: string) => boolean }) {
+  const [params, setParams] = useSearchParams();
+  const aba = (params.get("aba") as Aba | null) ?? "estoque";
+  return (
+    <>
+      <div className="topo">
+        <div>
+          <h1>S9 · Estoque e compras</h1>
+          <div className="sub">Saldo e consumo lidos do MedX, pedido de compra com aprovação da direção, envio ao fornecedor e entrega.</div>
+        </div>
+        <div className="acoes">
+          {(
+            [
+              ["estoque", "Estoque"],
+              ["pedidos", "Pedidos de compra"],
+              ["fornecedores", "Fornecedores"],
+            ] as const
+          ).map(([k, t]) => (
+            <button key={k} className={`chip ${aba === k ? "ativo" : ""}`} onClick={() => setParams(k === "estoque" ? {} : { aba: k })}>
+              {t}
+            </button>
+          ))}
+        </div>
+      </div>
+      {aba === "estoque" && <Itens pode={pode} />}
+      {aba === "pedidos" && <Pedidos />}
+      {aba === "fornecedores" && <Fornecedores />}
+    </>
+  );
+}
+
+function Itens({ pode }: { pode: (p: string) => boolean }) {
   const qc = useQueryClient();
   const [filtro, setFiltro] = useState<"" | "acao" | Situacao>("acao");
   const [busca, setBusca] = useState("");
@@ -86,7 +120,6 @@ export function Estoque({ pode }: { pode: (p: string) => boolean }) {
     <>
       <div className="topo">
         <div>
-          <h1>S9 · Estoque</h1>
           <div className="sub">Saldo, mínimo e lotes lidos do MedX; consumo por dia, cobertura e mínimo sugerido calculados pelo painel.</div>
         </div>
         <div className="acoes">
@@ -254,6 +287,7 @@ export function Estoque({ pode }: { pode: (p: string) => boolean }) {
                                   />
                                 </div>
                               )}
+                              {podeAjustar && <CompraDoItem itemId={i.itemId} />}
                             </div>
                           </div>
                         </td>
