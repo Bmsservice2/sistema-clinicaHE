@@ -1,0 +1,295 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useState } from "react";
+import { Link } from "react-router-dom";
+import { api, dataHora } from "../api";
+
+/** S9 · Estoque × mínimo × consumo (E1 · T7a), lido do MedX. */
+
+type Situacao = "zerado" | "abaixo" | "repor" | "ok" | "sem_consumo";
+interface Item {
+  itemId: number;
+  nome: string;
+  apresentacao: string | null;
+  marca: string | null;
+  saldo: number;
+  minimoMedx: number | null;
+  minimoSugerido: number | null;
+  consumoDia: number | null;
+  consumoPeriodo: number;
+  diasComLeitura: number;
+  cobertura: number | null;
+  prazoEntregaDias: number | null;
+  prazoUsado: number;
+  situacao: Situacao;
+  proximoVencimento: string | null;
+  observacao: string | null;
+  lotes: { lote: string | null; validade: string | null; saldo: number; vencido: boolean; fefo: boolean }[];
+  vencendo: number;
+  vencidoComSaldo: number;
+}
+interface Painel {
+  regra: { janela: number; prazoPadrao: number; margem: number; alertaVenc: number };
+  leitura: { em: string; resumo: string } | null;
+  historicoDesde: string | null;
+  resumo: { itens: number; zerados: number; abaixo: number; repor: number; semMinimo: number; lotesVencendo: number; lotesVencidos: number };
+  itens: Item[];
+  vencimentos: { itemId: number; item: string; lote: string | null; validade: string | null; saldo: number; vencido: boolean }[];
+  conectores: { medx: boolean };
+}
+
+const SITUACOES: Record<Situacao, [string, string]> = {
+  zerado: ["Zerado", "p-vermelho"],
+  abaixo: ["Abaixo do mínimo", "p-laranja"],
+  repor: ["Repor (cobertura curta)", "p-amarelo"],
+  ok: ["Ok", "p-verde"],
+  sem_consumo: ["Sem consumo medido", "p-cinza"],
+};
+const num = (v: number | null, casas = 0) => (v == null ? "—" : v.toLocaleString("pt-BR", { maximumFractionDigits: casas }));
+const dia = (d: string | null) => (d ? new Date(`${d.slice(0, 10)}T12:00:00-03:00`).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "2-digit" }) : "—");
+
+export function Estoque({ pode }: { pode: (p: string) => boolean }) {
+  const qc = useQueryClient();
+  const [filtro, setFiltro] = useState<"" | "acao" | Situacao>("acao");
+  const [busca, setBusca] = useState("");
+  const [aberto, setAberto] = useState<number | null>(null);
+  const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
+  const q = useQuery({ queryKey: ["estoque"], queryFn: () => api<Painel>("/api/estoque"), refetchInterval: 120_000 });
+  const recarregar = () => {
+    qc.invalidateQueries({ queryKey: ["estoque"] });
+    qc.invalidateQueries({ queryKey: ["menu"] });
+  };
+  const ler = useMutation({
+    mutationFn: () => api("/api/estoque/ler", { corpo: {} }),
+    onSuccess: () => {
+      setMsg({ tipo: "ok", texto: "Leitura do MedX pedida: os números atualizam em instantes." });
+      setTimeout(recarregar, 6000);
+    },
+    onError: (e) => setMsg({ tipo: "erro", texto: (e as Error).message }),
+  });
+  const ajustar = useMutation({
+    mutationFn: ({ id, prazo }: { id: number; prazo: number | null }) => api(`/api/estoque/itens/${id}`, { corpo: { prazoEntregaDias: prazo } }),
+    onSuccess: recarregar,
+    onError: (e) => setMsg({ tipo: "erro", texto: (e as Error).message }),
+  });
+
+  if (q.isLoading) return <div className="vazio">Carregando…</div>;
+  if (q.error || !q.data) return <div className="aviso erro">{(q.error as Error)?.message}</div>;
+  const d = q.data;
+  const r = d.resumo;
+  const t = busca.trim().toLowerCase();
+  const lista = d.itens
+    .filter((i) => (filtro === "" ? true : filtro === "acao" ? ["zerado", "abaixo", "repor"].includes(i.situacao) : i.situacao === filtro))
+    .filter((i) => !t || `${i.nome} ${i.apresentacao ?? ""} ${i.marca ?? ""}`.toLowerCase().includes(t));
+  const podeAjustar = pode("estoque:aprovar_pedido");
+
+  return (
+    <>
+      <div className="topo">
+        <div>
+          <h1>S9 · Estoque</h1>
+          <div className="sub">Saldo, mínimo e lotes lidos do MedX; consumo por dia, cobertura e mínimo sugerido calculados pelo painel.</div>
+        </div>
+        <div className="acoes">
+          {d.conectores.medx && (
+            <button className="botao" disabled={ler.isPending} onClick={() => ler.mutate()}>
+              Ler o MedX agora
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="regra-sinal">
+        <span>
+          <b>Como conta:</b> consumo = queda do saldo de um dia para o outro (média dos últimos {d.regra.janela} dias; entradas não contam). Mínimo sugerido = consumo/dia × (prazo de entrega + {d.regra.margem}{" "}
+          dias). Prazo padrão: {d.regra.prazoPadrao} dias. <Link to="/regras">Ajustar</Link>
+        </span>
+        <span className="mudo">
+          {d.leitura ? `Lido do MedX ${dataHora(d.leitura.em)} · ${d.leitura.resumo}` : "Ainda não leu o MedX."}
+          {d.historicoDesde ? ` · histórico de saldo desde ${dia(d.historicoDesde)}` : ""}
+        </span>
+      </div>
+      {!d.conectores.medx && <div className="aviso info" style={{ marginBottom: 12 }}>O estoque vem do MedX: configure o token para começar.</div>}
+      {d.itens.length > 0 && d.itens.every((i) => i.consumoDia == null) && (
+        <div className="aviso info" style={{ marginBottom: 12 }}>
+          O consumo aparece depois de 7 dias de leituras do saldo (o MedX não expõe as movimentações). Até lá, valem o saldo, o mínimo do MedX e os vencimentos.
+        </div>
+      )}
+      {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
+
+      <div className="kpis" style={{ marginBottom: 14 }}>
+        <div className={`kpi ${r.zerados ? "destaque" : ""}`}>
+          <span>zerados</span>
+          <b>{r.zerados}</b>
+        </div>
+        <div className={`kpi ${r.abaixo ? "destaque" : ""}`}>
+          <span>abaixo do mínimo</span>
+          <b>{r.abaixo}</b>
+        </div>
+        <div className="kpi">
+          <span>repor (cobertura curta)</span>
+          <b>{r.repor}</b>
+        </div>
+        <div className="kpi">
+          <span>lotes vencendo ({d.regra.alertaVenc} dias)</span>
+          <b>{r.lotesVencendo}</b>
+        </div>
+        <div className={`kpi ${r.lotesVencidos ? "destaque" : ""}`}>
+          <span>vencidos com saldo</span>
+          <b>{r.lotesVencidos}</b>
+        </div>
+        <div className="kpi">
+          <span>itens sem mínimo no MedX</span>
+          <b>
+            {r.semMinimo}
+            <span className="mudo" style={{ fontSize: 14 }}> de {r.itens}</span>
+          </b>
+        </div>
+      </div>
+
+      <div className="g-larga">
+        <div className="cartao">
+          <div className="barra-lote">
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {(
+                [
+                  ["acao", "Pedem ação"],
+                  ["", "Todos"],
+                  ["ok", "Ok"],
+                  ["sem_consumo", "Sem consumo"],
+                ] as const
+              ).map(([k, rot]) => (
+                <button key={k} className={`chip ${filtro === k ? "ativo" : ""}`} onClick={() => setFiltro(k)}>
+                  {rot}
+                </button>
+              ))}
+            </div>
+            <input aria-label="Buscar item" placeholder="Buscar item…" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ maxWidth: 240 }} />
+          </div>
+          {lista.length === 0 ? (
+            <div className="vazio">{d.itens.length ? "Nenhum item neste filtro." : "Nenhum item lido do MedX ainda."}</div>
+          ) : (
+            <table className="tabela">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th className="num">Saldo</th>
+                  <th className="num">Mínimo MedX</th>
+                  <th className="num">Mínimo sugerido</th>
+                  <th className="num">Consumo/dia</th>
+                  <th className="num">Cobertura</th>
+                  <th>Situação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lista.map((i) => (
+                  <Fragment key={i.itemId}>
+                    <tr onClick={() => setAberto(aberto === i.itemId ? null : i.itemId)} style={{ cursor: "pointer" }} className={aberto === i.itemId ? "selecionada" : ""}>
+                      <td>
+                        <b>{i.nome}</b>
+                        <div className="mudo" style={{ fontSize: 12 }}>
+                          {[i.apresentacao, i.marca, i.proximoVencimento ? `vence ${dia(i.proximoVencimento)}` : null].filter(Boolean).join(" · ")}
+                        </div>
+                      </td>
+                      <td className="num">
+                        <b>{num(i.saldo, 2)}</b>
+                      </td>
+                      <td className="num">{num(i.minimoMedx, 2)}</td>
+                      <td className="num">
+                        {num(i.minimoSugerido)}
+                        {i.minimoSugerido != null && i.minimoMedx != null && Math.abs(i.minimoSugerido - i.minimoMedx) / Math.max(1, i.minimoMedx) > 0.3 && (
+                          <div className="mudo" style={{ fontSize: 11 }}>rever no MedX</div>
+                        )}
+                      </td>
+                      <td className="num">{num(i.consumoDia, 2)}</td>
+                      <td className="num">{i.cobertura == null ? "—" : `${i.cobertura} dias`}</td>
+                      <td>
+                        <span className={`pilula ${SITUACOES[i.situacao][1]}`}>{SITUACOES[i.situacao][0]}</span>
+                        {i.vencidoComSaldo > 0 && <div className="texto-vermelho" style={{ fontSize: 12, marginTop: 4 }}>{num(i.vencidoComSaldo, 2)} vencido</div>}
+                      </td>
+                    </tr>
+                    {aberto === i.itemId && (
+                      <tr>
+                        <td colSpan={7}>
+                          <div className="g2" style={{ gap: 14 }}>
+                            <div>
+                              <div className="rotulo-pequeno">Lotes (FEFO: usar primeiro o que vence antes)</div>
+                              {i.lotes.length === 0 ? (
+                                <div className="mudo">Sem lotes com saldo.</div>
+                              ) : (
+                                <ul className="lista-simples">
+                                  {i.lotes.map((l, k) => (
+                                    <li key={k}>
+                                      <span>
+                                        <b>{l.lote ?? "sem lote"}</b> · validade {dia(l.validade)}
+                                      </span>
+                                      <span>
+                                        {num(l.saldo, 2)} {l.vencido ? <span className="pilula p-vermelho">vencido</span> : l.fefo ? <span className="pilula p-verde">usar primeiro</span> : null}
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                            <div>
+                              <div className="rotulo-pequeno">Cálculo</div>
+                              <div style={{ fontSize: 13, lineHeight: 1.6 }}>
+                                Saídas em {i.diasComLeitura} dias com leitura: <b>{num(i.consumoPeriodo, 2)}</b>
+                                <br />
+                                Prazo de entrega: <b>{i.prazoUsado} dias</b> {i.prazoEntregaDias == null && <span className="mudo">(padrão)</span>}
+                              </div>
+                              {podeAjustar && (
+                                <div className="campo" style={{ maxWidth: 260, marginTop: 8 }}>
+                                  <label htmlFor={`pz-${i.itemId}`}>Prazo de entrega deste item (dias)</label>
+                                  <input
+                                    id={`pz-${i.itemId}`}
+                                    type="number"
+                                    min={1}
+                                    max={120}
+                                    defaultValue={i.prazoEntregaDias ?? ""}
+                                    placeholder={`padrão ${d.regra.prazoPadrao}`}
+                                    onBlur={(e) => {
+                                      const v = e.target.value ? Number(e.target.value) : null;
+                                      if (v !== i.prazoEntregaDias) ajustar.mutate({ id: i.itemId, prazo: v });
+                                    }}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        <div className="cartao">
+          <h3>Vencimentos</h3>
+          <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>
+            Lotes vencidos com saldo e os que vencem em {d.regra.alertaVenc} dias.
+          </div>
+          {d.vencimentos.length === 0 ? (
+            <div className="mudo">Nada vencendo.</div>
+          ) : (
+            <ul className="lista-simples">
+              {d.vencimentos.map((v, k) => (
+                <li key={k}>
+                  <div style={{ minWidth: 0 }}>
+                    <b>{v.item}</b>
+                    <div className="mudo" style={{ fontSize: 12 }}>
+                      lote {v.lote ?? "—"} · {num(v.saldo, 2)} un.
+                    </div>
+                  </div>
+                  <span className={`pilula ${v.vencido ? "p-vermelho" : "p-amarelo"}`}>{v.vencido ? "vencido" : dia(v.validade)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

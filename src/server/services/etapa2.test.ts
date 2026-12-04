@@ -112,3 +112,30 @@ describe("A6 · faltas evitadas", () => {
     expect(calcularMedicao({ agendados: 0, faltas: 0, desmarcados: 0, vagasPreenchidas: 0 }, 21.8, null).evitadas).toBe(0);
   });
 });
+
+describe("E1 · estoque", () => {
+  it("consumo pela queda do saldo, ignorando entradas", async () => {
+    const { consumoDiario } = await import("./estoque.js");
+    const serie = [
+      { dia: "2026-11-20", saldo: 50 },
+      { dia: "2026-11-22", saldo: 44 },
+      { dia: "2026-11-25", saldo: 35 },
+      { dia: "2026-11-26", saldo: 80 }, // compra chegou
+      { dia: "2026-11-30", saldo: 68 },
+    ];
+    const c = consumoDiario(serie);
+    expect(c.dias).toBe(10);
+    expect(c.saidas).toBe(27);
+    expect(c.porDia).toBeCloseTo(2.7);
+    expect(consumoDiario(serie.slice(0, 2)).porDia).toBeNull(); // menos de 7 dias
+  });
+  it("situação, cobertura e mínimo sugerido", async () => {
+    const { avaliarItem } = await import("./estoque.js");
+    expect(avaliarItem({ saldo: 0, minimoMedx: 5, consumoDia: 1, prazo: 7, margem: 7 }).situacao).toBe("zerado");
+    expect(avaliarItem({ saldo: 3, minimoMedx: 5, consumoDia: 1, prazo: 7, margem: 7 }).situacao).toBe("abaixo");
+    const r = avaliarItem({ saldo: 20, minimoMedx: 5, consumoDia: 2, prazo: 7, margem: 7 });
+    expect(r).toEqual({ cobertura: 10, minimoSugerido: 28, situacao: "repor" });
+    expect(avaliarItem({ saldo: 100, minimoMedx: 5, consumoDia: 2, prazo: 7, margem: 7 }).situacao).toBe("ok");
+    expect(avaliarItem({ saldo: 10, minimoMedx: null, consumoDia: null, prazo: 7, margem: 7 }).situacao).toBe("sem_consumo");
+  });
+});

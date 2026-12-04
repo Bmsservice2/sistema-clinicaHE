@@ -71,6 +71,13 @@
       "when": 1796391539412,
       "tag": "0009_remarcacao_vagas_retornos",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796393900278,
+      "tag": "0010_estoque",
+      "breakpoints": true
     }
   ]
 }

@@ -10,6 +10,7 @@ import { processarWebhookMp } from "../services/pagamentos.js";
 import { rotinaSinal } from "../services/agenda.js";
 import { montarLote, rotinaLembretes } from "../services/lembretes.js";
 import { rotinaPosvenda } from "../services/posvenda.js";
+import { sincronizarEstoque } from "../services/estoque.js";
 import { rotinaRetornos } from "../services/retornos.js";
 import { rotinaVagas } from "../services/vagas.js";
 import { rotinaReabordagem } from "../services/reabordagem.js";
@@ -29,6 +30,7 @@ const TITULOS: Partial<Record<NomeFila, string>> = {
   [FILAS.agendaSinal]: "Agenda · conferência do sinal e confirmação no MedX",
   [FILAS.lembretesLote]: "Lembretes · montagem do lote do dia",
   [FILAS.posvendaRotina]: "Pós-venda · orçamentos e faturas do MedX",
+  [FILAS.estoqueSinc]: "MedX · leitura do estoque",
   [FILAS.financeiroEmail]: "Financeiro · leitura do e-mail de cobranças",
   [FILAS.financeiroMedx]: "Financeiro · lançamento da conta paga no MedX",
   [FILAS.financeiroRelatorioMp]: "Financeiro · relatório do Mercado Pago",
@@ -82,6 +84,9 @@ export async function iniciarWorker(ctx: Contexto) {
     // Relê a agenda antes de montar, para pegar o que foi marcado ou desmarcado agora.
     if (c.medx) await sincronizarAgenda(db, c.medx);
     console.log("[lembretes] lote", await montarLote(db, c.medx));
+  });
+  await trabalhar(FILAS.estoqueSinc, async () => {
+    if (c.medx) console.log("[estoque]", await sincronizarEstoque(db, c.medx));
   });
   await trabalhar(FILAS.posvendaRotina, async () => {
     if (!c.medx) return;
@@ -166,6 +171,8 @@ export async function iniciarWorker(ctx: Contexto) {
   await fila.schedule(FILAS.agendaSinal, "*/5 * * * *", {}, { tz });
   await fila.schedule(FILAS.lembretesLote, "30 7,12 * * *", {}, { tz });
   if (c.medx) await fila.schedule(FILAS.posvendaRotina, "15 6,18 * * *", {}, { tz });
+  // Estoque: ao longo do dia e às 23h50 (saldo de fim de dia, base do consumo).
+  if (c.medx) await fila.schedule(FILAS.estoqueSinc, "50 7-21/2,23 * * *", {}, { tz });
   await fila.schedule(FILAS.reativacaoRotina, "20 7-21 * * *", {}, { tz });
   if (c.medx) await fila.schedule(FILAS.reativacaoBase, "30 2 * * *", {}, { tz });
   if (c.gmail) await fila.schedule(FILAS.financeiroEmail, "*/30 7-20 * * *", {}, { tz });

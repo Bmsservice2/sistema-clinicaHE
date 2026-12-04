@@ -11,6 +11,7 @@ import { EmBreve } from "./pages/EmBreve";
 import { Entrar, TrocarSenha } from "./pages/Entrar";
 import { Confirmacoes } from "./pages/Confirmacoes";
 import { Conversas } from "./pages/Conversas";
+import { Estoque } from "./pages/Estoque";
 import { Financeiro } from "./pages/Financeiro";
 import { Inicio } from "./pages/Inicio";
 import { Integracoes } from "./pages/Integracoes";
@@ -169,12 +170,13 @@ function Painel({ eu }: { eu: Eu }) {
           <Route path="/financeiro" element={<Financeiro pode={pode} />} />
           <Route path="/agenda" element={<Agenda pode={pode} />} />
           <Route path="/confirmacoes" element={<Confirmacoes pode={pode} />} />
+          <Route path="/estoque" element={<Estoque pode={pode} />} />
           <Route path="/integracoes" element={<Integracoes pode={pode} />} />
           <Route path="/regras" element={<Regras pode={pode} />} />
           <Route path="/usuarios" element={<Usuarios eu={eu} />} />
           <Route path="/auditoria" element={<Auditoria />} />
           {eu.telas
-            .filter((t) => !["integracoes", "inicio", "conversas", "objecoes", "reabordagem", "reativacao", "financeiro", "agenda", "confirmacoes"].includes(t.chave))
+            .filter((t) => !["integracoes", "inicio", "conversas", "objecoes", "reabordagem", "reativacao", "financeiro", "agenda", "confirmacoes", "estoque"].includes(t.chave))
             .map((t) => (
               <Route key={t.chave} path={`/${t.chave}`} element={<EmBreve tela={t} />} />
             ))}

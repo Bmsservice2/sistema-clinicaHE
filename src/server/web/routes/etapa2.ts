@@ -8,6 +8,7 @@ import { carregarConversa } from "../../services/conversas.js";
 import { alterarItem, aprovarLote, montarLote, telaConfirmacoes } from "../../services/lembretes.js";
 import { ErroPosvenda, iniciarSequencia, marcarPerdido, painelPosvenda } from "../../services/posvenda.js";
 import { definirOrigem, ORIGENS, painelPrimeiroContato, type Origem } from "../../services/primeiroContato.js";
+import { ajustarItem, ErroEstoque, painelEstoque } from "../../services/estoque.js";
 import { medicaoFaltas } from "../../services/medicao.js";
 import { alterarRetorno, enviarRetornos, telaRetornos } from "../../services/retornos.js";
 import { descartarVaga, entrarNaEspera, oferecerVaga, preencherVaga, remarcar, sairDaEspera, telaVagas } from "../../services/vagas.js";
@@ -16,7 +17,7 @@ import { exigir, type Contexto } from "../contexto.js";
 /** Etapa 2 · agenda e recorrência: A1 primeiro contato, A3–A6 (S4: lembretes, vagas, retorno, medição) e P4 pós-venda. */
 
 function tratar(reply: FastifyReply, e: unknown) {
-  if (e instanceof ErroAgenda || e instanceof ErroPosvenda) return reply.code(e.status).send({ erro: e.message });
+  if (e instanceof ErroAgenda || e instanceof ErroPosvenda || e instanceof ErroEstoque) return reply.code(e.status).send({ erro: e.message });
   if (e instanceof EscritaBloqueada) return reply.code(409).send({ erro: e.message, codigo: "escrita_bloqueada" });
   if (e instanceof MedxErro) return reply.code(502).send({ erro: `MedX: ${e.problema?.detail ?? e.problema?.title ?? `HTTP ${e.status}`}` });
   if (e instanceof z.ZodError) return reply.code(400).send({ erro: "Dados inválidos." });
@@ -189,6 +190,27 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
   app.get("/api/medicao/faltas", { preHandler: exigir("agenda:ler") }, async (req) => {
     const { dias } = z.object({ dias: z.coerce.number().int().min(7).max(365).default(30) }).parse(req.query);
     return medicaoFaltas(db, dias);
+  });
+
+  // ───────────── E1 · estoque × mínimo × consumo ─────────────
+
+  app.get("/api/estoque", { preHandler: exigir("estoque:ler") }, async () => ({ ...(await painelEstoque(db)), conectores: { medx: !!c.medx } }));
+
+  app.post("/api/estoque/ler", { preHandler: exigir("estoque:ler") }, async (_req, reply) => {
+    if (!c.medx) return reply.code(503).send({ erro: "Configure o MedX: o estoque vem de lá." });
+    await fila.send(FILAS.estoqueSinc, {}, { singletonKey: "estoque", singletonSeconds: 30 });
+    return { ok: true };
+  });
+
+  app.post("/api/estoque/itens/:id", { preHandler: exigir("estoque:aprovar_pedido") }, async (req, reply) => {
+    try {
+      const id = z.coerce.number().int().parse((req.params as { id: string }).id);
+      const d = z.object({ prazoEntregaDias: z.number().int().min(1).max(120).nullish(), observacao: z.string().max(300).nullish() }).parse(req.body);
+      await ajustarItem(db, req.usuario!, id, d);
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
   });
 
   // ───────────── P4 · pós-venda de protocolo ─────────────

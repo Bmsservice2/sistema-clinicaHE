@@ -643,6 +643,55 @@ export const posvenda = pgTable(
   (t) => [index().on(t.situacao, t.data), index().on(t.pacienteMedxId)],
 );
 
+// ───────────────────────── Estoque (E1 · T7a) ─────────────────────────
+
+/** Espelho dos itens do estoque do MedX + o que só o painel sabe (prazo de entrega, mínimo ajustado). */
+export const estoqueItens = pgTable("estoque_itens", {
+  itemId: integer().primaryKey(),
+  nome: text().notNull(),
+  apresentacao: text(),
+  marca: text(),
+  minimoMedx: numeric({ precision: 14, scale: 3 }),
+  saldo: numeric({ precision: 14, scale: 3 }).notNull(),
+  abaixoDoMinimo: boolean().notNull().default(false),
+  proximoVencimento: date(),
+  oculto: boolean().notNull().default(false),
+  saldos: jsonb(), // por unidade
+  /** Prazo de entrega do fornecedor, em dias (Dra. Renata, 09/12). Vazio = regra estoque.prazo_padrao_dias. */
+  prazoEntregaDias: integer(),
+  observacao: text(),
+  lidoEm: ts(),
+  atualizadoEm: agora(),
+});
+
+/** Saldo do fim de cada dia: o consumo sai da diferença entre os dias (o MedX não expõe as movimentações). */
+export const estoqueSaldos = pgTable(
+  "estoque_saldos",
+  {
+    itemId: integer().notNull(),
+    dia: date().notNull(),
+    saldo: numeric({ precision: 14, scale: 3 }).notNull(),
+    lidoEm: agora(),
+  },
+  (t) => [uniqueIndex().on(t.itemId, t.dia)],
+);
+
+/** Lotes com saldo (FEFO), relidos a cada leitura. */
+export const estoqueLotes = pgTable(
+  "estoque_lotes",
+  {
+    id: id(),
+    itemId: integer().notNull(),
+    lote: text(),
+    validade: date(),
+    saldo: numeric({ precision: 14, scale: 3 }).notNull(),
+    vencido: boolean().notNull().default(false),
+    sugeridoFefo: boolean().notNull().default(false),
+    lidoEm: agora(),
+  },
+  (t) => [index().on(t.itemId), index().on(t.validade)],
+);
+
 // ───────────────────────── Reativação (R1–R4) ─────────────────────────
 
 /** Base "sem retorno" montada a partir da agenda do MedX (R1) e o andamento de cada contato. */

@@ -69,6 +69,26 @@ export const DEFINICOES = {
     schema: z.number().min(0).nullable(),
     padrao: null,
   },
+  "estoque.janela_consumo_dias": {
+    descricao: "Quantos dias de leituras do saldo entram no consumo médio por dia (E1).",
+    schema: z.number().int().min(7).max(180),
+    padrao: 30,
+  },
+  "estoque.prazo_padrao_dias": {
+    descricao: "Prazo de entrega do fornecedor usado quando o item não tem prazo próprio (E1).",
+    schema: z.number().int().min(1).max(90),
+    padrao: 7,
+  },
+  "estoque.margem_dias": {
+    descricao: "Dias de segurança somados ao prazo de entrega no mínimo sugerido: mínimo = consumo/dia × (prazo + margem) (E1).",
+    schema: z.number().int().min(0).max(60),
+    padrao: 7,
+  },
+  "estoque.vencimento_alerta_dias": {
+    descricao: "Lotes que vencem dentro desses dias aparecem no alerta de vencimento (E1).",
+    schema: z.number().int().min(7).max(365),
+    padrao: 60,
+  },
   "vaga.lista_espera": {
     descricao: "Vaga liberada é oferecida a quem está na lista de espera (D6).",
     schema: z.boolean(),
