@@ -9,6 +9,7 @@ import { alterarItem, aprovarLote, montarLote, telaConfirmacoes } from "../../se
 import { ErroPosvenda, iniciarSequencia, marcarPerdido, painelPosvenda } from "../../services/posvenda.js";
 import { definirOrigem, ORIGENS, painelPrimeiroContato, type Origem } from "../../services/primeiroContato.js";
 import { pode } from "../../auth/permissoes.js";
+import { painelDirecao } from "../../services/direcao.js";
 import { painelBaixas, registrarBaixa, salvarInsumo } from "../../services/baixaDose.js";
 import { avisarFim, ErroAplicacao, filaEnfermagem, procedimentosDoMedx, programarSessoes, salvarProtocolo } from "../../services/aplicacao.js";
 import { alterarPedido, configurarItem, editarItens, gerarSugeridos, mudarStatus, novoPedido, painelCompras, receber, receitaDoPedido, salvarFornecedor } from "../../services/compras.js";
@@ -444,6 +445,13 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
     } catch (e) {
       return tratar(reply, e);
     }
+  });
+
+  // ───────────── S11 · painel da direção ─────────────
+
+  app.get("/api/direcao", { preHandler: exigir("direcao:ler") }, async (req) => {
+    const { dias } = z.object({ dias: z.coerce.number().int().min(7).max(365).default(30) }).parse(req.query);
+    return painelDirecao(db, dias);
   });
 
   // ───────────── P4 · pós-venda de protocolo ─────────────

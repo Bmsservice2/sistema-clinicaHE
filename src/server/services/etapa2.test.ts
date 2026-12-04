@@ -224,3 +224,11 @@ describe("E4 · baixa por dose", () => {
     expect(divergencia(10, null).situacao).toBe("sem_historico");
   });
 });
+
+describe("S11 · horas liberadas", () => {
+  it("soma ações × minutos poupados", async () => {
+    const { horasLiberadas } = await import("./direcao.js");
+    expect(horasLiberadas({ lembrete: 100, rascunhoAprovado: 30 })).toBe(6); // 300 + 60 min
+    expect(horasLiberadas({})).toBe(0);
+  });
+});
