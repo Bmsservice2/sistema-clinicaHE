@@ -8,6 +8,8 @@ import type { MedxCliente } from "../connectors/medx/cliente.js";
 import { normalizarTelefone, telefoneLocal, variacoesTelefone } from "../lib/telefone.js";
 import { FILAS, type Fila } from "../queue/fila.js";
 import { respostaAoLembrete } from "./lembretes.js";
+import { respostaAoRetorno } from "./retornos.js";
+import { respostaAVaga } from "./vagas.js";
 import { registrarPrimeiroContato } from "./primeiroContato.js";
 import { renderizarTemplate, templatePronto } from "./templates.js";
 
@@ -128,6 +130,9 @@ export async function processarWebhookMeta(db: Db, fila: Fila, medx: MedxCliente
     }
     // Respondeu ao lembrete da consulta (A3): "sim" confirma, "remarcar" fica para a atendente.
     await respostaAoLembrete(db, conv.id, m.texto);
+    // Respondeu à oferta de vaga (A4) ou ao lembrete de retorno (A5).
+    await respostaAVaga(db, conv.id, m.texto);
+    await respostaAoRetorno(db, conv.id);
     // Respondeu a um lote de reativação (R3).
     await db.execute(sql`
       update reativacao_contatos set situacao = 'respondeu', respondeu_em = now(), atualizado_em = now()

@@ -94,6 +94,13 @@ export async function montarLote(db: Db, medx: MedxCliente | null, dia?: string)
       if (ja.situacao === "no_lote" && ja.inicio.getTime() !== a.inicio.getTime()) {
         await db.update(lembretes).set({ inicio: a.inicio, dia: d, atualizadoEm: new Date() }).where(eq(lembretes.id, ja.id));
       }
+      // Remarcada (A4) para este dia: o novo horário ganha um lembrete novo.
+      if (ja.situacao === "remarcado" && ja.inicio.getTime() !== a.inicio.getTime() && !confirmadoNoMedx) {
+        await db
+          .update(lembretes)
+          .set({ inicio: a.inicio, dia: d, situacao: ja.telefone ? "no_lote" : "sem_telefone", motivo: "remarcada", conversaId: null, mensagemId: null, enviadoEm: null, resposta: null, respondeuEm: null, medxSituacao: null, medxErro: null, atualizadoEm: new Date() })
+          .where(eq(lembretes.id, ja.id));
+      }
       continue;
     }
     if (confirmadoNoMedx) continue;
@@ -379,9 +386,11 @@ export async function telaConfirmacoes(db: Db, dia?: string, agora = new Date())
         medxSituacao: lembretes.medxSituacao,
         medxErro: lembretes.medxErro,
         cobrancaStatus: cobrancas.status,
+        profissionalId: agendamentos.profissionalId,
       })
       .from(lembretes)
       .leftJoin(cobrancas, eq(cobrancas.id, lembretes.cobrancaId))
+      .leftJoin(agendamentos, eq(agendamentos.medxId, lembretes.agendamentoMedxId))
       .where(eq(lembretes.dia, d))
       .orderBy(asc(lembretes.inicio)),
     templatesProntos(db, "lembrete"),
@@ -397,6 +406,7 @@ export async function telaConfirmacoes(db: Db, dia?: string, agora = new Date())
         profissional: agendamentos.profissional,
         lembrete: lembretes.situacao,
         conversaId: lembretes.conversaId,
+        profissionalId: agendamentos.profissionalId,
       })
       .from(agendamentos)
       .leftJoin(lembretes, eq(lembretes.agendamentoMedxId, agendamentos.medxId))

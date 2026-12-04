@@ -49,6 +49,26 @@ export const DEFINICOES = {
     schema: z.number().int().min(7).max(365),
     padrao: 90,
   },
+  "retorno.ciclo_dias": {
+    descricao: "Intervalo entre consultas do paciente em acompanhamento: o retorno vence esses dias depois da última consulta (A5). Confirmar com o Dr. João.",
+    schema: z.number().int().min(15).max(365),
+    padrao: 90,
+  },
+  "retorno.antecedencia_dias": {
+    descricao: "Quantos dias antes do retorno vencer o paciente entra na lista do lembrete de retorno (A5).",
+    schema: z.number().int().min(0).max(60),
+    padrao: 7,
+  },
+  "medicao.perda_base_pct": {
+    descricao: "Perda de horários antes do painel (faltas + desmarcados), em % dos agendamentos: base para as faltas evitadas (A6). Diagnóstico: 46 desmarcados + 7 faltas em 243 (30 dias).",
+    schema: z.number().min(0).max(100),
+    padrao: 21.8,
+  },
+  "medicao.ticket_medio": {
+    descricao: "Ticket médio de uma consulta para medir faltas evitadas (A6). Vazio = valor da consulta.",
+    schema: z.number().min(0).nullable(),
+    padrao: null,
+  },
   "vaga.lista_espera": {
     descricao: "Vaga liberada é oferecida a quem está na lista de espera (D6).",
     schema: z.boolean(),

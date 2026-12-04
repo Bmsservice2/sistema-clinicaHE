@@ -8,9 +8,12 @@ import { carregarConversa } from "../../services/conversas.js";
 import { alterarItem, aprovarLote, montarLote, telaConfirmacoes } from "../../services/lembretes.js";
 import { ErroPosvenda, iniciarSequencia, marcarPerdido, painelPosvenda } from "../../services/posvenda.js";
 import { definirOrigem, ORIGENS, painelPrimeiroContato, type Origem } from "../../services/primeiroContato.js";
+import { medicaoFaltas } from "../../services/medicao.js";
+import { alterarRetorno, enviarRetornos, telaRetornos } from "../../services/retornos.js";
+import { descartarVaga, entrarNaEspera, oferecerVaga, preencherVaga, remarcar, sairDaEspera, telaVagas } from "../../services/vagas.js";
 import { exigir, type Contexto } from "../contexto.js";
 
-/** Etapa 2 · agenda e recorrência: A1 primeiro contato, A3 lembretes (S4) e P4 pós-venda. */
+/** Etapa 2 · agenda e recorrência: A1 primeiro contato, A3–A6 (S4: lembretes, vagas, retorno, medição) e P4 pós-venda. */
 
 function tratar(reply: FastifyReply, e: unknown) {
   if (e instanceof ErroAgenda || e instanceof ErroPosvenda) return reply.code(e.status).send({ erro: e.message });
@@ -82,6 +85,110 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
     } catch (e) {
       return tratar(reply, e);
     }
+  });
+
+  // ───────────── A4 · remarcação, vagas e lista de espera ─────────────
+
+  app.get("/api/vagas", { preHandler: exigir("agenda:ler") }, async () => telaVagas(db));
+
+  app.post("/api/agenda/remarcar", { preHandler: exigir("agenda:gravar") }, async (req, reply) => {
+    try {
+      const d = z
+        .object({ agendamentoMedxId: z.number().int(), inicio: z.string().min(16).max(40), profissionalId: z.number().int().nullish(), conversaId: z.string().uuid().nullish() })
+        .parse(req.body);
+      return await remarcar(db, { escrita: c.medxEscrita }, req.usuario!, d, req.ip);
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/espera", { preHandler: exigir("agenda:ler") }, async (req, reply) => {
+    try {
+      const d = z
+        .object({
+          conversaId: z.string().uuid().nullish(),
+          agendamentoMedxId: z.number().int().nullish(),
+          nome: z.string().max(120).nullish(),
+          profissionalId: z.number().int().nullish(),
+          profissionalNome: z.string().max(120).nullish(),
+          preferencia: z.string().max(300).nullish(),
+        })
+        .refine((x) => x.conversaId || x.agendamentoMedxId, "conversa ou agendamento")
+        .parse(req.body);
+      if (d.conversaId) await carregarConversa(db, req.usuario!, d.conversaId);
+      return { id: (await entrarNaEspera(db, req.usuario!, d, req.ip)).id };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/espera/:id/sair", { preHandler: exigir("agenda:ler") }, async (req, reply) => {
+    try {
+      const d = z.object({ motivo: z.string().min(2).max(200) }).parse(req.body);
+      await sairDaEspera(db, req.usuario!, (req.params as { id: string }).id, d.motivo);
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/vagas/:id/oferecer", { preHandler: exigir("agenda:gravar") }, async (req, reply) => {
+    try {
+      const d = z.object({ esperaId: z.string().uuid() }).parse(req.body);
+      await oferecerVaga(db, { env, fila }, req.usuario!, (req.params as { id: string }).id, d.esperaId, req.ip);
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/vagas/:id/marcar", { preHandler: exigir("agenda:gravar") }, async (req, reply) => {
+    try {
+      const d = z.object({ esperaId: z.string().uuid() }).parse(req.body);
+      await preencherVaga(db, { escrita: c.medxEscrita }, req.usuario!, (req.params as { id: string }).id, d.esperaId, req.ip);
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/vagas/:id/descartar", { preHandler: exigir("agenda:gravar") }, async (req, reply) => {
+    try {
+      await descartarVaga(db, req.usuario!, (req.params as { id: string }).id);
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  // ───────────── A5 · retorno · A6 · medição ─────────────
+
+  app.get("/api/retornos", { preHandler: exigir("agenda:ler") }, async () => telaRetornos(db));
+
+  app.post("/api/retornos/:id/:acao", { preHandler: exigir("agenda:ler") }, async (req, reply) => {
+    try {
+      const p = z.object({ id: z.string().uuid(), acao: z.enum(["retirar", "incluir", "adiar"]) }).parse(req.params);
+      const d = z.object({ dias: z.number().int().min(1).max(120).default(15) }).parse(req.body ?? {});
+      await alterarRetorno(db, req.usuario!, p.id, p.acao, d.dias);
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/retornos/enviar", { preHandler: exigir("cobranca:criar") }, async (req, reply) => {
+    try {
+      const d = z.object({ template: z.string().min(1).max(512), ids: z.array(z.string().uuid()).max(500).nullish() }).parse(req.body);
+      const r = await enviarRetornos(db, { env, fila }, req.usuario!, d.template, d.ids ?? null, req.ip);
+      return { enviados: r.enviados, naoSairam: r.naoSairam };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.get("/api/medicao/faltas", { preHandler: exigir("agenda:ler") }, async (req) => {
+    const { dias } = z.object({ dias: z.coerce.number().int().min(7).max(365).default(30) }).parse(req.query);
+    return medicaoFaltas(db, dias);
   });
 
   // ───────────── P4 · pós-venda de protocolo ─────────────

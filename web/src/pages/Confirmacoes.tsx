@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, dataHora } from "../api";
+import { MedicaoFaltas, Remarcar, Retornos, Vagas, type AlvoRemarcar } from "./Vagas";
 
 /** S4 · Confirmações: lote diário de lembretes com o Pix do sinal (A3 · T5). */
 
@@ -25,6 +26,7 @@ interface Item {
   medxSituacao: string | null;
   medxErro: string | null;
   cobrancaStatus: string | null;
+  profissionalId: number | null;
 }
 interface Tela {
   dia: string;
@@ -33,7 +35,7 @@ interface Tela {
   modelos: { nome: string; corpo: string; parametros: number }[];
   resumo: { noLote: number; bloqueados: number; fora: number; enviados: number; confirmaram: number; remarcar: number; taxaConfirmacao: number | null };
   itens: Item[];
-  amanhaSemConfirmacao: { agendamentoMedxId: number; nome: string | null; inicio: string; profissional: string | null; lembrete: string | null; conversaId: string | null }[];
+  amanhaSemConfirmacao: { agendamentoMedxId: number; nome: string | null; inicio: string; profissional: string | null; lembrete: string | null; conversaId: string | null; profissionalId: number | null }[];
   conectores: { medx: boolean; mercadoPago: boolean };
   modos: { medxEscrita: string; cobranca: string; whatsapp: string };
 }
@@ -49,6 +51,7 @@ const SITUACOES: Record<string, [string, string]> = {
   pagou: ["Pagou o sinal", "p-verde"],
   remarcar: ["Quer remarcar", "p-laranja"],
   sem_resposta: ["Sem resposta", "p-cinza"],
+  remarcado: ["Remarcada", "p-cinza"],
 };
 
 const fuso = { timeZone: "America/Sao_Paulo" } as const;
@@ -57,7 +60,59 @@ const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { ...fus
 const diaExtenso = (d: string) => new Date(`${d}T12:00:00-03:00`).toLocaleDateString("pt-BR", { ...fuso, weekday: "long", day: "2-digit", month: "long" });
 const somaDias = (d: string, n: number) => new Date(new Date(`${d}T12:00:00-03:00`).getTime() + n * 86400_000).toISOString().slice(0, 10);
 
+type Aba = "lembretes" | "vagas" | "retornos" | "medicao";
+const ABAS: [Aba, string][] = [
+  ["lembretes", "Lembretes"],
+  ["vagas", "Vagas e lista de espera"],
+  ["retornos", "Retornos"],
+  ["medicao", "Faltas evitadas"],
+];
+
 export function Confirmacoes({ pode }: { pode: (p: string) => boolean }) {
+  const qc = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const aba = (params.get("aba") as Aba | null) ?? "lembretes";
+  const [alvo, setAlvo] = useState<AlvoRemarcar | null>(() => {
+    const id = Number(params.get("remarcar"));
+    return id ? { agendamentoMedxId: id, profissionalId: Number(params.get("prof")) || null, nome: params.get("nome") ?? "Paciente", inicio: params.get("inicio") ?? new Date().toISOString(), conversaId: params.get("c") } : null;
+  });
+  const [aviso, setAviso] = useState<string | null>(null);
+  return (
+    <>
+      <div className="topo">
+        <div>
+          <h1>S4 · Confirmações e vagas</h1>
+          <div className="sub">Lembretes com o sinal, remarcação, vagas para a lista de espera, retorno no ciclo e as faltas evitadas.</div>
+        </div>
+        <div className="acoes">
+          {ABAS.map(([k, t]) => (
+            <button key={k} className={`chip ${aba === k ? "ativo" : ""}`} onClick={() => setParams(k === "lembretes" ? {} : { aba: k })}>
+              {t}
+            </button>
+          ))}
+        </div>
+      </div>
+      {aviso && <div className="aviso ok" style={{ marginBottom: 12 }}>{aviso}</div>}
+      {alvo && (
+        <Remarcar
+          alvo={alvo}
+          fechar={() => setAlvo(null)}
+          feito={(t) => {
+            setAviso(t);
+            setAlvo(null);
+            qc.invalidateQueries();
+          }}
+        />
+      )}
+      {aba === "lembretes" && <Lembretes pode={pode} remarcar={(a) => { setAviso(null); setAlvo(a); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
+      {aba === "vagas" && <Vagas pode={pode} />}
+      {aba === "retornos" && <Retornos pode={pode} />}
+      {aba === "medicao" && <MedicaoFaltas />}
+    </>
+  );
+}
+
+function Lembretes({ pode, remarcar }: { pode: (p: string) => boolean; remarcar: (a: AlvoRemarcar) => void }) {
   const qc = useQueryClient();
   const [dia, setDia] = useState<string | null>(null);
   const [modelo, setModelo] = useState("");
@@ -86,6 +141,14 @@ export function Confirmacoes({ pode }: { pode: (p: string) => boolean }) {
     onSuccess: recarregar,
     onError: erro,
   });
+  const espera = useMutation({
+    mutationFn: (agendamentoMedxId: number) => api("/api/espera", { corpo: { agendamentoMedxId } }),
+    onSuccess: () => {
+      setMsg({ tipo: "ok", texto: "Entrou na lista de espera: quando abrir uma vaga antes, aparece na aba Vagas." });
+      recarregar();
+    },
+    onError: erro,
+  });
   const aprovar = useMutation({
     mutationFn: () => api<{ enviados: number; bloqueados: number; optOut: number }>("/api/confirmacoes/aprovar", { corpo: { dia: d!.dia, template: modelo } }),
     onSuccess: (r) => {
@@ -108,7 +171,6 @@ export function Confirmacoes({ pode }: { pode: (p: string) => boolean }) {
     <>
       <div className="topo">
         <div>
-          <h1>S4 · Confirmações</h1>
           <div className="sub">
             Lote diário de lembretes das consultas de daqui a {d.regra.antecedencia} {d.regra.antecedencia === 1 ? "dia" : "dias"}, com o Pix do sinal de quem ainda não pagou. “Sim” confirma, Pix pago
             confirma, “remarcar” cai na conversa. A confirmação é gravada no MedX.
@@ -276,6 +338,19 @@ export function Confirmacoes({ pode }: { pode: (p: string) => boolean }) {
                               Incluir
                             </button>
                           )}
+                          {pode("agenda:gravar") && ["no_lote", "bloqueado", "enviado", "remarcar", "confirmou", "pagou"].includes(i.situacao) && new Date(i.inicio) > new Date() && (
+                            <button
+                              className={`botao ${i.situacao === "remarcar" ? "primario" : ""}`}
+                              onClick={() => remarcar({ agendamentoMedxId: i.agendamentoMedxId, profissionalId: i.profissionalId, nome: i.nome, inicio: i.inicio, conversaId: i.conversaId })}
+                            >
+                              Remarcar
+                            </button>
+                          )}
+                          {i.situacao === "remarcar" && (
+                            <button className="botao" title="Quer outro horário mais cedo quando abrir vaga" onClick={() => espera.mutate(i.agendamentoMedxId)}>
+                              Lista de espera
+                            </button>
+                          )}
                           {i.conversaId && (
                             <Link className="botao" to={`/conversas?c=${i.conversaId}`}>
                               Conversa
@@ -310,11 +385,18 @@ export function Confirmacoes({ pode }: { pode: (p: string) => boolean }) {
                       {[a.profissional, a.lembrete ? `lembrete: ${(SITUACOES[a.lembrete] ?? [a.lembrete])[0].toLowerCase()}` : "sem lembrete"].filter(Boolean).join(" · ")}
                     </div>
                   </div>
-                  {a.conversaId && (
-                    <Link className="botao" to={`/conversas?c=${a.conversaId}`}>
-                      Conversa
-                    </Link>
-                  )}
+                  <div className="acoes-linha">
+                    {pode("agenda:gravar") && (
+                      <button className="botao" onClick={() => remarcar({ agendamentoMedxId: a.agendamentoMedxId, profissionalId: a.profissionalId, nome: a.nome ?? "Paciente", inicio: a.inicio, conversaId: a.conversaId })}>
+                        Remarcar
+                      </button>
+                    )}
+                    {a.conversaId && (
+                      <Link className="botao" to={`/conversas?c=${a.conversaId}`}>
+                        Conversa
+                      </Link>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>

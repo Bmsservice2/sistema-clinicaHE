@@ -72,3 +72,43 @@ describe("P4 · indicado × fechado", () => {
     expect(r).toHaveLength(4);
   });
 });
+
+describe("A4 · vaga e lista de espera", () => {
+  it("resposta à oferta", async () => {
+    const { respostaOferta } = await import("./vagas.js");
+    expect(respostaOferta("Quero sim!")).toBe("aceitou");
+    expect(respostaOferta("pode marcar")).toBe("aceitou");
+    expect(respostaOferta("Não, prefiro manter o meu")).toBe("recusou");
+    expect(respostaOferta("que horas mesmo?")).toBeNull();
+  });
+  it("candidatos: mesmo profissional, mais antigo primeiro, e só quem antecipa", async () => {
+    const { candidatosDaVaga } = await import("./vagas.js");
+    const vaga = { profissionalId: 1, inicio: new Date("2026-12-10T12:00:00Z") };
+    const e = (id: string, prof: number | null, dia: number, atual: string | null) => ({ id, profissionalId: prof, criadoEm: new Date(2026, 11, dia), agendamentoAtualInicio: atual ? new Date(atual) : null });
+    const r = candidatosDaVaga(vaga, [e("b", 1, 3, null), e("a", null, 1, null), e("c", 2, 1, null), e("d", 1, 2, "2026-12-08T12:00:00Z"), e("f", 1, 4, "2026-12-20T12:00:00Z")]);
+    expect(r.map((x) => x.id)).toEqual(["a", "b", "f"]);
+  });
+});
+
+describe("A5 · retorno no ciclo", () => {
+  it("entra na lista X dias antes e sai 30 dias depois do vencimento", async () => {
+    const { situacaoDoCiclo } = await import("./retornos.js");
+    const ultima = new Date("2026-09-10T12:00:00Z");
+    expect(situacaoDoCiclo(ultima, new Date("2026-12-01T12:00:00Z"), 90, 7).naJanela).toBe(false);
+    expect(situacaoDoCiclo(ultima, new Date("2026-12-03T12:00:00Z"), 90, 7).naJanela).toBe(true);
+    expect(situacaoDoCiclo(ultima, new Date("2027-01-08T12:00:00Z"), 90, 7).naJanela).toBe(true);
+    expect(situacaoDoCiclo(ultima, new Date("2027-01-10T12:00:00Z"), 90, 7).naJanela).toBe(false);
+  });
+});
+
+describe("A6 · faltas evitadas", () => {
+  it("compara com a base e converte pelo ticket", async () => {
+    const { calcularMedicao } = await import("./medicao.js");
+    const r = calcularMedicao({ agendados: 200, faltas: 4, desmarcados: 20, vagasPreenchidas: 6 }, 21.8, 280);
+    expect(r.perdidos).toBe(18);
+    expect(r.perdaPct).toBe(9);
+    expect(r.evitadas).toBe(26);
+    expect(r.valorEvitado).toBe(26 * 280);
+    expect(calcularMedicao({ agendados: 0, faltas: 0, desmarcados: 0, vagasPreenchidas: 0 }, 21.8, null).evitadas).toBe(0);
+  });
+});

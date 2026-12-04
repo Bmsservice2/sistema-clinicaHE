@@ -10,6 +10,8 @@ import { processarWebhookMp } from "../services/pagamentos.js";
 import { rotinaSinal } from "../services/agenda.js";
 import { montarLote, rotinaLembretes } from "../services/lembretes.js";
 import { rotinaPosvenda } from "../services/posvenda.js";
+import { rotinaRetornos } from "../services/retornos.js";
+import { rotinaVagas } from "../services/vagas.js";
 import { rotinaReabordagem } from "../services/reabordagem.js";
 import { montarBaseReativacao, rotinaReativacao } from "../services/reativacao.js";
 import { lancarNoMedx, lerCaixaDeCobrancas, sincronizarRelatorioMp } from "../services/financeiro.js";
@@ -72,6 +74,9 @@ export async function iniciarWorker(ctx: Contexto) {
     if (r.confirmadas || r.expiradas) console.log("[sinal]", r);
     const l = await rotinaLembretes(db, { medx: c.medx, escrita: c.medxEscrita });
     if (l.gravadas) console.log("[lembretes] confirmações gravadas no MedX", l.gravadas);
+    const v = await rotinaVagas(db);
+    if (v.novas) console.log("[vagas]", v);
+    await rotinaRetornos(db);
   });
   await trabalhar(FILAS.lembretesLote, async () => {
     // Relê a agenda antes de montar, para pegar o que foi marcado ou desmarcado agora.

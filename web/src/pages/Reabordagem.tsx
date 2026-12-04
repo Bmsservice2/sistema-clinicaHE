@@ -402,7 +402,9 @@ function Modelos({ podeEditar, podeAprovar }: { podeEditar: boolean; podeAprovar
             <label htmlFor="tm-uso">Uso</label>
             <select id="tm-uso" value={form.uso} onChange={(e) => setForm({ ...form, uso: e.target.value })}>
               <option value="reabordagem">Reabordagem</option>
-              <option value="lembrete">Lembrete</option>
+              <option value="lembrete">Lembrete de consulta</option>
+              <option value="vaga">Vaga liberada (lista de espera)</option>
+              <option value="retorno">Lembrete de retorno</option>
               <option value="reativacao">Reativação</option>
               <option value="outro">Outro</option>
             </select>

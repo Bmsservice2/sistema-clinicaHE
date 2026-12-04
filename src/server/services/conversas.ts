@@ -194,7 +194,7 @@ export async function detalharConversa(db: Db, u: Usuario, id: string) {
   ]);
 
   const consulta = (a: typeof agendamentos.$inferSelect | undefined) =>
-    a ? { inicio: a.inicio, profissional: a.profissional, tipo: a.tipoNome, status: a.statusNome, confirmacao: a.confirmacao } : null;
+    a ? { medxId: a.medxId, profissionalId: a.profissionalId, inicio: a.inicio, profissional: a.profissional, tipo: a.tipoNome, status: a.statusNome, confirmacao: a.confirmacao } : null;
 
   return {
     conversa: {

@@ -533,6 +533,83 @@ export const lembretes = pgTable(
   (t) => [index().on(t.dia, t.situacao), index().on(t.conversaId)],
 );
 
+// ───────────────────────── Remarcação, vaga e lista de espera (A4) ─────────────────────────
+
+/** Quem quer um horário (ou um horário mais cedo). aguardando · oferecida · aceitou · marcada · encerrada */
+export const listaEspera = pgTable(
+  "lista_espera",
+  {
+    id: id(),
+    pacienteMedxId: integer(),
+    pacienteId: uuid().references(() => pacientes.id, { onDelete: "set null" }),
+    conversaId: uuid().references(() => conversas.id, { onDelete: "set null" }),
+    nome: text().notNull(),
+    telefone: text(),
+    profissionalId: integer(),
+    profissionalNome: text(),
+    preferencia: text(),
+    /** Já tem consulta marcada e quer antecipar: a vaga vira remarcação desse agendamento. */
+    agendamentoAtualMedxId: integer(),
+    situacao: text().notNull().default("aguardando"),
+    vagaId: uuid(),
+    motivo: text(),
+    criadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    criadoEm: agora(),
+    atualizadoEm: agora(),
+  },
+  (t) => [index().on(t.situacao, t.criadoEm)],
+);
+
+/** Horário que voltou para a agenda (desmarcado, remarcado, sinal vencido). aberta · oferecida · preenchida · expirada · descartada */
+export const vagas = pgTable(
+  "vagas",
+  {
+    id: id(),
+    /** Agendamento que liberou o horário (o mesmo id pode liberar mais de um horário se for remarcado de novo). */
+    agendamentoMedxId: integer().notNull(),
+    inicio: ts().notNull(),
+    fim: ts().notNull(),
+    profissionalId: integer(),
+    profissional: text(),
+    origem: text().notNull(), // desmarcado · remarcado
+    situacao: text().notNull().default("aberta"),
+    esperaId: uuid(),
+    novoAgendamentoMedxId: integer(),
+    preenchidaEm: ts(),
+    criadaEm: agora(),
+    atualizadaEm: agora(),
+  },
+  (t) => [uniqueIndex().on(t.agendamentoMedxId, t.inicio), index().on(t.situacao, t.inicio)],
+);
+
+// ───────────────────────── Lembrete de retorno (A5) ─────────────────────────
+
+/** Paciente da casa com retorno vencendo no ciclo. devido · enviado · respondeu · agendou · adiado · retirado · opt_out · sem_telefone */
+export const retornos = pgTable(
+  "retornos",
+  {
+    id: id(),
+    pacienteMedxId: integer().notNull(),
+    /** Última consulta que gerou este retorno (um registro por ciclo). */
+    ultimaConsultaEm: ts().notNull(),
+    pacienteId: uuid().references(() => pacientes.id, { onDelete: "set null" }),
+    nome: text().notNull(),
+    telefone: text(),
+    devidoEm: date().notNull(),
+    situacao: text().notNull().default("devido"),
+    motivo: text(),
+    adiadoAte: date(),
+    conversaId: uuid().references(() => conversas.id, { onDelete: "set null" }),
+    mensagemId: uuid().references(() => mensagens.id, { onDelete: "set null" }),
+    enviadoEm: ts(),
+    respondeuEm: ts(),
+    agendouEm: ts(),
+    criadoEm: agora(),
+    atualizadoEm: agora(),
+  },
+  (t) => [uniqueIndex().on(t.pacienteMedxId, t.ultimaConsultaEm), index().on(t.situacao, t.devidoEm)],
+);
+
 // ───────────────────────── Pós-venda de protocolo (P4) ─────────────────────────
 
 /**

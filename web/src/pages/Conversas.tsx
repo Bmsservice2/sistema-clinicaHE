@@ -61,6 +61,8 @@ interface Detalhe {
   };
 }
 interface Consulta {
+  medxId: number;
+  profissionalId: number | null;
   inicio: string;
   profissional: string | null;
   tipo: string | null;
@@ -227,6 +229,7 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
   const [rascunhoUsado, setRascunhoUsado] = useState<string | null>(null);
   const [instrucao, setInstrucao] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [lateral, setLateral] = useState(false);
 
   const d = q.data;
@@ -342,6 +345,7 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
 
         <footer className="compositor">
           {erro && <div className="aviso erro" style={{ marginBottom: 8 }}>{erro}</div>}
+          {info && <div className="aviso ok" style={{ marginBottom: 8 }}>{info}</div>}
           {!c.podeResponder ? (
             <div className="aviso info">
               {c.fila === "clinico" ? "Caso clínico encaminhado: aguardando a resposta do Dr. João." : "Seu perfil acompanha esta fila, mas não responde por ela."}
@@ -511,6 +515,31 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
             <span>Última</span>
             <b>{d.lateral.ultimaConsulta ? dataHora(d.lateral.ultimaConsulta.inicio) : "—"}</b>
           </div>
+          {(pode("agenda:gravar") || pode("agenda:ler")) && (
+            <div className="acoes-linha" style={{ marginTop: 6 }}>
+              {d.lateral.proximaConsulta && pode("agenda:gravar") && (
+                <Link
+                  className="botao"
+                  to={`/confirmacoes?${new URLSearchParams({ remarcar: String(d.lateral.proximaConsulta.medxId), prof: String(d.lateral.proximaConsulta.profissionalId ?? ""), nome: c.nome, inicio: d.lateral.proximaConsulta.inicio, c: c.id })}`}
+                >
+                  Remarcar
+                </Link>
+              )}
+              {pode("agenda:ler") && (
+                <button
+                  className="botao"
+                  title="Avisar quando abrir um horário (ou um horário mais cedo)"
+                  onClick={() =>
+                    api("/api/espera", { corpo: { conversaId: c.id, agendamentoMedxId: d.lateral.proximaConsulta?.medxId ?? null, nome: c.nome } })
+                      .then(() => setInfo("Entrou na lista de espera (Confirmações → Vagas)."))
+                      .catch((e: Error) => setErro(e.message))
+                  }
+                >
+                  Lista de espera
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="lateral-bloco">

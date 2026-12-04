@@ -12,6 +12,7 @@ import type { Fila } from "../queue/fila.js";
 import { EnvioBloqueado, enviarTemplate, optOutPara } from "./atendimento.js";
 import { montarBase as montarBaseIa } from "./ia.js";
 import { lerRegra } from "./regras.js";
+import { atualizarRetornos } from "./retornos.js";
 import { primeiroNome } from "./reabordagem.js";
 import { quantosParametros, renderizarTemplate, templatesProntos } from "./templates.js";
 import { isoBrasilia } from "./sincronizacao.js";
@@ -192,10 +193,12 @@ export async function montarBaseReativacao(db: Db, medx: MedxCliente, agora = ne
     };
     await db.insert(reativacaoContatos).values(valores).onConflictDoUpdate({ target: reativacaoContatos.pacienteMedxId, set: valores });
   }
+  // A5: quem está no ciclo de retorno vai para o lembrete de retorno (e sai da reativação).
+  const ret = await atualizarRetornos(db, medx, candidatos, comFutura, agora);
   const [r] = await db
     .select({ elegiveis: sql<number>`(count(*) filter (where ${reativacaoContatos.situacao} = 'elegivel'))::int`, total: sql<number>`count(*)::int` })
     .from(reativacaoContatos);
-  const resumo = `${passado.length} agendamentos lidos · ${candidatos.length} pacientes · ${r?.elegiveis ?? 0} elegíveis`;
+  const resumo = `${passado.length} agendamentos lidos · ${candidatos.length} pacientes · ${r?.elegiveis ?? 0} elegíveis · ${ret.novos} retornos no ciclo`;
   await progresso(resumo, true);
   return { agendamentos: passado.length, pacientes: candidatos.length, elegiveis: r?.elegiveis ?? 0 };
 }

@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { pode } from "../../auth/permissoes.js";
 import { cobrancas, contasPagar, conversas, objecaoOcorrencias, lembretes, objecoes, reabordagens, sincronizacoes } from "../../db/schema.js";
@@ -42,7 +42,10 @@ export function rotasInicio(app: FastifyInstance, ctx: Contexto) {
       db.select().from(sincronizacoes).where(eq(sincronizacoes.chave, "medx.agenda")),
       // Lote de lembretes para aprovar e quem pediu para remarcar.
       p("agenda:ler")
-        ? db.select({ n: contar }).from(lembretes).where(and(inArray(lembretes.situacao, ["no_lote", "remarcar"]), gte(lembretes.inicio, new Date())))
+        ? db.execute<{ n: number }>(sql`
+            select ((select count(*) from lembretes where situacao in ('no_lote','remarcar') and inicio >= now())
+              + (select count(*) from lista_espera where situacao = 'aceitou')
+              + (select count(*) from retornos where situacao = 'respondeu'))::int as n`)
         : [],
     ]);
     return {
