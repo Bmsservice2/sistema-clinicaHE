@@ -187,7 +187,7 @@ export function Inicio({ pode, telas }: { pode: (p: string) => boolean; telas: s
           <h2>
             Agenda de hoje
             <small className="mudo" style={{ fontWeight: 500, marginLeft: "auto", display: "flex", alignItems: "center", gap: 6 }}>
-              <span className="ponto" style={{ background: !d.sincronizacaoAgenda ? "#9AA5B1" : sincOk ? "var(--verde)" : "var(--laranja)" }} />
+              <span className="ponto" style={{ background: !d.sincronizacaoAgenda ? "#b9a98f" : sincOk ? "var(--verde)" : "var(--laranja)" }} />
               {!d.sincronizacaoAgenda
                 ? "MedX ainda não sincronizado"
                 : sincMin != null && sincMin < 1

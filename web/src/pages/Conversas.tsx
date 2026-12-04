@@ -126,7 +126,7 @@ export function Conversas({ pode }: { pode: (p: string) => boolean }) {
   const selecionada = params.get("c");
   const [estado, setEstado] = useState<"aguardando" | "abertas" | "encerradas">("abertas");
   const [tipo, setTipo] = useState("");
-  const [busca, setBusca] = useState("");
+  const [busca, setBusca] = useState(params.get("b") ?? "");
 
   const lista = useQuery({
     queryKey: ["conversas", estado, tipo, busca],

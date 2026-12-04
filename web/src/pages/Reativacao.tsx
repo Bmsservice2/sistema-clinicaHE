@@ -125,7 +125,7 @@ export function Reativacao() {
           </div>
           <div className="mudo" style={{ fontSize: 12, marginTop: 8 }}>Elegível = sem consulta marcada, com telefone e sem opt-out.</div>
         </div>
-        <div className="cartao">
+        <div className="cartao escuro">
           <h2>Respostas classificadas <small className="mudo" style={{ fontWeight: 500 }}>pela IA</small></h2>
           {totalRespostas === 0 ? (
             <div className="mudo">Nenhuma resposta ainda.</div>

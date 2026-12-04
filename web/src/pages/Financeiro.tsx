@@ -231,7 +231,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
                         </tr>
                         {aberta === c.id && (
                           <tr>
-                            <td colSpan={5} style={{ background: "#fafbfd" }}>
+                            <td colSpan={5} style={{ background: "#fbf4e6" }}>
                               <EditorConta conta={c} pode={pode} hoje={d.hoje} recarregar={recarregar} />
                             </td>
                           </tr>
@@ -247,7 +247,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
 
         <div style={{ display: "grid", gap: 14 }}>
           <Calendario painel={d} />
-          <div className="cartao">
+          <div className="cartao escuro">
             <h2>Conciliação Mercado Pago <small className="mudo" style={{ fontWeight: 500 }}>este mês</small></h2>
             {d.conciliacao.length === 0 ? (
               <div className="mudo">Nenhum relatório importado neste mês. {d.conectores.mercadoPago ? "A importação roda 3 vezes por dia." : "Importe o CSV do relatório de liberações."}</div>
@@ -325,8 +325,8 @@ function Calendario({ painel: d }: { painel: Painel }) {
         })}
       </div>
       <div className="mudo" style={{ fontSize: 11, display: "flex", gap: 12, margin: "4px 0 8px" }}>
-        <span><span className="ponto" style={{ background: "var(--azul)" }} /> clínica</span>
-        <span><span className="ponto" style={{ background: "#8b6cc7" }} /> sócia</span>
+        <span><span className="ponto" style={{ background: "var(--cafe)" }} /> clínica</span>
+        <span><span className="ponto" style={{ background: "var(--ouro)" }} /> sócia</span>
       </div>
       {comConta.length === 0 ? (
         <div className="mudo">Nenhum vencimento nos próximos 30 dias.</div>

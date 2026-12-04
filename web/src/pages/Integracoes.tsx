@@ -49,10 +49,10 @@ const MODOS: Record<string, [string, string]> = {
 };
 
 function situacao(c?: Conector): [string, string, string] {
-  if (!c || c.detalhes?.configurado === false) return ["Não configurado", "p-cinza", "#9AA5B1"];
+  if (!c || c.detalhes?.configurado === false) return ["Não configurado", "p-cinza", "#b9a98f"];
   if (c.ok) return ["Funcionando", "p-verde", "var(--verde)"];
   if (c.ok === false) return ["Com erro", "p-vermelho", "var(--vermelho)"];
-  return ["Aguardando checagem", "p-cinza", "#9AA5B1"];
+  return ["Aguardando checagem", "p-cinza", "#b9a98f"];
 }
 
 export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
@@ -174,7 +174,7 @@ export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
           )}
         </div>
 
-        <div className="cartao">
+        <div className="cartao escuro">
           <h2>LGPD e acesso</h2>
           <div className="linha-kv">
             <span>Prontuário enviado à IA</span>

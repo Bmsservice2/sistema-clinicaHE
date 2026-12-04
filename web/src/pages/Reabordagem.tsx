@@ -171,7 +171,7 @@ export function Reabordagem({ pode }: { pode: (p: string) => boolean }) {
                     </tr>
                     {aberta === l.id && (
                       <tr>
-                        <td colSpan={7} style={{ background: "#fafbfd" }}>
+                        <td colSpan={7} style={{ background: "#fbf4e6" }}>
                           <Painel linha={l} modelos={q.data!.modelos} fechar={() => setAberta(null)} />
                         </td>
                       </tr>
