@@ -6,6 +6,7 @@ import { api, ErroApi, NOMES_PERFIL, type Eu } from "./api";
 import "./estilo.css";
 import { Icone, Marca } from "./icones";
 import { Agenda } from "./pages/Agenda";
+import { Aplicacoes } from "./pages/Aplicacoes";
 import { Auditoria } from "./pages/Auditoria";
 import { EmBreve } from "./pages/EmBreve";
 import { Entrar, TrocarSenha } from "./pages/Entrar";
@@ -171,12 +172,13 @@ function Painel({ eu }: { eu: Eu }) {
           <Route path="/agenda" element={<Agenda pode={pode} />} />
           <Route path="/confirmacoes" element={<Confirmacoes pode={pode} />} />
           <Route path="/estoque" element={<Estoque pode={pode} />} />
+          <Route path="/aplicacoes" element={<Aplicacoes pode={pode} />} />
           <Route path="/integracoes" element={<Integracoes pode={pode} />} />
           <Route path="/regras" element={<Regras pode={pode} />} />
           <Route path="/usuarios" element={<Usuarios eu={eu} />} />
           <Route path="/auditoria" element={<Auditoria />} />
           {eu.telas
-            .filter((t) => !["integracoes", "inicio", "conversas", "objecoes", "reabordagem", "reativacao", "financeiro", "agenda", "confirmacoes", "estoque"].includes(t.chave))
+            .filter((t) => !["integracoes", "inicio", "conversas", "objecoes", "reabordagem", "reativacao", "financeiro", "agenda", "confirmacoes", "estoque", "aplicacoes"].includes(t.chave))
             .map((t) => (
               <Route key={t.chave} path={`/${t.chave}`} element={<EmBreve tela={t} />} />
             ))}

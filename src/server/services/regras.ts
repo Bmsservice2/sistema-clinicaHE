@@ -69,6 +69,21 @@ export const DEFINICOES = {
     schema: z.number().min(0).nullable(),
     padrao: null,
   },
+  "aplicacao.profissional_id": {
+    descricao: "Agenda do MedX da enfermagem, onde o painel programa as sessões de aplicação (P1). Vazio = escolher na tela.",
+    schema: z.number().int().nullable(),
+    padrao: null,
+  },
+  "aplicacao.aviso_fim_restantes": {
+    descricao: "Quantas sessões restando para o tratamento entrar no aviso de fim de tratamento (P3).",
+    schema: z.number().int().min(0).max(10),
+    padrao: 1,
+  },
+  "aplicacao.janela_dias": {
+    descricao: "Quantos dias de faturas do MedX são lidos para achar os tratamentos (P1).",
+    schema: z.number().int().min(30).max(365),
+    padrao: 180,
+  },
   "estoque.janela_consumo_dias": {
     descricao: "Quantos dias de leituras do saldo entram no consumo médio por dia (E1).",
     schema: z.number().int().min(7).max(180),

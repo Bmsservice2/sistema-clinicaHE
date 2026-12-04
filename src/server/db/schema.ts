@@ -669,6 +669,49 @@ export const estoqueItens = pgTable("estoque_itens", {
   atualizadoEm: agora(),
 });
 
+// ───────────────────────── Aplicação (P1–P3 · T6) ─────────────────────────
+
+/** Procedimentos que são protocolo de aplicação: intervalo entre sessões (Dr. João, 10/12). */
+export const protocolos = pgTable("protocolos", {
+  procedimentoId: integer().primaryKey(),
+  nome: text().notNull(),
+  sessoesPadrao: integer(),
+  intervaloDias: integer().notNull(),
+  duracaoMinutos: integer().notNull().default(30),
+  ativo: boolean().notNull().default(true),
+  atualizadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+  atualizadoEm: agora(),
+});
+
+/**
+ * Tratamento = item de fatura do MedX de um protocolo (sessões vendidas × realizadas). A baixa
+ * de cada sessão é feita pela enfermagem no Controle de Sessões do MedX; o painel lê.
+ * em_andamento · concluido
+ */
+export const tratamentos = pgTable(
+  "tratamentos",
+  {
+    id: id(),
+    faturaMedxId: integer().notNull(),
+    faturaItemId: integer().notNull(),
+    pacienteMedxId: integer(),
+    pacienteNome: text(),
+    procedimentoId: integer().notNull(),
+    procedimento: text(),
+    data: ts().notNull(),
+    sessoes: integer().notNull(),
+    sessoesRealizadas: integer().notNull().default(0),
+    valor: numeric({ precision: 12, scale: 2 }),
+    situacao: text().notNull().default("em_andamento"),
+    /** P3: aviso de fim de tratamento enviado. */
+    fimAvisadoEm: ts(),
+    conversaId: uuid().references(() => conversas.id, { onDelete: "set null" }),
+    lidoEm: agora(),
+    atualizadoEm: agora(),
+  },
+  (t) => [uniqueIndex().on(t.faturaMedxId, t.faturaItemId), index().on(t.situacao), index().on(t.pacienteMedxId, t.procedimentoId)],
+);
+
 // ───────────────────────── Compras (E2–E3) ─────────────────────────
 
 export const fornecedores = pgTable("fornecedores", {

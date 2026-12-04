@@ -386,3 +386,5 @@ button.link { background: none; border: 0; padding: 0; color: var(--ouro); curso
 .previa-modelo { white-space: pre-wrap; font-size: 13px; background: var(--creme); border: 1px dashed var(--linha); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
 .barra-pct { height: 8px; background: var(--bege); border-radius: 99px; overflow: hidden; min-width: 80px; }
 .barra-pct i { display: block; height: 100%; background: linear-gradient(90deg, var(--ouro-claro), var(--ouro)); }
+/* fila da enfermagem: toque fácil no tablet */
+.fila-tablet li { padding: 14px 16px; min-height: 64px; }

@@ -405,6 +405,8 @@ function Modelos({ podeEditar, podeAprovar }: { podeEditar: boolean; podeAprovar
               <option value="lembrete">Lembrete de consulta</option>
               <option value="vaga">Vaga liberada (lista de espera)</option>
               <option value="retorno">Lembrete de retorno</option>
+              <option value="aplicacao">Lembrete de aplicação</option>
+              <option value="fim_tratamento">Fim de tratamento</option>
               <option value="reativacao">Reativação</option>
               <option value="outro">Outro</option>
             </select>

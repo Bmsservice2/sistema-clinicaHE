@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { agendamentos, sincronizacoes } from "../db/schema.js";
 import type { MedxCliente } from "../connectors/medx/cliente.js";
-import { STATUS_AGENDA } from "../connectors/medx/tipos.js";
+import { STATUS_AGENDA, type AgendaDetalhe } from "../connectors/medx/tipos.js";
 
 const DIA = 86400_000;
 
@@ -21,51 +21,7 @@ export async function sincronizarAgenda(db: Db, medx: MedxCliente, opts: { diasA
   let alterados = 0;
   for await (const a of medx.agendaDetalhada({ inicio: isoBrasilia(inicio), fim: isoBrasilia(fim), limit: 100 })) {
     lidos++;
-    const status = a.status?.id ?? 1;
-    const r = await db
-      .insert(agendamentos)
-      .values({
-        medxId: a.id,
-        pacienteMedxId: a.paciente?.id ?? null,
-        pacienteNome: a.paciente?.nome ?? null,
-        profissionalId: a.profissional?.id ?? null,
-        profissional: a.profissional?.nome ?? null,
-        setorId: a.setor?.id ?? null,
-        tipoId: a.tipo?.id ?? null,
-        tipoNome: a.tipo?.nome ?? null,
-        procedimentoId: a.procedimentoId ?? null,
-        inicio: new Date(a.inicio),
-        fim: new Date(a.fim),
-        status,
-        statusNome: a.status?.nome ?? STATUS_AGENDA[status as keyof typeof STATUS_AGENDA] ?? null,
-        confirmacao: a.confirmacao ?? null,
-        descricao: a.descricao ?? null,
-        versao: a.versao ?? null,
-        atualizadoEmMedx: a.atualizadoEm ? new Date(a.atualizadoEm) : null,
-      })
-      .onConflictDoUpdate({
-        target: agendamentos.medxId,
-        set: {
-          pacienteMedxId: sql`excluded.paciente_medx_id`,
-          pacienteNome: sql`excluded.paciente_nome`,
-          tipoId: sql`excluded.tipo_id`,
-          tipoNome: sql`excluded.tipo_nome`,
-          profissionalId: sql`excluded.profissional_id`,
-          profissional: sql`excluded.profissional`,
-          procedimentoId: sql`excluded.procedimento_id`,
-          inicio: sql`excluded.inicio`,
-          fim: sql`excluded.fim`,
-          status: sql`excluded.status`,
-          statusNome: sql`excluded.status_nome`,
-          confirmacao: sql`excluded.confirmacao`,
-          descricao: sql`excluded.descricao`,
-          versao: sql`excluded.versao`,
-          atualizadoEmMedx: sql`excluded.atualizado_em_medx`,
-          sincronizadoEm: sql`now()`,
-        },
-        setWhere: sql`${agendamentos.versao} is distinct from excluded.versao or ${agendamentos.pacienteNome} is null`,
-      })
-      .returning({ id: agendamentos.medxId });
+    const r = await gravarAgendamento(db, a);
     if (r.length) alterados++;
   }
   const resumo = `${lidos} agendamentos lidos, ${alterados} novos ou alterados`;
@@ -74,4 +30,53 @@ export async function sincronizarAgenda(db: Db, medx: MedxCliente, opts: { diasA
     .values({ chave: "medx.agenda", executadaEm: new Date(), ok: true, resumo, valor: { inicio, fim, lidos, alterados } })
     .onConflictDoUpdate({ target: sincronizacoes.chave, set: { executadaEm: new Date(), ok: true, resumo, valor: { inicio, fim, lidos, alterados } } });
   return { lidos, alterados };
+}
+
+/** Grava um agendamento lido do MedX no espelho (só reescreve se a versão mudou). */
+export async function gravarAgendamento(db: Db, a: AgendaDetalhe) {
+  const status = a.status?.id ?? 1;
+  return db
+    .insert(agendamentos)
+    .values({
+      medxId: a.id,
+      pacienteMedxId: a.paciente?.id ?? null,
+      pacienteNome: a.paciente?.nome ?? null,
+      profissionalId: a.profissional?.id ?? null,
+      profissional: a.profissional?.nome ?? null,
+      setorId: a.setor?.id ?? null,
+      tipoId: a.tipo?.id ?? null,
+      tipoNome: a.tipo?.nome ?? null,
+      procedimentoId: a.procedimentoId ?? null,
+      inicio: new Date(a.inicio),
+      fim: new Date(a.fim),
+      status,
+      statusNome: a.status?.nome ?? STATUS_AGENDA[status as keyof typeof STATUS_AGENDA] ?? null,
+      confirmacao: a.confirmacao ?? null,
+      descricao: a.descricao ?? null,
+      versao: a.versao ?? null,
+      atualizadoEmMedx: a.atualizadoEm ? new Date(a.atualizadoEm) : null,
+    })
+    .onConflictDoUpdate({
+      target: agendamentos.medxId,
+      set: {
+        pacienteMedxId: sql`excluded.paciente_medx_id`,
+        pacienteNome: sql`excluded.paciente_nome`,
+        tipoId: sql`excluded.tipo_id`,
+        tipoNome: sql`excluded.tipo_nome`,
+        profissionalId: sql`excluded.profissional_id`,
+        profissional: sql`excluded.profissional`,
+        procedimentoId: sql`excluded.procedimento_id`,
+        inicio: sql`excluded.inicio`,
+        fim: sql`excluded.fim`,
+        status: sql`excluded.status`,
+        statusNome: sql`excluded.status_nome`,
+        confirmacao: sql`excluded.confirmacao`,
+        descricao: sql`excluded.descricao`,
+        versao: sql`excluded.versao`,
+        atualizadoEmMedx: sql`excluded.atualizado_em_medx`,
+        sincronizadoEm: sql`now()`,
+      },
+      setWhere: sql`${agendamentos.versao} is distinct from excluded.versao or ${agendamentos.pacienteNome} is null`,
+    })
+    .returning({ id: agendamentos.medxId });
 }

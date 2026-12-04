@@ -10,7 +10,7 @@ import type { WhatsappCliente } from "../connectors/whatsapp/cliente.js";
  * APPROVED, sincronizado ou informado) e a do Dr. João (o texto fala em nome dele).
  */
 
-export const USOS = ["reabordagem", "lembrete", "vaga", "retorno", "reativacao", "outro"] as const;
+export const USOS = ["reabordagem", "lembrete", "vaga", "retorno", "aplicacao", "fim_tratamento", "reativacao", "outro"] as const;
 
 /** Preenche {{1}}, {{2}}… com os parâmetros; o que faltar fica visível como [1], [2]. */
 export function renderizarTemplate(corpo: string, parametros: string[]): string {

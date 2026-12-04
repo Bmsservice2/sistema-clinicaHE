@@ -85,6 +85,13 @@
       "when": 1796394274640,
       "tag": "0011_compras",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796395490995,
+      "tag": "0012_aplicacao",
+      "breakpoints": true
     }
   ]
 }

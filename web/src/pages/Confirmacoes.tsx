@@ -14,7 +14,7 @@ interface Item {
   inicio: string;
   profissional: string | null;
   tipoNome: string | null;
-  perfil: "primeira" | "casa";
+  perfil: "primeira" | "casa" | "aplicacao";
   comSinal: boolean;
   valorSinal: number | null;
   situacao: string;
@@ -292,7 +292,7 @@ function Lembretes({ pode, remarcar }: { pode: (p: string) => boolean; remarcar:
                       <td>
                         <b>{i.nome}</b>
                         <div className="mudo" style={{ fontSize: 12 }}>
-                          {[i.perfil === "primeira" ? "1ª consulta" : "paciente da casa", i.perfil === "primeira" ? null : i.tipoNome, i.profissional, i.telefoneFinal ? `final ${i.telefoneFinal}` : null].filter(Boolean).join(" · ")}
+                          {[i.perfil === "primeira" ? "1ª consulta" : i.perfil === "aplicacao" ? "aplicação" : "paciente da casa", i.perfil === "primeira" ? null : i.tipoNome, i.profissional, i.telefoneFinal ? `final ${i.telefoneFinal}` : null].filter(Boolean).join(" · ")}
                         </div>
                         {i.resposta && <div style={{ fontSize: 13, marginTop: 4 }}>“{i.resposta}”</div>}
                       </td>

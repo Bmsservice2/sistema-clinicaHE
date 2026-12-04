@@ -173,3 +173,37 @@ describe("E1 · validade do lote vinda do MedX", () => {
     expect(dataDeValidade(null, "sem validade")).toBeNull();
   });
 });
+
+describe("P1–P3 · aplicação", () => {
+  it("sessões vendidas: vale o padrão do protocolo quando o MedX diz 1", async () => {
+    const { sessoesDoItem } = await import("./aplicacao.js");
+    expect(sessoesDoItem({ sessoes: 1, quantidade: 1 }, 8)).toBe(8);
+    expect(sessoesDoItem({ sessoes: 10, quantidade: 1 }, 8)).toBe(10);
+    expect(sessoesDoItem({ sessoes: null, quantidade: 4 }, null)).toBe(4);
+    expect(sessoesDoItem({ sessoes: null, quantidade: 1 }, null)).toBe(1);
+  });
+  it("andamento: atraso, a programar e baixa esquecida", async () => {
+    const { andamento } = await import("./aplicacao.js");
+    const agora = new Date("2026-12-04T15:00:00Z");
+    const t = { sessoes: 8, sessoesRealizadas: 2, data: new Date("2026-11-01T12:00:00Z") };
+    const ag = [
+      { inicio: new Date("2026-11-05T12:00:00Z"), status: 11 },
+      { inicio: new Date("2026-11-12T12:00:00Z"), status: 11 },
+      { inicio: new Date("2026-11-19T12:00:00Z"), status: 2 },
+      { inicio: new Date("2026-11-26T12:00:00Z"), status: 0 },
+    ];
+    const a = andamento(t, 7, ag, agora);
+    expect(a.restantes).toBe(6);
+    expect(a.semBaixa).toBe(1);
+    expect(a.atrasado).toBe(true); // esperada 26/11, nada marcado
+    expect(a.aProgramar).toBe(6);
+    const b = andamento(t, 7, [...ag, { inicio: new Date("2026-12-10T12:00:00Z"), status: 1 }], agora);
+    expect(b.atrasado).toBe(false);
+    expect(b.aProgramar).toBe(5);
+  });
+  it("datas das sessões no intervalo", async () => {
+    const { datasDasSessoes } = await import("./aplicacao.js");
+    const d = datasDasSessoes(new Date("2026-12-07T12:00:00Z"), 7, 3).map((x) => x.toISOString().slice(0, 10));
+    expect(d).toEqual(["2026-12-07", "2026-12-14", "2026-12-21"]);
+  });
+});

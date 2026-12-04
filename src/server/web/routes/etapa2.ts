@@ -9,6 +9,7 @@ import { alterarItem, aprovarLote, montarLote, telaConfirmacoes } from "../../se
 import { ErroPosvenda, iniciarSequencia, marcarPerdido, painelPosvenda } from "../../services/posvenda.js";
 import { definirOrigem, ORIGENS, painelPrimeiroContato, type Origem } from "../../services/primeiroContato.js";
 import { pode } from "../../auth/permissoes.js";
+import { avisarFim, ErroAplicacao, filaEnfermagem, procedimentosDoMedx, programarSessoes, salvarProtocolo } from "../../services/aplicacao.js";
 import { alterarPedido, configurarItem, editarItens, gerarSugeridos, mudarStatus, novoPedido, painelCompras, receber, receitaDoPedido, salvarFornecedor } from "../../services/compras.js";
 import { acompanhar, ajustarItem, buscarNoMedx, deixarDeAcompanhar, ErroEstoque, painelEstoque } from "../../services/estoque.js";
 import { medicaoFaltas } from "../../services/medicao.js";
@@ -19,7 +20,7 @@ import { exigir, type Contexto } from "../contexto.js";
 /** Etapa 2 · agenda e recorrência: A1 primeiro contato, A3–A6 (S4: lembretes, vagas, retorno, medição) e P4 pós-venda. */
 
 function tratar(reply: FastifyReply, e: unknown) {
-  if (e instanceof ErroAgenda || e instanceof ErroPosvenda || e instanceof ErroEstoque) return reply.code(e.status).send({ erro: e.message });
+  if (e instanceof ErroAgenda || e instanceof ErroPosvenda || e instanceof ErroEstoque || e instanceof ErroAplicacao) return reply.code(e.status).send({ erro: e.message });
   if (e instanceof EscritaBloqueada) return reply.code(409).send({ erro: e.message, codigo: "escrita_bloqueada" });
   if (e instanceof MedxErro) return reply.code(502).send({ erro: `MedX: ${e.problema?.detail ?? e.problema?.title ?? `HTTP ${e.status}`}` });
   if (e instanceof z.ZodError) return reply.code(400).send({ erro: "Dados inválidos." });
@@ -343,6 +344,66 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
       const id = z.coerce.number().int().parse((req.params as { id: string }).id);
       const d = z.object({ fornecedorId: z.string().uuid().nullish(), controlado: z.boolean().optional(), custoUnitario: z.number().min(0).nullish() }).parse(req.body);
       await configurarItem(db, req.usuario!, id, d);
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  // ───────────── P1–P3 · aplicação ─────────────
+
+  const lerAplic = { preHandler: exigir("aplicacoes:registrar") };
+  app.get("/api/aplicacoes", lerAplic, async () => ({ ...(await filaEnfermagem(db)), conectores: { medx: !!c.medx }, modos: { medxEscrita: env.MEDX_ESCRITA } }));
+
+  app.post("/api/aplicacoes/ler", lerAplic, async (_req, reply) => {
+    if (!c.medx) return reply.code(503).send({ erro: "Configure o MedX." });
+    await fila.send(FILAS.aplicacaoSinc, {}, { singletonKey: "aplicacao", singletonSeconds: 30 });
+    return { ok: true };
+  });
+
+  app.get("/api/aplicacoes/procedimentos", lerAplic, async (_req, reply) => {
+    if (!c.medx) return reply.code(503).send({ erro: "Configure o MedX." });
+    try {
+      const [procs, profs] = await Promise.all([procedimentosDoMedx(c.medx), c.medx.catalogosAgenda()]);
+      return { procedimentos: procs, profissionais: profs.profissionais.map((p) => ({ id: p.id, nome: p.nome ?? `#${p.id}` })) };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/aplicacoes/protocolos", { preHandler: exigir("regras:editar") }, async (req, reply) => {
+    try {
+      const d = z
+        .object({
+          procedimentoId: z.number().int(),
+          nome: z.string().min(2).max(200),
+          sessoesPadrao: z.number().int().min(1).max(100).nullish(),
+          intervaloDias: z.number().int().min(1).max(180),
+          duracaoMinutos: z.number().int().min(5).max(240).optional(),
+          ativo: z.boolean().optional(),
+        })
+        .parse(req.body);
+      await salvarProtocolo(db, req.usuario!, d);
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/aplicacoes/tratamentos/:id/programar", lerAplic, async (req, reply) => {
+    try {
+      const d = z
+        .object({ primeira: z.string().min(16).max(40), profissionalId: z.number().int().nullish(), quantidade: z.number().int().min(1).max(50).nullish(), intervaloDias: z.number().int().min(1).max(180).nullish() })
+        .parse(req.body);
+      return await programarSessoes(db, { escrita: c.medxEscrita }, req.usuario!, (req.params as { id: string }).id, d, req.ip);
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/aplicacoes/tratamentos/:id/avisar-fim", { preHandler: exigir("conversas:responder") }, async (req, reply) => {
+    try {
+      await avisarFim(db, { env, fila, medx: c.medx }, req.usuario!, (req.params as { id: string }).id, req.ip);
       return { ok: true };
     } catch (e) {
       return tratar(reply, e);

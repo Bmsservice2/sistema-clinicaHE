@@ -4,6 +4,7 @@ import { pode } from "../../auth/permissoes.js";
 import { cobrancas, contasPagar, conversas, objecaoOcorrencias, lembretes, objecoes, reabordagens, sincronizacoes } from "../../db/schema.js";
 import { diaNaClinica } from "../../lib/datas.js";
 import { filasDoUsuario } from "../../services/conversas.js";
+import { filaEnfermagem } from "../../services/aplicacao.js";
 import { pedidosParaAprovar } from "../../services/compras.js";
 import { itensParaRepor } from "../../services/estoque.js";
 import { carregarInicio } from "../../services/inicio.js";
@@ -24,7 +25,7 @@ export function rotasInicio(app: FastifyInstance, ctx: Contexto) {
     const p = (perm: Parameters<typeof pode>[1]) => pode(u.perfil, perm);
     const filas = filasDoUsuario(u);
     const em7 = diaNaClinica(new Date(Date.now() + 7 * 86400_000));
-    const [conv, sinal, obj, reab, fin, sinc, lemb, est] = await Promise.all([
+    const [conv, sinal, obj, reab, fin, sinc, lemb, est, apl] = await Promise.all([
       p("conversas:ler") && filas.length
         ? db.select({ n: contar }).from(conversas).where(and(eq(conversas.status, "aberta"), sql`${conversas.naoLidas} > 0`, inArray(conversas.fila, filas)))
         : [],
@@ -50,9 +51,11 @@ export function rotasInicio(app: FastifyInstance, ctx: Contexto) {
               + (select count(*) from retornos where situacao = 'respondeu'))::int as n`)
         : [],
       p("estoque:ler") ? Promise.all([itensParaRepor(db), p("estoque:aprovar_pedido") ? pedidosParaAprovar(db) : 0]).then(([a, b]) => [{ n: a + b }]) : [],
+      // Aplicação: sessões de hoje + tratamentos atrasados.
+      p("aplicacoes:registrar") ? filaEnfermagem(db).then((f) => [{ n: f.resumo.atrasados + f.resumo.hoje }]) : [],
     ]);
     return {
-      contadores: { conversas: conta(conv), agenda: conta(sinal), objecoes: conta(obj), reabordagem: conta(reab), financeiro: conta(fin), confirmacoes: conta(lemb), estoque: conta(est) },
+      contadores: { conversas: conta(conv), agenda: conta(sinal), objecoes: conta(obj), reabordagem: conta(reab), financeiro: conta(fin), confirmacoes: conta(lemb), estoque: conta(est), aplicacoes: conta(apl) },
       medx: sinc[0] ? { em: sinc[0].executadaEm, ok: sinc[0].ok } : null,
     };
   });

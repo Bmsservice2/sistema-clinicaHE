@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { auditar } from "../auditoria.js";
 import type { Db } from "../db/client.js";
-import { agendamentos, cobrancas, consentimentos, lembretes, sincronizacoes, type Usuario } from "../db/schema.js";
+import { agendamentos, cobrancas, consentimentos, lembretes, protocolos, sincronizacoes, type Usuario } from "../db/schema.js";
 import type { Env } from "../env.js";
 import type { MedxCliente } from "../connectors/medx/cliente.js";
 import { EscritaBloqueada, type EscritaMedx } from "../connectors/medx/escrita.js";
@@ -78,6 +78,8 @@ export async function montarLote(db: Db, medx: MedxCliente | null, dia?: string)
     lerRegra(db, "retorno.valor"),
     lerRegra(db, "sinal.percentual"),
   ]);
+  const [enfermagemId, prots] = await Promise.all([lerRegra(db, "aplicacao.profissional_id"), db.select({ id: protocolos.procedimentoId }).from(protocolos).where(eq(protocolos.ativo, true))]);
+  const procsProtocolo = new Set(prots.map((p) => p.id));
   const ags = await db
     .select()
     .from(agendamentos)
@@ -106,14 +108,16 @@ export async function montarLote(db: Db, medx: MedxCliente | null, dia?: string)
     if (confirmadoNoMedx) continue;
 
     const nome = a.pacienteNome ?? "Paciente";
-    const perfil = perfilDoAgendamento(a);
+    // P3: sessão de aplicação (agenda da enfermagem ou procedimento de protocolo) não cobra sinal.
+    const aplicacao = (enfermagemId != null && a.profissionalId === enfermagemId) || (a.procedimentoId != null && procsProtocolo.has(a.procedimentoId));
+    const perfil = aplicacao ? "aplicacao" : perfilDoAgendamento(a);
     const [pago] = await db
       .select({ id: cobrancas.id })
       .from(cobrancas)
       .where(and(eq(cobrancas.agendamentoMedxId, a.medxId), eq(cobrancas.status, "paga")))
       .limit(1);
     const valor = valorDoSinal(perfil === "casa" ? (valorRetorno ?? valorConsulta) : valorConsulta, percentual);
-    const comSinal = cobrarSinal && !pago && valor != null;
+    const comSinal = cobrarSinal && !pago && valor != null && perfil !== "aplicacao";
 
     let situacao = "no_lote";
     let motivo: string | null = pago ? "sinal já pago" : null;
@@ -250,7 +254,7 @@ export async function aprovarLote(
   const modelos = await templatesProntos(db, "lembrete");
   const modelo = modelos.find((m) => m.nome === template);
   if (!modelo) throw new ErroAgenda(409, "Escolha um modelo de lembrete aprovado pela Meta e pelo Dr. João (Reabordagem → Modelos, uso \"lembrete\").");
-  const n = quantosParametros(modelo.corpo);
+  const [modeloAplicacao] = await templatesProntos(db, "aplicacao");
   const itens = await db
     .select()
     .from(lembretes)
@@ -275,12 +279,14 @@ export async function aprovarLote(
           ? { cobrancaId: aberto.id, pix: aberto.pixCopiaECola, expiraEm: aberto.expiraEm, valor: Number(aberto.valor) }
           : await pixDoLembrete(db, ctx.env, ctx.mp!, u, l, conv.id);
       }
-      const parametros = [primeiroNome(l.nome) || "tudo bem", dataHoraBr(l.inicio) + (l.profissional ? ` com ${l.profissional}` : ""), fraseDoLembrete({ valor: sinal?.valor ?? null, pix: sinal?.pix ?? null, expiraEm: sinal?.expiraEm ?? null })].slice(0, Math.max(1, n));
-      const msg = await enviarTemplate(db, ctx.fila, ctx.env, { conversaId: conv.id, template, parametros, finalidade: "lembretes", usuarioId: u.id, ip });
+      // Sessão de aplicação usa o modelo próprio (uso "aplicacao"), se houver.
+      const m = l.perfil === "aplicacao" && modeloAplicacao ? modeloAplicacao : modelo;
+      const parametros = [primeiroNome(l.nome) || "tudo bem", dataHoraBr(l.inicio) + (l.profissional ? ` com ${l.profissional}` : ""), fraseDoLembrete({ valor: sinal?.valor ?? null, pix: sinal?.pix ?? null, expiraEm: sinal?.expiraEm ?? null })].slice(0, Math.max(1, quantosParametros(m.corpo)));
+      const msg = await enviarTemplate(db, ctx.fila, ctx.env, { conversaId: conv.id, template: m.nome, parametros, finalidade: "lembretes", usuarioId: u.id, ip });
       await db.insert(consentimentos).values({ telefone: conv.telefone, pacienteId: l.pacienteId, finalidade: "lembretes", situacao: "permitido", baseLegal: "execucao_contrato", origem: "lembrete de consulta marcada", registradoPor: u.id });
       await db
         .update(lembretes)
-        .set({ situacao: "enviado", motivo: null, template, parametros, cobrancaId: sinal?.cobrancaId ?? null, conversaId: conv.id, mensagemId: msg.id, enviadoEm: new Date(), aprovadoPor: u.id, atualizadoEm: new Date() })
+        .set({ situacao: "enviado", motivo: null, template: m.nome, parametros, cobrancaId: sinal?.cobrancaId ?? null, conversaId: conv.id, mensagemId: msg.id, enviadoEm: new Date(), aprovadoPor: u.id, atualizadoEm: new Date() })
         .where(eq(lembretes.id, l.id));
       enviados++;
     } catch (e) {
