@@ -311,6 +311,7 @@ export interface ItemEstoque {
   nome?: string | null;
   apresentacao?: string | null;
   marca?: string | null;
+  codigoDeBarras?: string | null;
   estoqueMinimo?: number | null;
   saldoTotal: number;
   abaixoDoMinimo: boolean;
@@ -323,7 +324,12 @@ export interface LoteEstoque {
   itemId: number;
   item?: string | null;
   lote?: string | null;
+  /** Texto digitado no MedX (ex.: "04/27"). */
   validade?: string | null;
+  vencimento?: string | null;
+  apresentacao?: string | null;
+  unidadeId?: number | null;
+  unidade?: string | null;
   saldo: number;
   vencido: boolean;
   sugeridoFefo: boolean;

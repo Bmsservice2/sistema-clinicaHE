@@ -100,6 +100,11 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
     },
     onError: (e) => setMsg({ tipo: "erro", texto: (e as Error).message }),
   });
+  const deixar = useMutation({
+    mutationFn: (id: number) => api(`/api/estoque/itens/${id}/deixar`, { corpo: {} }),
+    onSuccess: recarregar,
+    onError: (e) => setMsg({ tipo: "erro", texto: (e as Error).message }),
+  });
   const ajustar = useMutation({
     mutationFn: ({ id, prazo }: { id: number; prazo: number | null }) => api(`/api/estoque/itens/${id}`, { corpo: { prazoEntregaDias: prazo } }),
     onSuccess: recarregar,
@@ -148,6 +153,7 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
         </div>
       )}
       {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
+      {d.conectores.medx && <BuscarItens aoIncluir={(t) => { setMsg({ tipo: "ok", texto: t }); recarregar(); }} />}
 
       <div className="kpis" style={{ marginBottom: 14 }}>
         <div className={`kpi ${r.zerados ? "destaque" : ""}`}>
@@ -288,6 +294,11 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
                                 </div>
                               )}
                               {podeAjustar && <CompraDoItem itemId={i.itemId} />}
+                              {podeAjustar && !i.minimoMedx && (
+                                <button className="link" style={{ fontSize: 12, marginTop: 8 }} onClick={() => confirm(`Deixar de acompanhar ${i.nome}?`) && deixar.mutate(i.itemId)}>
+                                  deixar de acompanhar
+                                </button>
+                              )}
                             </div>
                           </div>
                         </td>
@@ -325,5 +336,86 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
         </div>
       </div>
     </>
+  );
+}
+
+/** A API do MedX não lista o estoque inteiro: os itens são escolhidos pela busca por nome. */
+function BuscarItens({ aoIncluir }: { aoIncluir: (t: string) => void }) {
+  const [termo, setTermo] = useState("");
+  const [busca, setBusca] = useState("");
+  const [marcados, setMarcados] = useState<Record<number, string>>({});
+  const q = useQuery({
+    queryKey: ["estoque-busca", busca],
+    queryFn: () => api<{ itemId: number; nome: string | null; apresentacao: string | null; marca: string | null; saldo: number; estoqueMinimo: number | null; acompanhado: boolean }[]>(`/api/estoque/buscar?q=${encodeURIComponent(busca)}`),
+    enabled: busca.length >= 2,
+  });
+  const incluir = useMutation({
+    mutationFn: () => api<{ incluidos: number }>("/api/estoque/acompanhar", { corpo: { itens: Object.entries(marcados).map(([id, nome]) => ({ itemId: Number(id), nome })) } }),
+    onSuccess: (r) => {
+      aoIncluir(`${r.incluidos} itens passaram a ser acompanhados.`);
+      setMarcados({});
+      setBusca("");
+      setTermo("");
+    },
+  });
+  return (
+    <div className="cartao" style={{ marginBottom: 14 }}>
+      <form
+        style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          setBusca(termo.trim());
+        }}
+      >
+        <b style={{ fontSize: 14 }}>Acompanhar itens do MedX</b>
+        <input aria-label="Buscar no estoque do MedX" placeholder="nome do item (2+ letras)" value={termo} onChange={(e) => setTermo(e.target.value)} style={{ maxWidth: 260 }} />
+        <button className="botao" disabled={termo.trim().length < 2}>
+          Buscar
+        </button>
+        <span className="mudo" style={{ fontSize: 12 }}>Os itens abaixo do mínimo no MedX já entram sozinhos.</span>
+      </form>
+      {q.isLoading && busca && <div className="mudo" style={{ marginTop: 8 }}>Buscando…</div>}
+      {q.error && <div className="aviso erro" style={{ marginTop: 8 }}>{(q.error as Error).message}</div>}
+      {q.data && (
+        <div style={{ marginTop: 8 }}>
+          {q.data.length === 0 ? (
+            <div className="mudo">Nada encontrado.</div>
+          ) : (
+            <ul className="lista-simples">
+              {q.data.map((i) => (
+                <li key={i.itemId}>
+                  <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <input
+                      type="checkbox"
+                      disabled={i.acompanhado}
+                      checked={i.acompanhado || i.itemId in marcados}
+                      onChange={(e) => {
+                        const m = { ...marcados };
+                        if (e.target.checked) m[i.itemId] = i.nome ?? "";
+                        else delete m[i.itemId];
+                        setMarcados(m);
+                      }}
+                    />
+                    <span>
+                      <b>{i.nome}</b> <span className="mudo" style={{ fontSize: 12 }}>{[i.apresentacao, i.marca].filter(Boolean).join(" · ")}</span>
+                    </span>
+                  </label>
+                  <span className="mudo" style={{ fontSize: 12 }}>
+                    saldo {i.saldo.toLocaleString("pt-BR")}
+                    {i.acompanhado ? " · já acompanhado" : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {Object.keys(marcados).length > 0 && (
+            <button className="botao primario" style={{ marginTop: 8 }} disabled={incluir.isPending} onClick={() => incluir.mutate()}>
+              Acompanhar {Object.keys(marcados).length}
+            </button>
+          )}
+          {incluir.error && <div className="aviso erro" style={{ marginTop: 8 }}>{(incluir.error as Error).message}</div>}
+        </div>
+      )}
+    </div>
   );
 }

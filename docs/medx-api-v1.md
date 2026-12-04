@@ -33,3 +33,18 @@ Continua sem webhooks e sem rota para registrar a baixa de **sessão** (o andame
 - Troca do token do usuário "Integração Painel" e o `scope` concedido (a tela S12 mostra os escopos).
 - Uma escrita completa em paciente e horário de teste (prévia → execução → leitura).
 - Nome exato dos parâmetros de consulta: o swagger mostra `Inicio`, `Fim`, `Limit`…; o conector envia em camelCase (`inicio`, `fim`, `limit`), aceito pelo ASP.NET sem diferença de maiúsculas.
+
+## Conferido com o token real (04/12/2026)
+
+Leituras feitas com o token do usuário de integração (sem nenhuma gravação). Escopos devolvidos: `agenda:read/write`, `contatos:read/write`, `financas:read/write`, `faturas:read`, `lancamentos:read`, `estoque:read/write`, `prontuario:*:read`.
+
+| Rota | O que o contrato não dizia | Como o painel trata |
+|---|---|---|
+| `GET /estoque/itens` | `limit` máximo 50; exige `query` (2 a 100 letras, busca por nome) **ou** `somenteAbaixoDoMinimo=true` — não lista o estoque inteiro | Acompanha todos os itens abaixo do mínimo + os escolhidos pela equipe na busca (tela S9); cada um é relido pelo nome |
+| `GET /estoque/lotes` | Exige exatamente um: `itemId` ou `alerta` (`vencendo`, `vencidos`, `saldo_negativo`); `limit` ≤ 50 | Lotes por item acompanhado + os dois alertas |
+| Lote `validade` | Texto digitado ("04/27"); `vencimento` vem em ISO | Usa `vencimento`; senão interpreta o texto (mês/ano = último dia do mês) |
+| `GET /financas/faturas` | Período máximo de 90 dias; `tipo` = `fatura` ou `orcamento`; `limit` ≤ 50 | Lê em janelas de 89 dias, orçamentos e faturas separados |
+| IDs de itens | Negativos existem (ex.: -1123275605) | Preservados |
+| Acesso | Chamadas de scripts genéricos levam 403 do firewall; o conector do painel (Node) passa | — |
+
+Retrato da clínica no dia: 4 profissionais; tipos Consulta, Retorno, Implante Hormonal, Injetável, On line, Soroterapia; últimos 30 dias 218 agendamentos (44 desmarcados, 8 faltas, 161 atendidos); **nenhum orçamento registrado nos últimos 89 dias** (o P4 depende da recepção registrar); estoque: 67 itens acompanhados, 54 zerados e 12 abaixo do mínimo no MedX, 12 lotes vencidos com saldo — o saldo do MedX hoje não reflete o uso (sem baixa por aplicação, T7b).

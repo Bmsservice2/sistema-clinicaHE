@@ -10,7 +10,7 @@ import { ErroPosvenda, iniciarSequencia, marcarPerdido, painelPosvenda } from ".
 import { definirOrigem, ORIGENS, painelPrimeiroContato, type Origem } from "../../services/primeiroContato.js";
 import { pode } from "../../auth/permissoes.js";
 import { alterarPedido, configurarItem, editarItens, gerarSugeridos, mudarStatus, novoPedido, painelCompras, receber, receitaDoPedido, salvarFornecedor } from "../../services/compras.js";
-import { ajustarItem, ErroEstoque, painelEstoque } from "../../services/estoque.js";
+import { acompanhar, ajustarItem, buscarNoMedx, deixarDeAcompanhar, ErroEstoque, painelEstoque } from "../../services/estoque.js";
 import { medicaoFaltas } from "../../services/medicao.js";
 import { alterarRetorno, enviarRetornos, telaRetornos } from "../../services/retornos.js";
 import { descartarVaga, entrarNaEspera, oferecerVaga, preencherVaga, remarcar, sairDaEspera, telaVagas } from "../../services/vagas.js";
@@ -202,6 +202,35 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
     if (!c.medx) return reply.code(503).send({ erro: "Configure o MedX: o estoque vem de lá." });
     await fila.send(FILAS.estoqueSinc, {}, { singletonKey: "estoque", singletonSeconds: 30 });
     return { ok: true };
+  });
+
+  app.get("/api/estoque/buscar", { preHandler: exigir("estoque:ler") }, async (req, reply) => {
+    if (!c.medx) return reply.code(503).send({ erro: "Configure o MedX." });
+    try {
+      const { q } = z.object({ q: z.string().max(100) }).parse(req.query);
+      return await buscarNoMedx(db, c.medx, q);
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/estoque/acompanhar", { preHandler: exigir("estoque:ler") }, async (req, reply) => {
+    if (!c.medx) return reply.code(503).send({ erro: "Configure o MedX." });
+    try {
+      const d = z.object({ itens: z.array(z.object({ itemId: z.number().int(), nome: z.string().min(2).max(200) })).min(1).max(50) }).parse(req.body);
+      return await acompanhar(db, c.medx, req.usuario!, d.itens);
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/estoque/itens/:id/deixar", { preHandler: exigir("estoque:aprovar_pedido") }, async (req, reply) => {
+    try {
+      await deixarDeAcompanhar(db, req.usuario!, z.coerce.number().int().parse((req.params as { id: string }).id));
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
   });
 
   app.post("/api/estoque/itens/:id", { preHandler: exigir("estoque:aprovar_pedido") }, async (req, reply) => {

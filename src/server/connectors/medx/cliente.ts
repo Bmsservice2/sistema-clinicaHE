@@ -238,8 +238,9 @@ export class MedxCliente {
   lancamentos(q: Query) {
     return this.paginar<T.Lancamento>("/financas/lancamentos", q);
   }
+  /** Período de no máximo 90 dias; `tipo` = fatura | orcamento; até 50 por página. */
   faturas(q: Query) {
-    return this.paginar<T.FaturaResumo>("/financas/faturas", q);
+    return this.paginar<T.FaturaResumo>("/financas/faturas", { limit: 50, ...q });
   }
   itensFatura(faturaId: number) {
     return this.todos<T.ItemFatura>(`/financas/faturas/${faturaId}/itens`);
@@ -247,11 +248,13 @@ export class MedxCliente {
 
   // ───────────── estoque ─────────────
 
-  itensEstoque(q: { query?: string; somenteAbaixoDoMinimo?: boolean; incluirOcultos?: boolean } = {}) {
-    return this.todos<T.ItemEstoque>("/estoque/itens", q);
+  /** Exige `query` (2 a 100 caracteres, busca por nome) ou `somenteAbaixoDoMinimo=true`; até 50 por página. */
+  itensEstoque(q: { query?: string; somenteAbaixoDoMinimo?: boolean; incluirOcultos?: boolean }) {
+    return this.todos<T.ItemEstoque>("/estoque/itens", { limit: 50, ...q });
   }
-  lotesEstoque(q: { itemId?: number; alerta?: string } = {}) {
-    return this.todos<T.LoteEstoque>("/estoque/lotes", q);
+  /** Exige exatamente um: `itemId` ou `alerta` (vencendo · vencidos · saldo_negativo); até 50 por página. */
+  lotesEstoque(q: { itemId: number } | { alerta: "vencendo" | "vencidos" | "saldo_negativo" }) {
+    return this.todos<T.LoteEstoque>("/estoque/lotes", { limit: 50, ...q });
   }
 
   // ───────────── escrita (prévia → execução) ─────────────

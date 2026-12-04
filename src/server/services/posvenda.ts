@@ -52,7 +52,12 @@ export async function sincronizarPosvenda(db: Db, medx: MedxCliente, agora = new
   const janela = await lerRegra(db, "posvenda.janela_dias");
   const inicio = new Date(agora.getTime() - janela * DIA);
   const lista: FaturaResumo[] = [];
-  for await (const f of medx.faturas({ dataInicio: isoBrasilia(inicio), dataFim: isoBrasilia(new Date(agora.getTime() + DIA)) })) lista.push(f);
+  // O MedX aceita no máximo 90 dias por consulta: lê em janelas de 89 dias.
+  const fim = new Date(agora.getTime() + DIA);
+  for (let ini = inicio; ini < fim; ini = new Date(ini.getTime() + 89 * DIA)) {
+    const ate = new Date(Math.min(ini.getTime() + 89 * DIA, fim.getTime()));
+    for (const tipo of ["orcamento", "fatura"]) for await (const f of medx.faturas({ dataInicio: isoBrasilia(ini), dataFim: isoBrasilia(ate), tipo })) lista.push(f);
+  }
 
   let novos = 0;
   let fecharam = 0;

@@ -162,3 +162,14 @@ describe("E2–E3 · compras", () => {
     expect(t).toContain("• 32 × Soro (bolsa)");
   });
 });
+
+describe("E1 · validade do lote vinda do MedX", () => {
+  it("lê texto livre e ISO", async () => {
+    const { dataDeValidade } = await import("./estoque.js");
+    expect(dataDeValidade(null, "04/27")).toBe("2027-04-30");
+    expect(dataDeValidade(null, "02/2028")).toBe("2028-02-29");
+    expect(dataDeValidade(null, "15/04/2027")).toBe("2027-04-15");
+    expect(dataDeValidade("2027-01-20T00:00:00", "01/27")).toBe("2027-01-20");
+    expect(dataDeValidade(null, "sem validade")).toBeNull();
+  });
+});
