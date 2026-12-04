@@ -21,6 +21,7 @@ import { Objecoes } from "./pages/Objecoes";
 import { Reabordagem } from "./pages/Reabordagem";
 import { Reativacao } from "./pages/Reativacao";
 import { Regras } from "./pages/Regras";
+import { Roteiro } from "./pages/Roteiro";
 import { Usuarios } from "./pages/Usuarios";
 
 interface Menu {
@@ -157,6 +158,9 @@ function Painel({ eu }: { eu: Eu }) {
             {menuUsuario && (
               <div className="menu-usuario" onMouseLeave={() => setMenuUsuario(false)}>
                 <span className="mudo">{eu.email}</span>
+                <Link to="/roteiro" onClick={() => setMenuUsuario(false)}>
+                  Roteiro de operação
+                </Link>
                 <button onClick={sair}>Sair</button>
               </div>
             )}
@@ -175,6 +179,7 @@ function Painel({ eu }: { eu: Eu }) {
           <Route path="/estoque" element={<Estoque pode={pode} />} />
           <Route path="/aplicacoes" element={<Aplicacoes pode={pode} />} />
           <Route path="/direcao" element={<Direcao />} />
+          <Route path="/roteiro" element={<Roteiro eu={eu} pode={pode} />} />
           <Route path="/integracoes" element={<Integracoes pode={pode} />} />
           <Route path="/regras" element={<Regras pode={pode} />} />
           <Route path="/usuarios" element={<Usuarios eu={eu} />} />

@@ -367,7 +367,12 @@ function Lembretes({ pode, remarcar }: { pode: (p: string) => boolean; remarcar:
         </div>
 
         <div className="cartao">
-          <h3>Amanhã sem confirmação</h3>
+          <div className="barra-lote" style={{ marginBottom: 4 }}>
+            <h3 style={{ margin: 0 }}>Amanhã sem confirmação</h3>
+            <button className="botao sem-impressao" title="Lista em papel para a volta ao manual" onClick={() => window.print()}>
+              Imprimir
+            </button>
+          </div>
           <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>
             Consultas de amanhã que ainda não confirmaram: vale uma ligação ou uma mensagem na conversa.
           </div>

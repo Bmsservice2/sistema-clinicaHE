@@ -169,6 +169,24 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
 
   // ───────────── auditoria ─────────────
 
+  // I1 · ensaio cronometrado da volta ao manual (fica na auditoria).
+  app.post("/api/manual/ensaio", { preHandler: exigir("integracoes:ler") }, async (req) => {
+    const d = z
+      .object({ segundos: z.number().int().min(0).max(86_400), passos: z.array(z.object({ passo: z.string().max(200), segundos: z.number().int().min(0).max(86_400) })).max(30), observacao: z.string().max(500).nullish() })
+      .parse(req.body);
+    await auditar(db, { tipo: "usuario", usuarioId: req.usuario!.id, ip: req.ip }, "manual.ensaio", { entidade: "ensaio", dados: d });
+    return { ok: true };
+  });
+  app.get("/api/manual/ensaios", { preHandler: exigir("integracoes:ler") }, async () =>
+    db
+      .select({ em: auditoria.em, usuario: usuarios.nome, dados: auditoria.dados })
+      .from(auditoria)
+      .leftJoin(usuarios, eq(usuarios.id, auditoria.usuarioId))
+      .where(eq(auditoria.acao, "manual.ensaio"))
+      .orderBy(sql`${auditoria.em} desc`)
+      .limit(20),
+  );
+
   app.get("/api/auditoria", { preHandler: exigir("auditoria:ler") }, async (req) => {
     const q = z
       .object({ limite: z.coerce.number().min(1).max(500).default(100), acao: z.string().optional(), usuarioId: z.string().uuid().optional() })

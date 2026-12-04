@@ -15,7 +15,8 @@
     "db:migrate": "tsx src/server/db/migrate-cli.ts",
     "usuario:admin": "node dist/server/scripts/criar-admin.js",
     "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.web.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "roteiro:md": "tsx scripts/roteiro-md.ts"
   },
   "repository": {
     "type": "git",
