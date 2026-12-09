@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Fragment, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Remarcar, type AlvoRemarcar } from "./Vagas";
 import { api, dataHora } from "../api";
 
 /** S8 · Aplicações (T6): fila da enfermagem, tratamentos e protocolos. */
@@ -24,6 +25,10 @@ interface Tratamento {
   fim: boolean;
   fimAvisadoEm: string | null;
   conversaId: string | null;
+  feitas: number;
+  faltouEm: string | null;
+  ambiguo: boolean;
+  sessoesFuturas: { medxId: number | null; inicio: string; profissionalId: number | null }[];
 }
 interface Protocolo {
   procedimentoId: number;
@@ -39,7 +44,7 @@ interface Fila {
   leitura: { em: string; resumo: string } | null;
   protocolos: Protocolo[];
   hoje: { agendamentoMedxId: number; inicio: string; pacienteNome: string | null; procedimento: string; status: number; statusNome: string | null; sessao: number | null; sessoes: number | null; semBaixa: number }[];
-  resumo: { hoje: number; atrasados: number; aProgramar: number; semBaixa: number; fim: number; emAndamento: number };
+  resumo: { hoje: number; atrasados: number; faltas: number; ambiguos: number; aProgramar: number; semBaixa: number; fim: number; emAndamento: number };
   tratamentos: Tratamento[];
   conectores: { medx: boolean };
   modos: { medxEscrita: string };
@@ -126,6 +131,10 @@ export function Aplicacoes({ pode }: { pode: (p: string) => boolean }) {
           <span>tratamentos atrasados</span>
           <b>{r.atrasados}</b>
         </div>
+        <div className={`kpi ${r.faltas ? "destaque" : ""}`}>
+          <span>faltaram e não remarcaram</span>
+          <b>{r.faltas}</b>
+        </div>
         <div className="kpi">
           <span>com sessões a programar</span>
           <b>{r.aProgramar}</b>
@@ -187,10 +196,22 @@ function Hoje({ d }: { d: Fila }) {
 function Tratamentos({ d, pode, acao }: { d: Fila; pode: (p: string) => boolean; acao: (rota: string, corpo: unknown, ok: string) => void }) {
   const [filtro, setFiltro] = useState<"acao" | "todos" | "fim">("acao");
   const [prog, setProg] = useState<Tratamento | null>(null);
-  const lista = d.tratamentos.filter((t) => (filtro === "todos" ? true : filtro === "fim" ? t.fim : t.atrasado || t.aProgramar > 0 || t.semBaixa > 0));
+  const [aberto, setAberto] = useState<string | null>(null);
+  const [remarcar, setRemarcar] = useState<AlvoRemarcar | null>(null);
+  const navegar = useNavigate();
+  const lista = d.tratamentos.filter((t) => (filtro === "todos" ? true : filtro === "fim" ? t.fim : t.atrasado || t.aProgramar > 0 || t.semBaixa > 0 || !!t.faltouEm || t.ambiguo));
+  const avisoFalta = async (t: Tratamento) => {
+    try {
+      const r = await api<{ conversaId: string }>(`/api/aplicacoes/tratamentos/${t.id}/aviso-falta`, { corpo: {} });
+      navegar(`/conversas?c=${r.conversaId}`);
+    } catch (e) {
+      alert((e as Error).message);
+    }
+  };
   return (
     <>
       {prog && <Programar t={prog} d={d} fechar={() => setProg(null)} feito={(ok) => { setProg(null); acao("/api/aplicacoes/ler", {}, ok); }} />}
+      {remarcar && <Remarcar alvo={remarcar} fechar={() => setRemarcar(null)} feito={(ok) => { setRemarcar(null); acao("/api/aplicacoes/ler", {}, ok); }} />}
       <div className="cartao">
         <div className="barra-lote">
           <div style={{ display: "flex", gap: 6 }}>
@@ -224,7 +245,8 @@ function Tratamentos({ d, pode, acao }: { d: Fila; pode: (p: string) => boolean;
             </thead>
             <tbody>
               {lista.map((t) => (
-                <tr key={t.id}>
+                <Fragment key={t.id}>
+                <tr onClick={() => setAberto(aberto === t.id ? null : t.id)} style={{ cursor: "pointer" }} className={aberto === t.id ? "selecionada" : ""}>
                   <td>
                     <b>{t.pacienteNome ?? "—"}</b>
                     <div className="mudo" style={{ fontSize: 12 }}>vendido {dia(t.data)}{t.ultimaAplicacao ? ` · última ${dia(t.ultimaAplicacao)}` : ""}</div>
@@ -235,10 +257,10 @@ function Tratamentos({ d, pode, acao }: { d: Fila; pode: (p: string) => boolean;
                   </td>
                   <td className="num">
                     <b>
-                      {t.sessoesRealizadas}/{t.sessoes}
+                      {t.feitas}/{t.sessoes}
                     </b>
                     <div className="barra-pct" style={{ marginTop: 4 }}>
-                      <i style={{ width: `${Math.round((t.sessoesRealizadas / t.sessoes) * 100)}%` }} />
+                      <i style={{ width: `${Math.round((t.feitas / t.sessoes) * 100)}%` }} />
                     </div>
                   </td>
                   <td style={{ fontSize: 13 }}>
@@ -247,12 +269,23 @@ function Tratamentos({ d, pode, acao }: { d: Fila; pode: (p: string) => boolean;
                   </td>
                   <td>
                     {t.atrasado && <span className="pilula p-vermelho">Atrasado</span>} {t.aProgramar > 0 && <span className="pilula p-amarelo">{t.aProgramar} a programar</span>}{" "}
-                    {t.semBaixa > 0 && <span className="pilula p-laranja">{t.semBaixa} sem baixa</span>} {t.fim && <span className="pilula p-azul">{t.fimAvisadoEm ? "fim avisado" : "fim do tratamento"}</span>}
+                    {t.semBaixa > 0 && <span className="pilula p-laranja">{t.semBaixa} sem baixa</span>} {t.fim && <span className="pilula p-azul">{t.fimAvisadoEm ? "fim avisado" : "fim do tratamento"}</span>}{" "}
+                    {t.faltouEm && <span className="pilula p-vermelho">Faltou {dia(t.faltouEm)}</span>}{" "}
+                    {t.ambiguo && (
+                      <span className="pilula p-cinza" title="O paciente tem mais de um protocolo que usa o mesmo tipo de agenda: as sessões foram divididas pelo tratamento mais antigo. Confira.">
+                        conferir divisão
+                      </span>
+                    )}
                   </td>
                   <td>
                     <div className="acoes-linha">
+                      {t.faltouEm && pode("conversas:responder") && (
+                        <button className="botao primario" onClick={(e) => { e.stopPropagation(); avisoFalta(t); }}>
+                          Mensagem de falta
+                        </button>
+                      )}
                       {t.aProgramar > 0 && (
-                        <button className="botao primario" onClick={() => setProg(t)}>
+                        <button className={`botao ${t.faltouEm ? "" : "primario"}`} onClick={(e) => { e.stopPropagation(); setProg(t); }}>
                           Programar
                         </button>
                       )}
@@ -269,6 +302,32 @@ function Tratamentos({ d, pode, acao }: { d: Fila; pode: (p: string) => boolean;
                     </div>
                   </td>
                 </tr>
+                {aberto === t.id && (
+                  <tr>
+                    <td colSpan={6}>
+                      <div className="rotulo-pequeno">Sessões marcadas</div>
+                      {t.sessoesFuturas.length === 0 ? (
+                        <div className="mudo">Nenhuma sessão marcada à frente.</div>
+                      ) : (
+                        <ul className="lista-simples">
+                          {t.sessoesFuturas.map((f, k) => (
+                            <li key={f.medxId ?? k}>
+                              <span>
+                                <b>{dia(f.inicio)}</b> às {hora(f.inicio)} · sessão {t.feitas + k + 1} de {t.sessoes}
+                              </span>
+                              {f.medxId != null && pode("agenda:gravar") && (
+                                <button className="botao" onClick={() => setRemarcar({ agendamentoMedxId: f.medxId!, profissionalId: f.profissionalId, nome: t.pacienteNome ?? "Paciente", inicio: f.inicio, conversaId: t.conversaId })}>
+                                  Remarcar
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -286,9 +345,26 @@ function Programar({ t, d, fechar, feito }: { t: Tratamento; d: Fila; fechar: ()
   const [prof, setProf] = useState<number | null>(d.regra.profissionalId);
   const [erro, setErro] = useState<string | null>(null);
   const cat = useQuery({ queryKey: ["aplic-procs"], queryFn: () => api<{ profissionais: { id: number; nome: string }[] }>("/api/aplicacoes/procedimentos"), enabled: d.conectores.medx });
-  const datas = Array.from({ length: qtd }, (_, i) => new Date(new Date(`${data}T${horaIni}:00-03:00`).getTime() + i * intervalo * 86400_000));
+  type Sug = { numero: number; desejado: string; pulouDias: number; situacao: "livre" | "ocupado" | "sem_conferencia"; sugerido: string | null };
+  const [sug, setSug] = useState<Sug[] | null>(null);
+  const [usarPedido, setUsarPedido] = useState<Record<number, boolean>>({});
+  const primeira = `${data}T${horaIni}:00-03:00`;
+  const conferir = useMutation({
+    mutationFn: () => api<{ sessoes: Sug[] }>(`/api/aplicacoes/tratamentos/${t.id}/sugerir`, { corpo: { primeira, profissionalId: prof, quantidade: qtd, intervaloDias: intervalo } }),
+    onSuccess: (r) => {
+      setSug(r.sessoes);
+      setUsarPedido({});
+      setErro(null);
+    },
+    onError: (e) => setErro((e as Error).message),
+  });
+  const escolhida = (x: Sug) => (x.situacao === "ocupado" && !usarPedido[x.numero] && x.sugerido ? x.sugerido : x.desejado);
+  const semHorario = sug?.some((x) => x.situacao === "ocupado" && !x.sugerido && !usarPedido[x.numero]);
   const ir = useMutation({
-    mutationFn: () => api<{ criadas: unknown[] }>(`/api/aplicacoes/tratamentos/${t.id}/programar`, { corpo: { primeira: `${data}T${horaIni}:00-03:00`, profissionalId: prof, quantidade: qtd, intervaloDias: intervalo } }),
+    mutationFn: () =>
+      api<{ criadas: unknown[] }>(`/api/aplicacoes/tratamentos/${t.id}/programar`, {
+        corpo: { primeira, profissionalId: prof, quantidade: qtd, intervaloDias: intervalo, datas: sug ? sug.map(escolhida) : null },
+      }),
     onSuccess: (r) => feito(`${r.criadas.length} sessões de ${t.pacienteNome} programadas na agenda do MedX.`),
     onError: (e) => setErro((e as Error).message),
   });
@@ -301,7 +377,7 @@ function Programar({ t, d, fechar, feito }: { t: Tratamento; d: Fila; fechar: ()
         </button>
       </h2>
       <div className="mudo" style={{ marginBottom: 8 }}>
-        {t.procedimento} · {t.sessoesRealizadas} de {t.sessoes} feitas · {t.programadas} já na agenda
+        {t.procedimento} · {t.feitas} de {t.sessoes} feitas{t.semBaixa ? ` (${t.semBaixa} sem baixa no MedX)` : ""} · {t.programadas} já na agenda
       </div>
       {d.modos.medxEscrita !== "liberado" && <div className="aviso atencao" style={{ marginBottom: 8 }}>Gravação no MedX: <b>{d.modos.medxEscrita}</b>. Fora dos pacientes de teste a programação fica bloqueada.</div>}
       <div className="form-conta" style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}>
@@ -318,30 +394,60 @@ function Programar({ t, d, fechar, feito }: { t: Tratamento; d: Fila; fechar: ()
         </div>
         <div className="campo">
           <label htmlFor="pg-data">1ª sessão</label>
-          <input id="pg-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+          <input id="pg-data" type="date" value={data} onChange={(e) => { setData(e.target.value); setSug(null); }} />
         </div>
         <div className="campo">
           <label htmlFor="pg-hora">Horário</label>
-          <input id="pg-hora" type="time" value={horaIni} onChange={(e) => setHora(e.target.value)} />
+          <input id="pg-hora" type="time" value={horaIni} onChange={(e) => { setHora(e.target.value); setSug(null); }} />
         </div>
         <div className="campo">
           <label htmlFor="pg-int">Intervalo (dias)</label>
-          <input id="pg-int" type="number" min={1} max={180} value={intervalo} onChange={(e) => setIntervalo(Number(e.target.value) || 1)} />
+          <input id="pg-int" type="number" min={1} max={180} value={intervalo} onChange={(e) => { setIntervalo(Number(e.target.value) || 1); setSug(null); }} />
         </div>
         <div className="campo">
           <label htmlFor="pg-qtd">Sessões</label>
-          <input id="pg-qtd" type="number" min={1} max={t.aProgramar} value={qtd} onChange={(e) => setQtd(Math.min(t.aProgramar, Math.max(1, Number(e.target.value) || 1)))} />
+          <input id="pg-qtd" type="number" min={1} max={t.aProgramar} value={qtd} onChange={(e) => { setQtd(Math.min(t.aProgramar, Math.max(1, Number(e.target.value) || 1))); setSug(null); }} />
         </div>
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "6px 0 10px" }}>
-        {datas.map((x, i) => (
-          <span key={i} className="pilula p-cinza">
-            {x.toLocaleDateString("pt-BR", { ...fuso, weekday: "short", day: "2-digit", month: "2-digit" })} {horaIni}
-          </span>
-        ))}
+      <div className="acoes-linha" style={{ margin: "6px 0 10px" }}>
+        <button className="botao" disabled={!prof || conferir.isPending} onClick={() => conferir.mutate()}>
+          {conferir.isPending ? "Conferindo na agenda…" : sug ? "Conferir de novo" : "Conferir na agenda"}
+        </button>
+        <span className="mudo" style={{ fontSize: 12 }}>Pula fim de semana e feriados (Regras) e confere o horário livre na agenda da enfermagem.</span>
       </div>
+      {sug && (
+        <ul className="lista-simples" style={{ marginBottom: 10 }}>
+          {sug.map((x) => {
+            const fmt = (iso: string) => `${new Date(iso).toLocaleDateString("pt-BR", { ...fuso, weekday: "short", day: "2-digit", month: "2-digit" })} ${hora(iso)}`;
+            return (
+              <li key={x.numero}>
+                <span>
+                  <b>Sessão {x.numero}</b> · {fmt(escolhida(x))}
+                  {x.pulouDias > 0 && <span className="mudo" style={{ fontSize: 12 }}> · adiada {x.pulouDias} dia(s) por folga</span>}
+                  {x.situacao === "ocupado" && (
+                    <span className="mudo" style={{ fontSize: 12 }}>
+                      {" "}
+                      · {fmt(x.desejado)} ocupado{x.sugerido ? "" : ", sem horário livre na semana"}
+                    </span>
+                  )}
+                </span>
+                <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <span className={`pilula ${x.situacao === "livre" ? "p-verde" : x.situacao === "ocupado" ? "p-laranja" : "p-cinza"}`}>
+                    {x.situacao === "livre" ? "livre" : x.situacao === "ocupado" ? (usarPedido[x.numero] ? "encaixe" : "horário sugerido") : "sem conferência"}
+                  </span>
+                  {x.situacao === "ocupado" && (
+                    <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
+                      <input type="checkbox" checked={!!usarPedido[x.numero]} onChange={(e) => setUsarPedido({ ...usarPedido, [x.numero]: e.target.checked })} /> manter como encaixe
+                    </label>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {erro && <div className="aviso erro" style={{ marginBottom: 8 }}>{erro}</div>}
-      <button className="botao primario" disabled={!prof || ir.isPending} onClick={() => ir.mutate()}>
+      <button className="botao primario" disabled={!prof || ir.isPending || !sug || !!semHorario} title={!sug ? "Confira na agenda antes" : ""} onClick={() => ir.mutate()}>
         {ir.isPending ? "Gravando no MedX…" : `Criar ${qtd} sessões no MedX`}
       </button>
     </div>

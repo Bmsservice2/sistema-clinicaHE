@@ -74,6 +74,16 @@ export const DEFINICOES = {
     schema: z.number().int().nullable(),
     padrao: null,
   },
+  "aplicacao.atende_sabado": {
+    descricao: "A enfermagem aplica aos sábados? Se não, a programação das sessões pula para o próximo dia útil.",
+    schema: z.boolean(),
+    padrao: false,
+  },
+  "agenda.feriados_extra": {
+    descricao: "Feriados além dos nacionais, em que a clínica não abre: MM-DD (todo ano) ou AAAA-MM-DD (uma vez). Padrão: São Sebastião (20/01, Rio) e São Jorge (23/04, RJ) — confirmar.",
+    schema: z.array(z.string().regex(/^(\d{4}-)?\d{2}-\d{2}$/)).max(60),
+    padrao: ["01-20", "04-23"],
+  },
   "aplicacao.aviso_fim_restantes": {
     descricao: "Quantas sessões restando para o tratamento entrar no aviso de fim de tratamento (P3).",
     schema: z.number().int().min(0).max(10),

@@ -11,7 +11,7 @@ import { definirOrigem, ORIGENS, painelPrimeiroContato, type Origem } from "../.
 import { pode } from "../../auth/permissoes.js";
 import { painelDirecao } from "../../services/direcao.js";
 import { painelBaixas, registrarBaixa, salvarInsumo } from "../../services/baixaDose.js";
-import { avisarFim, ErroAplicacao, filaEnfermagem, procedimentosDoMedx, programarSessoes, salvarProtocolo } from "../../services/aplicacao.js";
+import { avisarFim, avisoDeFalta, ErroAplicacao, filaEnfermagem, procedimentosDoMedx, programarSessoes, salvarProtocolo, sugerirSessoes } from "../../services/aplicacao.js";
 import { alterarPedido, configurarItem, editarItens, gerarSugeridos, mudarStatus, novoPedido, painelCompras, receber, receitaDoPedido, salvarFornecedor } from "../../services/compras.js";
 import { acompanhar, ajustarItem, buscarNoMedx, deixarDeAcompanhar, ErroEstoque, painelEstoque } from "../../services/estoque.js";
 import { medicaoFaltas } from "../../services/medicao.js";
@@ -400,9 +400,34 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
   app.post("/api/aplicacoes/tratamentos/:id/programar", lerAplic, async (req, reply) => {
     try {
       const d = z
-        .object({ primeira: z.string().min(16).max(40), profissionalId: z.number().int().nullish(), quantidade: z.number().int().min(1).max(50).nullish(), intervaloDias: z.number().int().min(1).max(180).nullish() })
+        .object({
+          primeira: z.string().min(16).max(40),
+          profissionalId: z.number().int().nullish(),
+          quantidade: z.number().int().min(1).max(50).nullish(),
+          intervaloDias: z.number().int().min(1).max(180).nullish(),
+          datas: z.array(z.string().min(16).max(40)).max(50).nullish(),
+        })
         .parse(req.body);
       return await programarSessoes(db, { escrita: c.medxEscrita }, req.usuario!, (req.params as { id: string }).id, d, req.ip);
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/aplicacoes/tratamentos/:id/sugerir", lerAplic, async (req, reply) => {
+    try {
+      const d = z
+        .object({ primeira: z.string().min(16).max(40), profissionalId: z.number().int().nullish(), quantidade: z.number().int().min(1).max(50).nullish(), intervaloDias: z.number().int().min(1).max(180).nullish() })
+        .parse(req.body);
+      return await sugerirSessoes(db, c.medx, z.string().uuid().parse((req.params as { id: string }).id), d);
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/aplicacoes/tratamentos/:id/aviso-falta", { preHandler: exigir("conversas:responder") }, async (req, reply) => {
+    try {
+      return await avisoDeFalta(db, c.medx, req.usuario!, z.string().uuid().parse((req.params as { id: string }).id));
     } catch (e) {
       return tratar(reply, e);
     }

@@ -276,3 +276,56 @@ describe("ritmo do MedX dividido entre web e worker", () => {
     expect(ritmoMedx(60, "all")).toBe(60);
   });
 });
+
+describe("Aplicação · folgas, falta e divisão das sessões", () => {
+  it("Páscoa e feriados móveis", async () => {
+    const { pascoa, feriadosNacionais } = await import("../lib/feriados.js");
+    expect(pascoa(2027).toISOString().slice(0, 10)).toBe("2027-03-28");
+    const f = feriadosNacionais(2027);
+    expect(f.has("2027-02-08") && f.has("2027-02-09")).toBe(true); // Carnaval
+    expect(f.has("2027-03-26")).toBe(true); // Sexta-feira Santa
+    expect(f.has("2027-05-27")).toBe(true); // Corpus Christi
+    expect(f.has("2027-11-20")).toBe(true);
+  });
+  it("próximo dia útil: pula Natal, fim de semana e feriado da regra", async () => {
+    const { proximoDiaUtil } = await import("../lib/feriados.js");
+    const o = { sabado: false, extras: ["01-20"] };
+    const natal = proximoDiaUtil(new Date("2026-12-25T12:00:00Z"), o); // sexta, feriado → segunda 28
+    expect(natal.data.toISOString().slice(0, 10)).toBe("2026-12-28");
+    expect(natal.pulou).toBe(3);
+    expect(proximoDiaUtil(new Date("2027-01-20T12:00:00Z"), o).data.toISOString().slice(0, 10)).toBe("2027-01-21");
+    expect(proximoDiaUtil(new Date("2026-12-12T12:00:00Z"), { sabado: true, extras: [] }).pulou).toBe(0); // sábado atende
+  });
+  it("datas úteis mantêm o horário", async () => {
+    const { datasUteis } = await import("./aplicacao.js");
+    const d = datasUteis(new Date("2026-12-11T12:00:00Z"), 7, 3, { sabado: false, extras: [] }).map((x) => x.data.toISOString());
+    expect(d).toEqual(["2026-12-11T12:00:00.000Z", "2026-12-18T12:00:00.000Z", "2026-12-28T12:00:00.000Z"]);
+  });
+  it("falta sem nova sessão marcada", async () => {
+    const { andamento } = await import("./aplicacao.js");
+    const t = { sessoes: 8, sessoesRealizadas: 0, data: new Date("2026-11-01T12:00:00Z") };
+    const agora = new Date("2026-12-04T15:00:00Z");
+    const ag = [
+      { inicio: new Date("2026-11-20T12:00:00Z"), status: 11 },
+      { inicio: new Date("2026-11-27T12:00:00Z"), status: 3 },
+    ];
+    expect(andamento(t, 7, ag, agora).faltouEm?.toISOString()).toBe("2026-11-27T12:00:00.000Z");
+    expect(andamento(t, 7, [...ag, { inicio: new Date("2026-12-08T12:00:00Z"), status: 1 }], agora).faltouEm).toBeNull();
+  });
+  it("sessão que serve a dois tratamentos vai para o mais antigo, sem contar duas vezes", async () => {
+    const { distribuirSessoes } = await import("./aplicacao.js");
+    const prots = new Map([
+      [31, { procedimentoId: 31, tiposAgenda: ["Soroterapia"] }],
+      [32, { procedimentoId: 32, tiposAgenda: ["Soroterapia"] }],
+    ]);
+    const ts = [
+      { id: "novo", pacienteMedxId: 1, procedimentoId: 32, data: new Date("2026-11-10T12:00:00Z"), sessoes: 2 },
+      { id: "antigo", pacienteMedxId: 1, procedimentoId: 31, data: new Date("2026-11-01T12:00:00Z"), sessoes: 2 },
+    ];
+    const a = (id: number, dia: string) => ({ medxId: id, pacienteMedxId: 1, procedimentoId: null, tipoNome: "Soroterapia", profissionalId: 9, inicio: new Date(`2026-11-${dia}T12:00:00Z`), status: 11 });
+    const r = distribuirSessoes(ts, [a(1, "12"), a(2, "19"), a(3, "26")], prots, 9);
+    expect(r.porTratamento.get("antigo")!.map((x) => x.medxId)).toEqual([1, 2]);
+    expect(r.porTratamento.get("novo")!.map((x) => x.medxId)).toEqual([3]);
+    expect([...r.ambiguos].sort()).toEqual(["antigo", "novo"]);
+  });
+});
