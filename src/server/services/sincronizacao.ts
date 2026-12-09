@@ -110,9 +110,9 @@ export async function sincronizarContatos(db: Db, medx: MedxCliente, progresso?:
       .onConflictDoUpdate({
         target: pacientes.medxId,
         set: { ...valores, sincronizadoEm: new Date(), atualizadoEm: new Date() },
-        setWhere: sql`${pacientes.nome} is distinct from excluded.nome or ${pacientes.telefones} is distinct from excluded.telefones
+        setWhere: sql`${pacientes.anonimizadoEm} is null and (${pacientes.nome} is distinct from excluded.nome or ${pacientes.telefones} is distinct from excluded.telefones
           or ${pacientes.email} is distinct from excluded.email or ${pacientes.nomeSocial} is distinct from excluded.nome_social
-          or ${pacientes.numeroFicha} is distinct from excluded.numero_ficha or ${pacientes.nascimento} is distinct from excluded.nascimento`,
+          or ${pacientes.numeroFicha} is distinct from excluded.numero_ficha or ${pacientes.nascimento} is distinct from excluded.nascimento)`,
       })
       .returning({ id: pacientes.id });
     if (r.length) gravados++;

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Titular } from "./Titular";
 import { api, dataHora } from "../api";
 
 interface Conector {
@@ -248,6 +249,7 @@ export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
           </div>
         </div>
       </div>
+      {pode("lgpd:titular") && <Titular />}
     </>
   );
 }

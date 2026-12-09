@@ -44,6 +44,8 @@ export const PERMISSOES = [
   "integracoes:gerir",
   "auditoria:ler",
   "usuarios:gerir",
+  /** LGPD: localizar, exportar e anonimizar os dados de um titular no painel. */
+  "lgpd:titular",
 ] as const;
 export type Permissao = (typeof PERMISSOES)[number];
 
@@ -62,7 +64,7 @@ const MATRIZ: Record<Perfil, { telas: Tela[]; permissoes: Permissao[] }> = {
       "agenda:ler", "agenda:gravar", "cobranca:criar",
       "estoque:ler", "estoque:aprovar_pedido", "aplicacoes:registrar",
       "financeiro:ler", "financeiro:aprovar", "direcao:ler",
-      "regras:ler", "regras:editar", "integracoes:ler", "auditoria:ler", "usuarios:gerir",
+      "regras:ler", "regras:editar", "integracoes:ler", "auditoria:ler", "usuarios:gerir", "lgpd:titular",
     ],
   },
   recepcao: {

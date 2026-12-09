@@ -169,6 +169,8 @@ export const pacientes = pgTable(
     proximaConsultaEm: ts(),
     origem: text(), // medx | whatsapp
     indicadoPor: text(),
+    /** LGPD: anonimizado a pedido do titular — a carga de contatos não traz de volta. */
+    anonimizadoEm: ts(),
     sincronizadoEm: ts(),
     criadoEm: agora(),
     atualizadoEm: agora(),

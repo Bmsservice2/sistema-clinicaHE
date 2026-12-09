@@ -113,6 +113,13 @@
       "when": 1796825715525,
       "tag": "0015_payout_fornecedor",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796827283756,
+      "tag": "0016_lgpd_titular",
+      "breakpoints": true
     }
   ]
 }

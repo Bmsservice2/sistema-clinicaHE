@@ -1,5 +1,5 @@
 import { and, count, desc, eq, gte, sql } from "drizzle-orm";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { auditar } from "../../auditoria.js";
 import { hashSenha } from "../../auth/credenciais.js";
@@ -17,6 +17,7 @@ import {
 import { tokenAleatorio } from "../../lib/crypto.js";
 import { FILAS } from "../../queue/fila.js";
 import { DEFINICOES, gravarRegra, listarRegras } from "../../services/regras.js";
+import { anonimizar, dadosDoTitular, ErroTitular, pararContato } from "../../services/titular.js";
 import { atorDe, exigir, type Contexto } from "../contexto.js";
 
 const senhaTemporaria = () => tokenAleatorio(9).replace(/[-_]/g, "x") + "7a";
@@ -177,6 +178,56 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
     if (!ctx.conectores.medx) return reply.code(503).send({ erro: "Configure o MedX." });
     await fila.send(FILAS.medxSincContatos, {}, { singletonKey: "contatos", singletonSeconds: 120 });
     return { ok: true };
+  });
+
+  // LGPD · direitos do titular (localizar, exportar, parar contato, anonimizar). Toda consulta fica na auditoria.
+  const titular = { preHandler: exigir("lgpd:titular") };
+  const alvoTitular = z
+    .object({ telefone: z.string().max(30).nullish(), medxId: z.coerce.number().int().nullish() })
+    .refine((x) => x.telefone || x.medxId != null, "Informe o telefone ou o ID do MedX.");
+  const erroTitular = (reply: FastifyReply, e: unknown) => {
+    if (e instanceof ErroTitular) return reply.code(e.status).send({ erro: e.message });
+    if (e instanceof z.ZodError) return reply.code(400).send({ erro: "Informe o telefone ou o ID do MedX." });
+    throw e;
+  };
+  app.get("/api/lgpd/titular", titular, async (req, reply) => {
+    try {
+      const q = alvoTitular.parse(req.query);
+      const d = await dadosDoTitular(db, q);
+      await auditar(db, atorDe(req), "lgpd.consulta", { entidade: "titular", dados: { porTelefone: !!q.telefone, medxId: q.medxId ?? null } });
+      return d;
+    } catch (e) {
+      return erroTitular(reply, e);
+    }
+  });
+  app.get("/api/lgpd/titular/exportar", titular, async (req, reply) => {
+    try {
+      const q = alvoTitular.parse(req.query);
+      const d = await dadosDoTitular(db, q);
+      await auditar(db, atorDe(req), "lgpd.exportacao", { entidade: "titular", dados: { porTelefone: !!q.telefone, medxId: q.medxId ?? null } });
+      return reply
+        .header("content-type", "application/json; charset=utf-8")
+        .header("content-disposition", `attachment; filename="dados-titular-${new Date().toISOString().slice(0, 10)}.json"`)
+        .send(JSON.stringify(d, null, 2));
+    } catch (e) {
+      return erroTitular(reply, e);
+    }
+  });
+  app.post("/api/lgpd/titular/parar-contato", titular, async (req, reply) => {
+    try {
+      return await pararContato(db, atorDe(req), alvoTitular.parse(req.body));
+    } catch (e) {
+      return erroTitular(reply, e);
+    }
+  });
+  app.post("/api/lgpd/titular/anonimizar", titular, async (req, reply) => {
+    try {
+      const b = z.object({ motivo: z.string().min(5).max(300), confirmacao: z.literal("ANONIMIZAR") }).safeParse(req.body);
+      if (!b.success) return reply.code(400).send({ erro: "Digite ANONIMIZAR e o motivo para confirmar." });
+      return await anonimizar(db, atorDe(req), alvoTitular.parse(req.body), b.data.motivo);
+    } catch (e) {
+      return erroTitular(reply, e);
+    }
   });
 
   // I1 · ensaio cronometrado da volta ao manual (fica na auditoria).
