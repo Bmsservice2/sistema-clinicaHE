@@ -11,7 +11,7 @@ import { definirOrigem, ORIGENS, painelPrimeiroContato, type Origem } from "../.
 import { pode } from "../../auth/permissoes.js";
 import { painelDirecao } from "../../services/direcao.js";
 import { painelBaixas, registrarBaixa, salvarInsumo } from "../../services/baixaDose.js";
-import { avisarFim, avisoDeFalta, ErroAplicacao, filaEnfermagem, procedimentosDoMedx, programarSessoes, salvarProtocolo, sugerirSessoes } from "../../services/aplicacao.js";
+import { avisarFim, avisoDeFalta, ErroAplicacao, filaEnfermagem, procedimentosDoMedx, programarSessoes, salvarProtocolo, sugerirSessoes, sugestaoDeProtocolo } from "../../services/aplicacao.js";
 import { alterarPedido, configurarItem, editarItens, gerarSugeridos, mudarStatus, novoPedido, painelCompras, receber, receitaDoPedido, salvarFornecedor } from "../../services/compras.js";
 import { acompanhar, ajustarItem, buscarNoMedx, deixarDeAcompanhar, ErroEstoque, painelEstoque } from "../../services/estoque.js";
 import { medicaoFaltas } from "../../services/medicao.js";
@@ -368,7 +368,7 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
     try {
       const [procs, profs] = await Promise.all([procedimentosDoMedx(c.medx), c.medx.catalogosAgenda()]);
       return {
-        procedimentos: procs,
+        procedimentos: procs.map((p) => ({ ...p, sugestao: sugestaoDeProtocolo(p.nome) })),
         profissionais: profs.profissionais.map((p) => ({ id: p.id, nome: p.nome ?? `#${p.id}` })),
         tipos: profs.tipos.map((t) => t.nome).filter((t): t is string => !!t),
       };

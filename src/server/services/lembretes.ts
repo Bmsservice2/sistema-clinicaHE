@@ -13,6 +13,7 @@ import { conferirModoCobranca, dataHoraBr, ErroAgenda, gravarConfirmacao, valorD
 import { STATUS_A_CONFIRMAR } from "./inicio.js";
 import { conversaDoTelefone, melhorTelefone, pacienteComTelefone } from "./pacientes.js";
 import { primeiroNome } from "./reabordagem.js";
+import { agendaEnfermagem } from "./aplicacao.js";
 import { lerRegra } from "./regras.js";
 import { quantosParametros, renderizarTemplate, templatesProntos } from "./templates.js";
 
@@ -79,7 +80,7 @@ export async function montarLote(db: Db, medx: MedxCliente | null, dia?: string)
     lerRegra(db, "sinal.percentual"),
   ]);
   const [enfermagemId, prots] = await Promise.all([
-    lerRegra(db, "aplicacao.profissional_id"),
+    agendaEnfermagem(db),
     db.select({ id: protocolos.procedimentoId, tipos: protocolos.tiposAgenda }).from(protocolos).where(eq(protocolos.ativo, true)),
   ]);
   const procsProtocolo = new Set(prots.map((p) => p.id));

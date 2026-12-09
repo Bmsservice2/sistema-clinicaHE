@@ -457,7 +457,7 @@ function Programar({ t, d, fechar, feito }: { t: Tratamento; d: Fila; fechar: ()
 function Protocolos({ d, pode }: { d: Fila; pode: (p: string) => boolean }) {
   const qc = useQueryClient();
   const editar = pode("regras:editar");
-  const cat = useQuery({ queryKey: ["aplic-procs"], queryFn: () => api<{ procedimentos: { id: number; nome: string; sessoes: number | null }[]; profissionais: { id: number; nome: string }[]; tipos: string[] }>("/api/aplicacoes/procedimentos"), enabled: d.conectores.medx && editar });
+  const cat = useQuery({ queryKey: ["aplic-procs"], queryFn: () => api<{ procedimentos: { id: number; nome: string; sessoes: number | null; sugestao: { sessoes: number; intervaloDias: number; duracaoMinutos: number } | null }[]; profissionais: { id: number; nome: string }[]; tipos: string[] }>("/api/aplicacoes/procedimentos"), enabled: d.conectores.medx && editar });
   const [novo, setNovo] = useState({ procedimentoId: "", sessoes: "", intervalo: "7", duracao: "30" });
   const [erro, setErro] = useState<string | null>(null);
   const salvar = useMutation({
@@ -481,7 +481,15 @@ function Protocolos({ d, pode }: { d: Fila; pode: (p: string) => boolean }) {
         <div className="form-conta" style={{ gridTemplateColumns: "2fr 1fr 1fr 1fr auto", alignItems: "end", marginBottom: 12 }}>
           <div className="campo">
             <label htmlFor="pt-proc">Procedimento do MedX</label>
-            <select id="pt-proc" value={novo.procedimentoId} onChange={(e) => setNovo({ ...novo, procedimentoId: e.target.value })}>
+            <select
+              id="pt-proc"
+              value={novo.procedimentoId}
+              onChange={(e) => {
+                // Preenche com a sugestão do levantamento (intervalos citados pela clínica); a equipe ajusta.
+                const sug = cat.data?.procedimentos.find((p) => String(p.id) === e.target.value)?.sugestao;
+                setNovo(sug ? { procedimentoId: e.target.value, sessoes: String(sug.sessoes), intervalo: String(sug.intervaloDias), duracao: String(sug.duracaoMinutos) } : { ...novo, procedimentoId: e.target.value });
+              }}
+            >
               <option value="">— escolha —</option>
               {cat.data?.procedimentos
                 .filter((p) => !d.protocolos.some((x) => x.procedimentoId === p.id))

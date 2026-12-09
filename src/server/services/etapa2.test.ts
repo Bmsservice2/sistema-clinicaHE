@@ -329,3 +329,15 @@ describe("Aplicação · folgas, falta e divisão das sessões", () => {
     expect([...r.ambiguos].sort()).toEqual(["antigo", "novo"]);
   });
 });
+
+describe("sugestão de protocolo pelo nome do procedimento", async () => {
+  const { sugestaoDeProtocolo } = await import("./aplicacao.js");
+  it("intervalos do levantamento", () => {
+    expect(sugestaoDeProtocolo("VITAMINA D 600.000 UI")?.intervaloDias).toBe(30);
+    expect(sugestaoDeProtocolo("Vitamina B12 (Metilcobalamina) 2500Mcg")?.intervaloDias).toBe(15);
+    expect(sugestaoDeProtocolo("Testo Enantato 250 mg")?.intervaloDias).toBe(15);
+    expect(sugestaoDeProtocolo("TIRZEPATIDA 20MG")?.intervaloDias).toBe(7);
+    expect(sugestaoDeProtocolo("Soroterapia")?.duracaoMinutos).toBe(60);
+    expect(sugestaoDeProtocolo("Consulta")).toBeNull();
+  });
+});

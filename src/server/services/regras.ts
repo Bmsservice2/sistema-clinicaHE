@@ -50,9 +50,9 @@ export const DEFINICOES = {
     padrao: 90,
   },
   "retorno.ciclo_dias": {
-    descricao: "Intervalo entre consultas do paciente em acompanhamento: o retorno vence esses dias depois da última consulta (A5). Confirmar com o Dr. João.",
+    descricao: "Intervalo entre consultas do paciente em acompanhamento: o retorno vence esses dias depois da última consulta (A5). Padrão 75 dias: \"a cada 2 a 3 meses\" (recepção, levantamento 28/10). Confirmar com o Dr. João.",
     schema: z.number().int().min(15).max(365),
-    padrao: 90,
+    padrao: 75,
   },
   "retorno.antecedencia_dias": {
     descricao: "Quantos dias antes do retorno vencer o paciente entra na lista do lembrete de retorno (A5).",
@@ -65,9 +65,9 @@ export const DEFINICOES = {
     padrao: 21.8,
   },
   "medicao.ticket_medio": {
-    descricao: "Ticket médio de uma consulta para medir faltas evitadas (A6). Vazio = valor da consulta.",
+    descricao: "Ticket médio de uma visita para medir faltas evitadas (A6). Padrão R$ 2.500: gasto médio por visita de R$ 2.500–3.000 (levantamento 28/10). Vazio = valor da consulta.",
     schema: z.number().min(0).nullable(),
-    padrao: null,
+    padrao: 2500,
   },
   "aplicacao.profissional_id": {
     descricao: "Agenda do MedX da enfermagem, onde o painel programa as sessões de aplicação (P1). Vazio = escolher na tela.",
@@ -130,9 +130,9 @@ export const DEFINICOES = {
     padrao: true,
   },
   "consulta.valor": {
-    descricao: "Valor da consulta conjunta (endócrino + nutrição), em reais. Confirmar com o Dr. João.",
+    descricao: "Valor da consulta conjunta (endócrino + nutrição), em reais. Padrão R$ 1.200 (citado na reunião de dores; faixa R$ 1.050–1.200 no levantamento de 28/10). Confirmar com o Dr. João.",
     schema: z.number().min(0).nullable(),
-    padrao: null,
+    padrao: 1200,
   },
   "consulta.duracao_minutos": {
     descricao: "Duração padrão da 1ª consulta para busca de horários livres.",
@@ -160,7 +160,7 @@ export const DEFINICOES = {
     descricao: "Como a clínica fala: tom, acolhimento, o que dizer na 1ª conversa. Aprovado pelo Dr. João (03/12).",
     schema: z.string().max(20_000),
     padrao:
-      "Tom acolhedor, direto e próximo, sem formalidade excessiva. A consulta é conjunta: endocrinologia com o Dr. João e nutrição no mesmo dia. Os exames são pedidos antes da 1ª consulta para o paciente chegar com tudo pronto. (Texto provisório: substituir pela versão aprovada pelo Dr. João.)",
+      "Tom acolhedor, direto e próximo, sem formalidade excessiva. Mensagens curtas: paciente lê pouco no WhatsApp. A consulta é conjunta: endocrinologia com o Dr. João e nutrição com a Dra. Renata no mesmo dia. Os exames são pedidos antes da 1ª consulta para o paciente chegar com tudo pronto — é o diferencial da clínica. Para garantir o horário, a reserva é confirmada com o sinal pelo Pix. Dúvida clínica, de exame ou de tratamento não se resolve por mensagem: acolha e convide para a consulta, onde o Dr. João avalia pessoalmente. (Texto provisório montado do levantamento de out–nov: substituir pela versão aprovada pelo Dr. João.)",
   },
   "reabordagem.automatica": {
     descricao: "Coloca em reabordagem, sozinho, quem teve objeção e sumiu e quem deixou o sinal expirar (cada envio ainda passa pela aprovação).",

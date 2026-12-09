@@ -279,8 +279,8 @@ export async function programarSessoes(
   if (!t || t.pacienteMedxId == null) throw new ErroAplicacao(404, "Tratamento não encontrado.");
   const [p] = await db.select().from(protocolos).where(eq(protocolos.procedimentoId, t.procedimentoId));
   if (!p) throw new ErroAplicacao(409, "Cadastre o intervalo deste protocolo antes de programar.");
-  const profissionalId = d.profissionalId ?? (await lerRegra(db, "aplicacao.profissional_id"));
-  if (!profissionalId) throw new ErroAplicacao(400, "Escolha a agenda da enfermagem (regra aplicacao.profissional_id).");
+  const profissionalId = d.profissionalId ?? (await agendaEnfermagem(db));
+  if (!profissionalId) throw new ErroAplicacao(400, "Escolha a agenda da enfermagem (regra aplicacao.profissional_id): nenhuma agenda do MedX com \"enfermagem\" no nome.");
   const agenda = await agendaDoTratamento(db, t);
   const a = andamento(t, p.intervaloDias, agenda, new Date());
   const qtd = Math.min(a.aProgramar, d.quantidade ?? a.aProgramar);
@@ -333,7 +333,7 @@ async function agendaDoTratamento(db: Db, t: { id: string; pacienteMedxId: numbe
   if (t.pacienteMedxId == null) return [];
   const [prots, enfermagemId, ativos, ag] = await Promise.all([
     db.select().from(protocolos),
-    lerRegra(db, "aplicacao.profissional_id"),
+    agendaEnfermagem(db),
     db.select().from(tratamentos).where(and(eq(tratamentos.pacienteMedxId, t.pacienteMedxId), eq(tratamentos.situacao, "em_andamento"))),
     db.select().from(agendamentos).where(eq(agendamentos.pacienteMedxId, t.pacienteMedxId)),
   ]);
@@ -360,7 +360,7 @@ export async function sugerirSessoes(
   const a = andamento(t, p.intervaloDias, await agendaDoTratamento(db, t), new Date());
   const qtd = Math.min(a.aProgramar, d.quantidade ?? a.aProgramar);
   const folga = { sabado: await lerRegra(db, "aplicacao.atende_sabado"), extras: await lerRegra(db, "agenda.feriados_extra") };
-  const profissionalId = d.profissionalId ?? (await lerRegra(db, "aplicacao.profissional_id"));
+  const profissionalId = d.profissionalId ?? (await agendaEnfermagem(db));
   const datas = datasUteis(new Date(d.primeira), d.intervaloDias ?? p.intervaloDias, qtd, folga);
   const out = [];
   for (const [i, x] of datas.entries()) {
@@ -417,12 +417,45 @@ export async function avisoDeFalta(db: Db, medx: MedxCliente | null, u: Usuario,
   return { conversaId: conv.id };
 }
 
+/**
+ * Agenda da enfermagem: a regra aplicacao.profissional_id, ou — vazia — a agenda do MedX cujo
+ * nome tem "enfermagem" com mais agendamentos (na clínica: "*ENFERMAGEM HE").
+ */
+export async function agendaEnfermagem(db: Db): Promise<number | null> {
+  const regra = await lerRegra(db, "aplicacao.profissional_id");
+  if (regra != null) return regra;
+  const [r] = await db
+    .select({ id: agendamentos.profissionalId, n: sql<number>`count(*)::int` })
+    .from(agendamentos)
+    .where(sql`${agendamentos.profissional} ilike '%enfermagem%' and ${agendamentos.profissionalId} is not null`)
+    .groupBy(agendamentos.profissionalId)
+    .orderBy(sql`count(*) desc`)
+    .limit(1);
+  return r?.id ?? null;
+}
+
+/**
+ * Sugestão para cadastrar um protocolo (pura), pelo nome do procedimento. Intervalos do
+ * levantamento com a clínica (sessão de 20/10): vitamina D 30 dias, metilcobalamina (B12) e
+ * testosterona 15 dias, tirzepatida semanal; soro ~1 h. Nº de sessões é padrão até o Dr. João definir.
+ */
+export function sugestaoDeProtocolo(nome: string): { sessoes: number; intervaloDias: number; duracaoMinutos: number } | null {
+  const n = nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/vitamina\s*d\b|\bvit\.?\s*d\b/.test(n)) return { sessoes: 6, intervaloDias: 30, duracaoMinutos: 15 };
+  if (/metilcobalamina|\bb12\b/.test(n)) return { sessoes: 6, intervaloDias: 15, duracaoMinutos: 15 };
+  if (/testo|cipionato|ciprionato|enantato|nandrolona/.test(n)) return { sessoes: 6, intervaloDias: 15, duracaoMinutos: 15 };
+  if (/tirzepatida|semaglutida|semaglutina/.test(n)) return { sessoes: 4, intervaloDias: 7, duracaoMinutos: 15 };
+  if (/soro|chronic|endovenos/.test(n)) return { sessoes: 10, intervaloDias: 7, duracaoMinutos: 60 };
+  if (/implante/.test(n)) return { sessoes: 1, intervaloDias: 180, duracaoMinutos: 30 };
+  return null;
+}
+
 // ───────────── P2 · fila da enfermagem ─────────────
 
 export async function filaEnfermagem(db: Db, agora = new Date()) {
   const [prots, enfermagemId, avisoFim, sinc] = await Promise.all([
     db.select().from(protocolos),
-    lerRegra(db, "aplicacao.profissional_id"),
+    agendaEnfermagem(db),
     lerRegra(db, "aplicacao.aviso_fim_restantes"),
     db.select().from(sincronizacoes).where(eq(sincronizacoes.chave, "aplicacao.tratamentos")),
   ]);
