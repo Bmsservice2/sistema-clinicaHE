@@ -267,3 +267,12 @@ describe("C5 · Pix a fornecedor", () => {
     expect(situacaoDoPayout({ status: "canceled", transactions: [{ id: "t", status: "canceled" }] })).toBe("cancelado");
   });
 });
+
+describe("ritmo do MedX dividido entre web e worker", () => {
+  it("a soma não passa do total", async () => {
+    const { ritmoMedx } = await import("./conectores.js");
+    expect(ritmoMedx(60, "web") + ritmoMedx(60, "worker")).toBe(60);
+    expect(ritmoMedx(60, "web")).toBe(20);
+    expect(ritmoMedx(60, "all")).toBe(60);
+  });
+});

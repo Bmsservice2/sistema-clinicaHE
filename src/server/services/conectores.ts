@@ -9,12 +9,23 @@ import { GmailCliente } from "../connectors/gmail/cliente.js";
 import { MercadoPagoCliente } from "../connectors/mercadopago/cliente.js";
 import { WhatsappCliente } from "../connectors/whatsapp/cliente.js";
 
+/**
+ * Limite de chamadas ao MedX por processo (pura). Em produção o site (web) e as rotinas (worker)
+ * rodam em containers separados, cada um com seu contador: o limite total é dividido — 1/3 para
+ * as telas, 2/3 para as leituras em lote — para a soma nunca passar de MEDX_MAX_RPM.
+ */
+export function ritmoMedx(total: number, papel: string) {
+  if (papel === "web") return Math.max(5, Math.floor(total / 3));
+  if (papel === "worker") return Math.max(5, total - Math.floor(total / 3));
+  return total;
+}
+
 export type NomeConector = "medx" | "whatsapp" | "claude" | "mercadopago" | "email" | "backup";
 
 /** Monta os conectores que têm credencial. Os demais ficam null e aparecem como "não configurado" no S12. */
 export function criarConectores(env: Env, db: Db) {
   const medx = env.MEDX_INTEGRATION_TOKEN
-    ? new MedxCliente({ baseUrl: env.MEDX_BASE_URL, integrationToken: env.MEDX_INTEGRATION_TOKEN, maxPorMinuto: env.MEDX_MAX_RPM })
+    ? new MedxCliente({ baseUrl: env.MEDX_BASE_URL, integrationToken: env.MEDX_INTEGRATION_TOKEN, maxPorMinuto: ritmoMedx(env.MEDX_MAX_RPM, env.APP_ROLE) })
     : null;
   return {
     medx,
