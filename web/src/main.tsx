@@ -137,7 +137,7 @@ function Painel({ eu }: { eu: Eu }) {
       <main className="conteudo" key={loc.pathname}>
         <header className="barra-topo">
           <form className="busca-topo" onSubmit={buscar} role="search">
-            <input placeholder="Buscar paciente, conversa…" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar paciente ou conversa" />
+            <input placeholder="Buscar conversa (nome ou telefone)…" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar conversa por nome ou telefone" />
             <button aria-label="Buscar">
               <Icone nome="busca" tamanho={18} />
             </button>

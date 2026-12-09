@@ -468,8 +468,8 @@ function Modelos({ podeEditar, podeAprovar }: { podeEditar: boolean; podeAprovar
                     <div className="duas-linhas">{m.corpo}</div>
                   </td>
                   <td>
-                    <span className={`pilula ${m.statusMeta === "APPROVED" ? "p-verde" : m.statusMeta === "REJECTED" ? "p-vermelho" : "p-amarelo"}`}>
-                      {m.statusMeta === "APPROVED" ? "Aprovado" : m.statusMeta === "REJECTED" ? "Rejeitado" : "Em análise"}
+                    <span className={`pilula ${m.statusMeta === "APPROVED" ? "p-verde" : m.statusMeta === "REJECTED" ? "p-vermelho" : m.statusMeta ? "p-amarelo" : ""}`}>
+                      {m.statusMeta === "APPROVED" ? "Aprovado" : m.statusMeta === "REJECTED" ? "Rejeitado" : m.statusMeta ? "Em análise" : "Não enviado"}
                     </span>
                   </td>
                   <td>
