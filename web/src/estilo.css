@@ -402,3 +402,10 @@ button.link { background: none; border: 0; padding: 0; color: var(--ouro); curso
   .conteudo { padding: 0; border-radius: 0; background: #fff; }
   .cartao { box-shadow: none; break-inside: avoid; }
 }
+
+/* celular: tabela larga rola dentro do cartão em vez de alargar a página */
+@media (max-width: 860px) {
+  table.tabela { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+  .barra-lote > * { min-width: 0; max-width: 100%; }
+  .barra-lote select, .barra-lote input { max-width: 100%; }
+}
