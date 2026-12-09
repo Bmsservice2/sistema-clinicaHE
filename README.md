@@ -82,3 +82,14 @@ Gmail da caixa de cobranças, Mercado Pago e lançamento no MedX: ver [docs/fina
 ## MedX
 
 Contrato v1 conferido no swagger publicado em 30/11/2026 (78 rotas). Notas e diferenças em relação à referência de 16/11 em [docs/medx-api-v1.md](docs/medx-api-v1.md). O host `integracao-app.medx.med.br` precisa estar liberado na rede da VPS.
+
+## Demonstração (validação e treinamento)
+
+Dados fictícios para navegar por todas as telas sem MedX, WhatsApp nem Mercado Pago (nada é enviado):
+
+```bash
+DEMO_PERMITIDO=1 npm run demo -- carregar   # no terminal do container web, só na homologação
+npm run demo -- limpar                      # apaga só o que é demonstração
+```
+
+Pacientes com ID do MedX a partir de 9.900.000, telefones `5521999900xxx` e fornecedores/contas com "(demo)". Limpe antes de ligar o MedX real.

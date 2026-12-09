@@ -1,0 +1,193 @@
+/**
+ * Dados de demonstração para a validação e o treinamento (sem MedX, WhatsApp nem Mercado Pago).
+ * Tudo é fictício e marcado: pacientes com ID do MedX a partir de 9.900.000, telefones
+ * 5521999900xxx e fornecedores/contas com "(demo)". Nada é enviado a ninguém.
+ *
+ *   npm run demo -- carregar     (só roda com DEMO_PERMITIDO=1 ou fora de produção)
+ *   npm run demo -- limpar       (apaga só o que é demonstração)
+ */
+import { sql } from "drizzle-orm";
+import { db, sqlClient } from "../db/client.js";
+import { migrar } from "../db/migrate.js";
+import {
+  agendamentos,
+  cobrancas,
+  contasPagar,
+  conversas,
+  estoqueItens,
+  estoqueLotes,
+  estoqueSaldos,
+  fornecedores,
+  mensagens,
+  mpMovimentos,
+  objecoes,
+  pacientes,
+  posvenda,
+  protocolos,
+  rascunhos,
+  reativacaoContatos,
+  retornos,
+  tratamentos,
+} from "../db/schema.js";
+import { diaNaClinica } from "../lib/datas.js";
+import { montarLote } from "../services/lembretes.js";
+import { rotinaVagas } from "../services/vagas.js";
+
+const ID0 = 9_900_000;
+const TEL0 = 5521999900000;
+const DIA = 86400_000;
+const agora = Date.now();
+const em = (dias: number, hora = 9, min = 0) => {
+  const d = new Date(`${diaNaClinica(new Date(agora + dias * DIA))}T00:00:00-03:00`);
+  return new Date(d.getTime() + (hora * 60 + min) * 60_000);
+};
+
+const NOMES = ["Mariana Alves", "Rafael Souza", "Patrícia Gomes", "Lucas Ferreira", "Juliana Rocha", "Bruno Carvalho", "Camila Duarte", "Eduardo Lima", "Fernanda Castro", "Gustavo Pires"];
+
+async function limpar() {
+  await db.execute(sql`delete from mensagens where conversa_id in (select id from conversas where telefone like '55219999000%')`);
+  await db.execute(sql`delete from rascunhos where conversa_id in (select id from conversas where telefone like '55219999000%')`);
+  for (const t of ["lembretes", "retornos", "reativacao_contatos", "posvenda", "tratamentos", "baixas_dose", "lista_espera", "cobrancas"])
+    await db.execute(sql.raw(`delete from ${t} where paciente_medx_id >= ${ID0}`));
+  await db.execute(sql`delete from vagas where agendamento_medx_id >= ${ID0}`);
+  await db.execute(sql`delete from agendamentos where medx_id >= ${ID0}`);
+  await db.execute(sql`delete from consentimentos where telefone like '55219999000%'`);
+  await db.execute(sql`delete from conversas where telefone like '55219999000%'`);
+  await db.execute(sql`delete from pacientes where medx_id >= ${ID0}`);
+  await db.execute(sql`delete from pedido_itens where pedido_id in (select id from pedidos_compra where observacao = '(demo)')`);
+  await db.execute(sql`delete from pedidos_compra where observacao = '(demo)'`);
+  await db.execute(sql`delete from estoque_lotes where item_id >= ${ID0}`);
+  await db.execute(sql`delete from estoque_saldos where item_id >= ${ID0}`);
+  await db.execute(sql`delete from estoque_itens where item_id >= ${ID0}`);
+  await db.execute(sql`delete from protocolo_insumos where procedimento_id >= ${ID0}`);
+  await db.execute(sql`delete from protocolos where procedimento_id >= ${ID0}`);
+  await db.execute(sql`delete from mp_movimentos where chave like 'demo-%'`);
+  await db.execute(sql`delete from contas_pagar where fornecedor like '(demo)%'`);
+  await db.execute(sql`delete from fornecedores where nome like '(demo)%'`);
+  await db.execute(sql`delete from objecoes where origem = 'demo'`);
+  console.log("Dados de demonstração apagados.");
+}
+
+async function carregar() {
+  await limpar();
+  // Pacientes e conversas
+  const pacs = await db
+    .insert(pacientes)
+    .values(NOMES.map((nome, i) => ({ medxId: ID0 + i, nome, numeroFicha: 5000 + i, telefones: [String(TEL0 + i)], email: `demo${i}@exemplo.com`, origem: "demo", sincronizadoEm: new Date() })))
+    .returning();
+  const conv = async (i: number, d: { classificacao: string; fila?: "recepcao" | "comercial" | "clinico"; origem?: string; texto: string; rascunho?: string; minutos?: number }) => {
+    const quando = new Date(agora - (d.minutos ?? 20) * 60_000);
+    const [c] = await db
+      .insert(conversas)
+      .values({ telefone: String(TEL0 + i), nomeWhatsapp: NOMES[i]!.split(" ")[0], pacienteId: pacs[i]!.id, fila: d.fila ?? "recepcao", classificacao: d.classificacao, ultimaEntradaEm: quando, ultimaMensagemEm: quando, primeiroContatoEm: quando, janelaAte: new Date(quando.getTime() + DIA), naoLidas: 1, origem: d.origem ?? null })
+      .returning();
+    await db.insert(mensagens).values({ conversaId: c!.id, direcao: "entrada", tipo: "text", texto: d.texto, status: "recebida", em: quando });
+    if (d.rascunho) await db.insert(rascunhos).values({ conversaId: c!.id, modelo: "demo", textoIa: d.rascunho, baseUsada: { trechos: ["regra:voz"], encaminharDrJoao: false } });
+    return c!;
+  };
+  await conv(0, { classificacao: "contato_novo", origem: "anuncio", texto: "Oi! Vi o anúncio, como funciona a consulta?", rascunho: "Oi, Mariana! A consulta é conjunta: endocrinologia e nutrição no mesmo dia. Quer que eu veja os próximos horários?", minutos: 35 });
+  await conv(1, { classificacao: "objecao", fila: "comercial", origem: "instagram", texto: "Achei um pouco caro, vou pensar.", rascunho: "Entendo, Rafael. A consulta já inclui a nutrição no mesmo dia e o plano completo. Posso te mandar como funciona o acompanhamento?", minutos: 12 });
+  await conv(2, { classificacao: "agendamento", origem: "indicacao", texto: "Quero marcar para a semana que vem, de manhã.", minutos: 5 });
+  await conv(3, { classificacao: "clinico", fila: "clinico", texto: "Posso tomar a vitamina junto com o remédio da pressão?", minutos: 50 });
+
+  // Agenda: hoje, amanhã, D+2 (lote de lembretes), passado (medição) e enfermagem
+  const ag = (k: number, i: number, inicio: Date, status: number, tipo: string, prof = { id: ID0, nome: "Dr. João (demo)" }, extra: object = {}) => ({
+    medxId: ID0 + k,
+    pacienteMedxId: ID0 + i,
+    pacienteNome: NOMES[i],
+    profissionalId: prof.id,
+    profissional: prof.nome,
+    tipoNome: tipo,
+    inicio,
+    fim: new Date(inicio.getTime() + 60 * 60_000),
+    status,
+    statusNome: status === 0 ? "Desmarcado" : status === 11 ? "Finalizado" : status === 3 ? "Faltou" : "Agendado",
+    ...extra,
+  });
+  const enf = { id: ID0 + 1, nome: "Enfermagem (demo)" };
+  await db.insert(agendamentos).values([
+    ag(1, 4, em(0, 10), 2, "Retorno"),
+    ag(2, 5, em(0, 14), 1, "Consulta"),
+    ag(3, 6, em(1, 9), 1, "Retorno"),
+    ag(4, 7, em(2, 9), 7, "Retorno"),
+    ag(5, 8, em(2, 10), 6, "Consulta"),
+    ag(6, 9, em(2, 15), 0, "Retorno"), // desmarcado → vaga
+    ag(7, 4, em(-14, 9), 11, "Soroterapia", enf),
+    ag(8, 4, em(-7, 9), 11, "Soroterapia", enf),
+    ag(9, 4, em(0, 9), 1, "Soroterapia", enf),
+    ag(10, 6, em(-10, 10), 3, "Retorno"),
+    ag(11, 7, em(-20, 10), 11, "Retorno"),
+  ]);
+  await db.execute(sql`update agendamentos set atualizado_em_medx = now() where medx_id = ${ID0 + 6}`);
+
+  // Sinal: um aguardando, um pago
+  await db.insert(cobrancas).values([
+    { finalidade: "sinal_consulta", pacienteId: pacs[5]!.id, pacienteMedxId: ID0 + 5, pacienteNome: NOMES[5], agendamentoMedxId: ID0 + 2, valor: "140.00", status: "aguardando", expiraEm: new Date(agora + 6 * 3600_000), agendaInicio: em(0, 14), medxSituacao: "pre_reserva" },
+    { finalidade: "sinal_consulta", pacienteId: pacs[8]!.id, pacienteMedxId: ID0 + 8, pacienteNome: NOMES[8], agendamentoMedxId: ID0 + 5, valor: "140.00", status: "paga", pagaEm: new Date(agora - DIA), agendaInicio: em(2, 10), medxSituacao: "confirmada", confirmadaEm: new Date(agora - DIA) },
+  ]);
+
+  // Protocolo e tratamento
+  await db.insert(protocolos).values({ procedimentoId: ID0, nome: "Protocolo Soroterapia (demo)", sessoesPadrao: 8, intervaloDias: 7, duracaoMinutos: 40, tiposAgenda: ["Soroterapia"] });
+  await db.insert(tratamentos).values({ faturaMedxId: ID0, faturaItemId: 1, pacienteMedxId: ID0 + 4, pacienteNome: NOMES[4], procedimentoId: ID0, procedimento: "Protocolo Soroterapia (demo)", data: em(-15, 9), sessoes: 8, sessoesRealizadas: 1, valor: "4800.00" });
+
+  // Estoque: itens, histórico de saldo (consumo), lotes
+  const itens = [
+    { itemId: ID0, nome: "Soro fisiológico 500 ml (demo)", apresentacao: "bolsa", minimoMedx: "20", saldo: "12", abaixoDoMinimo: true, custoUnitario: "7.50" },
+    { itemId: ID0 + 1, nome: "Vitamina D 600.000 UI (demo)", apresentacao: "ampola", minimoMedx: "5", saldo: "0", abaixoDoMinimo: true, custoUnitario: "38.00", controlado: false },
+    { itemId: ID0 + 2, nome: "Seringa 3 ml (demo)", apresentacao: "unidade", minimoMedx: "50", saldo: "400", abaixoDoMinimo: false, custoUnitario: "0.45" },
+  ];
+  const [forn] = await db.insert(fornecedores).values({ nome: "(demo) Distribuidora Rio Med", contato: "Ana", telefone: "5521999990000", prazoEntregaDias: 5 }).returning();
+  await db.insert(estoqueItens).values(itens.map((i) => ({ ...i, fornecedorId: forn!.id, lidoEm: new Date() })));
+  const saldos = [];
+  for (let g = 1; g <= 14; g++) {
+    saldos.push({ itemId: ID0, dia: diaNaClinica(new Date(agora - g * DIA)), saldo: String(12 + g) });
+    saldos.push({ itemId: ID0 + 2, dia: diaNaClinica(new Date(agora - g * DIA)), saldo: String(400 + g * 10) });
+  }
+  await db.insert(estoqueSaldos).values(saldos).onConflictDoNothing();
+  await db.insert(estoqueLotes).values([
+    { itemId: ID0, lote: "SF88", validade: diaNaClinica(new Date(agora + 25 * DIA)), validadeTexto: "12/26", saldo: "10", sugeridoFefo: true },
+    { itemId: ID0, lote: "SF71", validade: diaNaClinica(new Date(agora - 5 * DIA)), validadeTexto: "11/26", saldo: "2", vencido: true },
+  ]);
+
+  // Financeiro: contas e relatório do Mercado Pago
+  await db.insert(contasPagar).values([
+    { origem: "manual", fornecedor: "(demo) Light Energia", valor: "612.40", vencimento: diaNaClinica(new Date(agora + 3 * DIA)), centro: "clinica", leitura: "manual", status: "a_pagar" },
+    { origem: "manual", fornecedor: "(demo) Distribuidora Rio Med", valor: "348.90", vencimento: diaNaClinica(new Date(agora + 6 * DIA)), centro: "clinica", leitura: "manual", status: "aprovada", aprovadaEm: new Date(), pixChaveTipo: "CNPJ", pixChave: "11222333000181" },
+    { origem: "manual", fornecedor: "(demo) Aluguel sala", valor: "4500.00", vencimento: diaNaClinica(new Date(agora - 2 * DIA)), centro: "socia", leitura: "manual", status: "paga", pagaEm: diaNaClinica(new Date(agora - 2 * DIA)), pagaComo: "manual", medxStatus: "nao_aplica" },
+  ]);
+  await db.insert(mpMovimentos).values([
+    { chave: "demo-1", data: new Date(agora - DIA), tipo: "pix_recebido", descricao: "Pix recebido (demo)", valor: "140.00", situacao: "conciliado" },
+    { chave: "demo-2", data: new Date(agora - DIA), tipo: "point", descricao: "Venda Point (demo)", valor: "980.00", situacao: "conciliado" },
+    { chave: "demo-3", data: new Date(agora - 2 * DIA), tipo: "outro", descricao: "Transferência sem identificação (demo)", valor: "-75.00", situacao: "divergente" },
+  ]);
+
+  // Reativação, retorno, pós-venda e objeções
+  await db.insert(reativacaoContatos).values([
+    { pacienteMedxId: ID0 + 9, pacienteId: pacs[9]!.id, nome: NOMES[9]!, telefone: String(TEL0 + 9), segmento: "A", prioridade: 120, ultimaConsultaEm: em(-150, 9) },
+    { pacienteMedxId: ID0 + 3, pacienteId: pacs[3]!.id, nome: NOMES[3]!, telefone: String(TEL0 + 3), segmento: "B", prioridade: 100_300, ultimaConsultaEm: em(-300, 9) },
+  ]);
+  await db.insert(retornos).values({ pacienteMedxId: ID0 + 7, ultimaConsultaEm: em(-20, 10), pacienteId: pacs[7]!.id, nome: NOMES[7]!, telefone: String(TEL0 + 7), devidoEm: diaNaClinica(new Date(agora + 5 * DIA)) });
+  await db.insert(posvenda).values([
+    { orcamentoMedxId: ID0, data: em(-10, 11), pacienteMedxId: ID0 + 4, pacienteNome: NOMES[4], profissional: "Dr. João (demo)", valor: "4800.00", situacao: "fechado", valorFechado: "4800.00", fechadoEm: em(-8, 11), itens: [{ procedimento: "Protocolo Soroterapia (demo)", quantidade: 1, valorTotal: 4800, sessoes: 8 }] },
+    { orcamentoMedxId: ID0 + 1, data: em(-6, 11), pacienteMedxId: ID0 + 7, pacienteNome: NOMES[7], profissional: "Dr. João (demo)", valor: "3600.00", situacao: "indicado", itens: [{ procedimento: "Protocolo Tirzepatida (demo)", quantidade: 1, valorTotal: 3600, sessoes: 12 }] },
+  ]);
+  await db.insert(objecoes).values({ categoria: "preco", gatilho: "Achei caro (demo)", proposta: "Entendo! A consulta já inclui endocrinologia e nutrição no mesmo dia e o plano completo. (texto de demonstração)", status: "aguarda_aprovacao", origem: "demo" });
+
+  // Derivados pelas próprias rotinas do painel
+  const lote = await montarLote(db, null, diaNaClinica(new Date(agora + 2 * DIA)));
+  const vagas = await rotinaVagas(db);
+  console.log(`Demonstração carregada: ${NOMES.length} pacientes, 4 conversas, 11 agendamentos, lote de lembretes (${lote.novos}), ${vagas.novas} vaga, estoque, contas, pós-venda.`);
+}
+
+const acao = process.argv[2];
+if (acao !== "carregar" && acao !== "limpar") {
+  console.error("Uso: npm run demo -- carregar | limpar");
+  process.exit(1);
+}
+if (acao === "carregar" && process.env.NODE_ENV === "production" && process.env.DEMO_PERMITIDO !== "1") {
+  console.error("Em produção, rode com DEMO_PERMITIDO=1 (só na homologação, antes de ligar o MedX real).");
+  process.exit(1);
+}
+await migrar(db);
+await (acao === "carregar" ? carregar() : limpar());
+await sqlClient.end();

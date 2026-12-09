@@ -16,7 +16,8 @@
     "usuario:admin": "node dist/server/scripts/criar-admin.js",
     "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "test": "vitest run",
-    "roteiro:md": "tsx scripts/roteiro-md.ts"
+    "roteiro:md": "tsx scripts/roteiro-md.ts",
+    "demo": "node dist/server/scripts/demo.js"
   },
   "repository": {
     "type": "git",
