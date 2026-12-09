@@ -20,7 +20,7 @@ import { rotinaVagas } from "../services/vagas.js";
 import { rotinaReabordagem } from "../services/reabordagem.js";
 import { montarBaseReativacao, rotinaReativacao } from "../services/reativacao.js";
 import { lancarNoMedx, lerCaixaDeCobrancas, sincronizarRelatorioMp } from "../services/financeiro.js";
-import { sincronizarAgenda } from "../services/sincronizacao.js";
+import { sincronizarAgenda, sincronizarContatos } from "../services/sincronizacao.js";
 import type { Contexto } from "../web/contexto.js";
 
 const TITULOS: Partial<Record<NomeFila, string>> = {
@@ -30,6 +30,7 @@ const TITULOS: Partial<Record<NomeFila, string>> = {
   [FILAS.iaClassificar]: "Claude · classificação",
   [FILAS.iaRascunhar]: "Claude · rascunho",
   [FILAS.medxSincAgenda]: "MedX · sincronização da agenda",
+  [FILAS.medxSincContatos]: "MedX · carga dos contatos",
   [FILAS.reativacaoBase]: "Reativação · montagem da base pelo MedX",
   [FILAS.agendaSinal]: "Agenda · conferência do sinal e confirmação no MedX",
   [FILAS.lembretesLote]: "Lembretes · montagem do lote do dia",
@@ -141,6 +142,10 @@ export async function iniciarWorker(ctx: Contexto) {
   await trabalhar(FILAS.medxSincAgenda, async () => {
     if (c.medx) await sincronizarAgenda(db, c.medx);
   });
+  await trabalhar(FILAS.medxSincContatos, async () => {
+    if (!c.medx) return;
+    console.log("[contatos]", await sincronizarContatos(db, c.medx));
+  });
   await trabalhar(FILAS.saudeConectores, () => verificarConectores(db, env, c));
   await trabalhar(FILAS.reativacaoBase, async () => {
     if (!c.medx) throw new Error("MedX não configurado: a base de reativação vem da agenda do MedX.");
@@ -194,6 +199,8 @@ export async function iniciarWorker(ctx: Contexto) {
   if (c.medx) await fila.schedule(FILAS.estoqueSinc, "50 7-21/2,23 * * *", {}, { tz });
   await fila.schedule(FILAS.reativacaoRotina, "20 7-21 * * *", {}, { tz });
   if (c.medx) await fila.schedule(FILAS.reativacaoBase, "30 2 * * *", {}, { tz });
+  // Contatos: recarga toda madrugada (6 mil contatos ≈ 1–2 min no ritmo do MedX).
+  if (c.medx) await fila.schedule(FILAS.medxSincContatos, "40 1 * * *", {}, { tz });
   if (c.gmail) await fila.schedule(FILAS.financeiroEmail, "*/30 7-20 * * *", {}, { tz });
   if (c.mercadopago) await fila.schedule(FILAS.financeiroPayouts, "*/10 * * * *", {}, { tz });
   if (c.mercadopago) await fila.schedule(FILAS.financeiroRelatorioMp, "0 7,13,19 * * *", {}, { tz });

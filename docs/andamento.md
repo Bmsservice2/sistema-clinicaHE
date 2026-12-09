@@ -13,13 +13,13 @@ Legenda: ✅ pronto e testado · 🟡 pronto, falta validar com credencial real 
 | B3 | Perfis, permissões e 2FA | ✅ | Argon2, TOTP obrigatório, bloqueio após 5 erros, troca de senha no 1º acesso, 5 perfis × 12 telas |
 | B4 | Fila de tarefas e auditoria | ✅ | pg-boss no Postgres, retentativa com espera crescente, exceção no S12 ao esgotar |
 | UX1 | Padrão visual e interativo | ✅ | Computador, tablet e celular (menu lateral recolhível) |
-| B11 | Backup e monitoramento | 🟡 | Saúde dos conectores a cada 5 min; backup diário pelo agendador do Coolify (configurar o bucket) |
+| B11 | Backup e monitoramento | ✅ | Saúde dos conectores a cada 5 min; backup diário do Postgres pelo agendador do Coolify no S3 e **conferência pelo painel**: lista o bucket (assinatura AWS SigV4 própria, validada com os vetores oficiais) e fica vermelho se o último backup tiver mais de 26 h, estiver vazio ou o bucket não responder. Falta criar o bucket e preencher `BACKUP_S3_*` no Coolify |
 | B10 | Base de regras escrita | 🟡 | 12 regras com validação e recomendações D1–D8; falta o texto da voz do Dr. João (03/12) |
-| B5 | Conector MedX v1 | 🟡 | Cliente completo e testado com respostas simuladas; trava de escrita só para pacientes de teste. Falta o token do usuário "Integração Painel" |
+| B5 | Conector MedX v1 | ✅ | Cliente completo; **conferido com o token real (só leitura, 04 e 09/12)** e ajustado às regras reais da API (`docs/medx-api-v1.md`); trava de escrita só para pacientes de teste. Falta pôr o token novo no Coolify e a 1ª gravação em paciente de teste |
 | B7 | Conector WhatsApp Cloud API | 🟡 | Webhook assinado testado de ponta a ponta (deduplicação, janela de 24 h, opt-out). Falta o número de teste da Meta |
 | B9 | Claude API e ficha de contexto | 🟡 | Classificação (Haiku 5.5) e rascunho (Sonnet 5.5, com fallback do servidor), custo registrado por chamada. Falta a chave |
 | B8 | Conector Mercado Pago | 🟡 | Orders API (Pix) e webhook assinado. Falta conferir com as credenciais de teste |
-| B6 | Sincronização com o MedX | 🟡 | Agenda (ontem → +30 dias) a cada 10 min; contatos pela busca por telefone. Carga inicial de contatos ⏳ |
+| B6 | Sincronização com o MedX | ✅ | Agenda (ontem → +30 dias) a cada 10 min; **carga dos contatos** (nome, ficha, telefones normalizados, e-mail, nascimento; sem CPF nem saúde) toda madrugada e pelo botão em Integrações — conferida no MedX real: 6.210 contatos, 5.013 com celular válido, ≈2 min; recarga só reescreve quem mudou |
 | S12 | Integrações e LGPD | ✅ | Status, travas de saída, fila de erros com reprocessar, indicadores de LGPD |
 
 ## Atendimento e etapas

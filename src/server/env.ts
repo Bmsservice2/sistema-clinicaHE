@@ -51,6 +51,14 @@ const schema = z.object({
   GMAIL_REFRESH_TOKEN: z.string().optional(),
 
   // Mercado Pago
+  // B11 · conferência do backup diário que o Coolify grava no S3 (só leitura/listagem).
+  BACKUP_S3_ENDPOINT: z.string().url().optional(),
+  BACKUP_S3_REGIAO: z.string().default("us-east-1"),
+  BACKUP_S3_BUCKET: z.string().optional(),
+  BACKUP_S3_PREFIXO: z.string().optional(),
+  BACKUP_S3_CHAVE: z.string().optional(),
+  BACKUP_S3_SEGREDO: z.string().optional(),
+  BACKUP_MAX_HORAS: z.coerce.number().default(26),
   MP_ACCESS_TOKEN: z.string().optional(),
   MP_WEBHOOK_SECRET: z.string().optional(),
   MP_COBRANCA: modo.default("desligado"),

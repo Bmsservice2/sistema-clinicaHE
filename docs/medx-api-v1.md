@@ -54,3 +54,8 @@ Retrato da clínica no dia: 4 profissionais; tipos Consulta, Retorno, Implante H
 - `GET /agenda/agendamentos/paciente/{id}`: janela de no máximo 31 dias (fim exclusivo).
 - Nenhum agendamento traz `procedimentoId` (0 de 95 na quinzena) e todos os itens de fatura vêm com `sessoesRealizadas = 0` e `sessoes` 0 ou 1. A agenda da enfermagem existe ("*ENFERMAGEM HE"); as aplicações aparecem pelos tipos Soroterapia, Injetável e Implante Hormonal.
 - O painel reconhece a sessão pelo tipo da agenda cadastrado no protocolo (tela Aplicações → Protocolos) e conta o comparecimento quando a baixa não existe. As sessões criadas pelo painel já vão com o `procedimentoId`.
+
+### Contatos (09/12/2026)
+
+- `GET /contatos/search` sem filtro lista todos: 6.210 contatos, `limit` até 100, cursor até o fim (≈2 min no ritmo de 50 req/min). 138 IDs negativos (preservados).
+- `ultimaConsultaInicio`/`ultimaConsultaFim` aceitam só data (`AAAA-MM-DD`, até 10 caracteres); `tipo` é um código de 0 a 9.

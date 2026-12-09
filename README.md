@@ -61,7 +61,7 @@ Mudou `src/server/db/schema.ts`? Gere a migração com `npm run db:generate -- -
 
 ## Deploy no Coolify (Nixpacks)
 
-1. **Postgres 17**: criar o recurso no Coolify e ligar o backup agendado (diário, 03:00) para o bucket S3 externo. Testar a restauração uma vez por mês (B11).
+1. **Postgres 17**: criar o recurso no Coolify e ligar o backup agendado (diário, 03:00) para o bucket S3 externo. Testar a restauração uma vez por mês (B11). Para o painel conferir o backup, preencher no app `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_PREFIXO`, `BACKUP_S3_REGIAO`, `BACKUP_S3_CHAVE` e `BACKUP_S3_SEGREDO` (chave **só de leitura** do bucket) e, se quiser, `BACKUP_MAX_HORAS` (padrão 26).
 2. **painel-web**: novo recurso a partir deste repositório, build pack *Nixpacks*, porta 3000, domínios `painel.<domínio>` e `hooks.<domínio>`, health check em `/api/saude`. Variáveis do `.env.example` com `APP_ROLE=web`.
 3. **painel-worker**: mesmo repositório e mesmas variáveis, `APP_ROLE=worker`, sem domínio.
 4. Primeiro administrador, no terminal do container web:

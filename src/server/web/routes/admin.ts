@@ -11,6 +11,7 @@ import {
   iaChamadas,
   integracoesStatus,
   perfilEnum,
+  sincronizacoes,
   usuarios,
 } from "../../db/schema.js";
 import { tokenAleatorio } from "../../lib/crypto.js";
@@ -113,7 +114,7 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
   app.get("/api/integracoes", { preHandler: exigir("integracoes:ler") }, async () => {
     const desde = new Date(Date.now() - 30 * 86400_000);
     const hoje = new Date(new Date().toLocaleDateString("en-CA", { timeZone: env.TZ_CLINICA }) + "T00:00:00-03:00");
-    const [status, abertas, iaHoje, optOuts, usuariosAtivos] = await Promise.all([
+    const [status, abertas, iaHoje, optOuts, usuariosAtivos, sincs] = await Promise.all([
       db.select().from(integracoesStatus),
       db.select().from(excecoes).where(eq(excecoes.status, "aberta")).orderBy(desc(excecoes.criadaEm)).limit(50),
       db
@@ -128,9 +129,11 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
         .select({ total: count(), com2fa: sql<number>`count(*) filter (where ${usuarios.totpAtivo})::int` })
         .from(usuarios)
         .where(eq(usuarios.ativo, true)),
+      db.select({ chave: sincronizacoes.chave, executadaEm: sincronizacoes.executadaEm, ok: sincronizacoes.ok, resumo: sincronizacoes.resumo }).from(sincronizacoes).orderBy(sincronizacoes.chave),
     ]);
     return {
-      modos: { medxEscrita: env.MEDX_ESCRITA, whatsappEnvio: env.WA_ENVIO, cobrancaPix: env.MP_COBRANCA },
+      modos: { medxEscrita: env.MEDX_ESCRITA, whatsappEnvio: env.WA_ENVIO, cobrancaPix: env.MP_COBRANCA, pixFornecedor: env.MP_PAYOUT },
+      sincronizacoes: sincs,
       conectores: status,
       excecoes: abertas,
       lgpd: {
@@ -168,6 +171,13 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
   });
 
   // ───────────── auditoria ─────────────
+
+  // B6 · carga dos contatos do MedX agora (normalmente toda madrugada).
+  app.post("/api/integracoes/medx/contatos", { preHandler: exigir("integracoes:ler") }, async (_req, reply) => {
+    if (!ctx.conectores.medx) return reply.code(503).send({ erro: "Configure o MedX." });
+    await fila.send(FILAS.medxSincContatos, {}, { singletonKey: "contatos", singletonSeconds: 120 });
+    return { ok: true };
+  });
 
   // I1 · ensaio cronometrado da volta ao manual (fica na auditoria).
   app.post("/api/manual/ensaio", { preHandler: exigir("integracoes:ler") }, async (req) => {

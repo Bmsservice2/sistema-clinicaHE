@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { agendamentos, sincronizacoes } from "../db/schema.js";
+import { agendamentos, pacientes, sincronizacoes } from "../db/schema.js";
+import { normalizarTelefone } from "../lib/telefone.js";
 import type { MedxCliente } from "../connectors/medx/cliente.js";
 import { STATUS_AGENDA, type AgendaDetalhe } from "../connectors/medx/tipos.js";
 
@@ -79,4 +80,48 @@ export async function gravarAgendamento(db: Db, a: AgendaDetalhe) {
       setWhere: sql`${agendamentos.versao} is distinct from excluded.versao or ${agendamentos.pacienteNome} is null`,
     })
     .returning({ id: agendamentos.medxId });
+}
+
+/**
+ * B6 · Carga (e recarga noturna) dos contatos do MedX no espelho local: nome, ficha, telefones
+ * normalizados, e-mail e nascimento — o que o atendimento, os lembretes e a reativação usam
+ * para achar o paciente pelo telefone. Não guarda CPF nem dados de saúde (LGPD: o mínimo).
+ * Só reescreve quem mudou.
+ */
+export async function sincronizarContatos(db: Db, medx: MedxCliente, progresso?: (lidos: number) => Promise<unknown>) {
+  let lidos = 0;
+  let gravados = 0;
+  let comCelular = 0;
+  for await (const c of medx.buscarContatos({ limit: 100 })) {
+    lidos++;
+    const tels = [...new Set([c.celular, c.telefoneResidencial, c.telefoneResidencialAlternativo].map(normalizarTelefone).filter((t): t is string => !!t))];
+    if (c.celular && normalizarTelefone(c.celular)) comCelular++;
+    const valores = {
+      nome: c.nome?.trim() || "Sem nome",
+      nomeSocial: c.nomeSocial?.trim() || null,
+      numeroFicha: c.numeroFicha ?? null,
+      telefones: tels,
+      email: c.email?.trim() || null,
+      nascimento: c.nascimento ? c.nascimento.slice(0, 10) : null,
+    };
+    const r = await db
+      .insert(pacientes)
+      .values({ medxId: c.id, ...valores, origem: "medx", sincronizadoEm: new Date() })
+      .onConflictDoUpdate({
+        target: pacientes.medxId,
+        set: { ...valores, sincronizadoEm: new Date(), atualizadoEm: new Date() },
+        setWhere: sql`${pacientes.nome} is distinct from excluded.nome or ${pacientes.telefones} is distinct from excluded.telefones
+          or ${pacientes.email} is distinct from excluded.email or ${pacientes.nomeSocial} is distinct from excluded.nome_social
+          or ${pacientes.numeroFicha} is distinct from excluded.numero_ficha or ${pacientes.nascimento} is distinct from excluded.nascimento`,
+      })
+      .returning({ id: pacientes.id });
+    if (r.length) gravados++;
+    if (lidos % 500 === 0) await progresso?.(lidos);
+  }
+  const resumo = `${lidos} contatos lidos (${comCelular} com celular), ${gravados} novos ou alterados`;
+  await db
+    .insert(sincronizacoes)
+    .values({ chave: "medx.contatos", executadaEm: new Date(), ok: true, resumo, valor: { lidos, gravados, comCelular } })
+    .onConflictDoUpdate({ target: sincronizacoes.chave, set: { executadaEm: new Date(), ok: true, resumo, valor: { lidos, gravados, comCelular } } });
+  return { lidos, gravados, comCelular };
 }

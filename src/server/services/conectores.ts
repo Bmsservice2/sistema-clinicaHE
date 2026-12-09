@@ -1,4 +1,5 @@
 import type { Db } from "../db/client.js";
+import { listarObjetos, situacaoBackup } from "../lib/s3.js";
 import { integracoesStatus } from "../db/schema.js";
 import type { Env } from "../env.js";
 import { ClaudeCliente } from "../connectors/claude/cliente.js";
@@ -83,6 +84,19 @@ export async function verificarConectores(db: Db, env: Env, c: Conectores) {
     checar("email", !!c.gmail, async () => {
       const p = await c.gmail!.perfil();
       return { caixa: p.emailAddress };
+    }),
+    // B11: o backup do Coolify chegou no bucket nas últimas N horas e não está vazio?
+    checar("backup", !!(env.BACKUP_S3_ENDPOINT && env.BACKUP_S3_BUCKET && env.BACKUP_S3_CHAVE && env.BACKUP_S3_SEGREDO), async () => {
+      const objs = await listarObjetos({
+        endpoint: env.BACKUP_S3_ENDPOINT!,
+        bucket: env.BACKUP_S3_BUCKET!,
+        prefixo: env.BACKUP_S3_PREFIXO,
+        cred: { chave: env.BACKUP_S3_CHAVE!, segredo: env.BACKUP_S3_SEGREDO!, regiao: env.BACKUP_S3_REGIAO },
+      });
+      const s = situacaoBackup(objs, env.BACKUP_MAX_HORAS);
+      const info = { ultimo: s.ultimo?.chave ?? null, em: s.ultimo?.modificadoEm ?? null, horas: s.horas, tamanhoMb: s.ultimo ? Math.round((s.ultimo.tamanho / 1048576) * 10) / 10 : null, arquivos: s.arquivos };
+      if (!s.emDia) throw new Error(s.ultimo ? `Último backup há ${s.horas} h (limite ${env.BACKUP_MAX_HORAS} h)${s.ultimo.tamanho ? "" : " e vazio"}: ${s.ultimo.chave}` : "Nenhum backup no bucket.");
+      return info;
     }),
   ]);
 }

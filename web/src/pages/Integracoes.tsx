@@ -19,7 +19,8 @@ interface Excecao {
   criadaEm: string;
 }
 interface Dados {
-  modos: { medxEscrita: string; whatsappEnvio: string; cobrancaPix: string };
+  modos: { medxEscrita: string; whatsappEnvio: string; cobrancaPix: string; pixFornecedor: string };
+  sincronizacoes: { chave: string; executadaEm: string | null; ok: boolean | null; resumo: string | null }[];
   conectores: Conector[];
   excecoes: Excecao[];
   lgpd: {
@@ -39,6 +40,18 @@ const NOMES: Record<string, string> = {
   mercadopago: "Mercado Pago",
   email: "Gmail · cobranças",
   backup: "Backup S3",
+};
+const LEITURAS: Record<string, string> = {
+  "medx.agenda": "MedX · agenda (a cada 10 min)",
+  "medx.contatos": "MedX · contatos (toda madrugada)",
+  "medx.estoque": "MedX · estoque e lotes",
+  "aplicacao.tratamentos": "MedX · tratamentos (faturas)",
+  posvenda: "MedX · orçamentos e faturas (pós-venda)",
+  "reativacao.base": "MedX · base de reativação e retornos",
+  "agenda.sinal": "Mercado Pago · conferência do sinal",
+  "lembretes.lote": "Lembretes · lote do dia",
+  "financeiro.email": "Gmail · contas de cobrança",
+  "mp.relatorios": "Mercado Pago · relatório de liberações",
 };
 const ORDEM = ["medx", "whatsapp", "claude", "mercadopago", "email", "backup"];
 
@@ -61,6 +74,10 @@ export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
   const verificar = useMutation({
     mutationFn: () => api("/api/integracoes/verificar", { corpo: {} }),
     onSuccess: () => setTimeout(() => qc.invalidateQueries({ queryKey: ["integracoes"] }), 4000),
+  });
+  const contatos = useMutation({
+    mutationFn: () => api("/api/integracoes/medx/contatos", { corpo: {} }),
+    onSuccess: () => setTimeout(() => qc.invalidateQueries({ queryKey: ["integracoes"] }), 8000),
   });
   const agir = useMutation({
     mutationFn: ({ id, acao }: { id: string; acao: string }) => api(`/api/excecoes/${id}/${acao}`, { corpo: {} }),
@@ -94,6 +111,7 @@ export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
               ["Gravação no MedX", d.modos.medxEscrita],
               ["Envio pelo WhatsApp", d.modos.whatsappEnvio],
               ["Cobrança Pix", d.modos.cobrancaPix],
+              ["Pix a fornecedor", d.modos.pixFornecedor],
             ] as const
           ).map(([rotulo, modo]) => (
             <div key={rotulo} style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -104,6 +122,32 @@ export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
         <div className="mudo" style={{ marginTop: 8, fontSize: 12 }}>
           Antes de 22/12 nada sai para paciente. "Só teste" libera apenas pacientes e números de teste. Alteradas pelas variáveis do Coolify.
         </div>
+      </div>
+
+      <div className="cartao" style={{ marginBottom: 14 }}>
+        <div className="barra-lote">
+          <h3 style={{ margin: 0 }}>Leituras automáticas</h3>
+          {porNome.get("medx")?.ok && (
+            <button className="botao" disabled={contatos.isPending || contatos.isSuccess} onClick={() => contatos.mutate()}>
+              {contatos.isSuccess ? "Carga dos contatos pedida" : "Carregar contatos do MedX agora"}
+            </button>
+          )}
+        </div>
+        {d.sincronizacoes.length === 0 ? (
+          <div className="mudo">Nenhuma leitura rodou ainda.</div>
+        ) : (
+          <ul className="lista-simples">
+            {d.sincronizacoes.map((x) => (
+              <li key={x.chave}>
+                <div style={{ minWidth: 0 }}>
+                  <b style={{ fontSize: 13 }}>{LEITURAS[x.chave] ?? x.chave}</b>
+                  <div className="mudo" style={{ fontSize: 12 }}>{x.resumo ?? "—"}</div>
+                </div>
+                <span className={`pilula ${x.ok === false ? "p-vermelho" : "p-cinza"}`}>{x.executadaEm ? dataHora(x.executadaEm) : "—"}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="kpis">
