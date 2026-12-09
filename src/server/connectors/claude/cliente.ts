@@ -63,26 +63,31 @@ export interface UsoIa {
   stopReason: string | null;
 }
 
-// US$ por milhão de tokens (tabela oficial conferida em 16/11/2026).
+// US$ por milhão de tokens (tabela oficial conferida em 09/12/2026). Cache: gravar 1,25×, ler 0,1×.
 const PRECOS: Record<string, { entrada: number; saida: number }> = {
   "claude-sonnet-5-5": { entrada: 2, saida: 10 },
-  "claude-haiku-5-5": { entrada: 0.1, saida: 0.5 },
   "claude-haiku-4-5": { entrada: 1, saida: 5 },
   "claude-opus-5-5": { entrada: 4, saida: 20 },
 };
 
-function uso(modelo: string, u: Anthropic.Messages.Usage | Anthropic.Beta.Messages.BetaUsage, inicio: number, stop: string | null): UsoIa {
-  const p = PRECOS[modelo] ?? { entrada: 0, saida: 0 };
+/** Custo em US$ de uma chamada (pura). Modelo fora da tabela conta pelo preço do Opus, para não subestimar. */
+export function custoUsd(modelo: string, u: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }) {
+  const p = PRECOS[modelo] ?? PRECOS["claude-opus-5-5"]!;
   const lidos = u.cache_read_input_tokens ?? 0;
   const gravados = u.cache_creation_input_tokens ?? 0;
-  const custo = (u.input_tokens * p.entrada + gravados * p.entrada * 1.25 + lidos * p.entrada * 0.1 + u.output_tokens * p.saida) / 1e6;
+  return Number(((u.input_tokens * p.entrada + gravados * p.entrada * 1.25 + lidos * p.entrada * 0.1 + u.output_tokens * p.saida) / 1e6).toFixed(6));
+}
+
+function uso(modelo: string, u: Anthropic.Messages.Usage | Anthropic.Beta.Messages.BetaUsage, inicio: number, stop: string | null): UsoIa {
+  const lidos = u.cache_read_input_tokens ?? 0;
+  const gravados = u.cache_creation_input_tokens ?? 0;
   return {
     modelo,
     tokensEntrada: u.input_tokens,
     tokensSaida: u.output_tokens,
     tokensCacheLidos: lidos,
     tokensCacheGravados: gravados,
-    custoUsd: Number(custo.toFixed(6)),
+    custoUsd: custoUsd(modelo, u),
     duracaoMs: Date.now() - inicio,
     stopReason: stop,
   };
@@ -92,6 +97,17 @@ export class IaRecusou extends Error {
   constructor(public usoIa: UsoIa) {
     super("A IA recusou gerar este texto; a atendente responde manualmente.");
     this.name = "IaRecusou";
+  }
+}
+
+/** O gasto do dia já chegou no limite da regra ia.limite_diario_usd: a chamada nem sai. */
+export class IaSemOrcamento extends Error {
+  constructor(
+    public gastoUsd: number,
+    public limiteUsd: number,
+  ) {
+    super(`Limite diário da IA atingido (US$ ${gastoUsd.toFixed(2)} de US$ ${limiteUsd.toFixed(2)}). Volta amanhã ou a direção aumenta a regra ia.limite_diario_usd.`);
+    this.name = "IaSemOrcamento";
   }
 }
 
@@ -108,11 +124,14 @@ export class ClaudeCliente {
   constructor(
     apiKey: string,
     private modelos: { classificacao: string; rascunho: string },
+    /** Conferência antes de cada chamada paga (limite diário). Lança IaSemOrcamento. */
+    private antes: () => Promise<void> = async () => {},
   ) {
     this.client = new Anthropic({ apiKey, maxRetries: 2 });
   }
 
   async classificar(args: { turnos: Turno[] }): Promise<{ resultado: Classificacao; uso: UsoIa }> {
+    await this.antes();
     const inicio = Date.now();
     const r = await this.client.messages.parse({
       model: this.modelos.classificacao,
@@ -142,6 +161,7 @@ export class ClaudeCliente {
     classificacao?: Classificacao | null;
     instrucao?: string | null;
   }): Promise<{ resultado: Rascunho; uso: UsoIa }> {
+    await this.antes();
     const inicio = Date.now();
     const fichaTxt = Object.entries(args.ficha)
       .map(([k, v]) => `- ${k}: ${v}`)
@@ -181,6 +201,7 @@ export class ClaudeCliente {
    * só a voz e as regras da clínica. O texto ainda passa pela aprovação do Dr. João.
    */
   async sugerirRespostaObjecao(args: { base: string; categoria: string; gatilho: string; atual?: string | null }): Promise<{ texto: string; uso: UsoIa }> {
+    await this.antes();
     const inicio = Date.now();
     const r = await this.client.beta.messages.parse({
       model: this.modelos.rascunho,
@@ -216,6 +237,7 @@ export class ClaudeCliente {
     base: string;
     contatos: { ref: string; primeiroNome: string; ultimaConsulta: string | null; segmento: "A" | "B" | "C" }[];
   }): Promise<{ linhas: Map<string, string>; uso: UsoIa }> {
+    await this.antes();
     const inicio = Date.now();
     const r = await this.client.beta.messages.parse({
       model: this.modelos.rascunho,
@@ -247,6 +269,7 @@ export class ClaudeCliente {
     texto: string;
     anexos: { nome: string; tipo: string; base64: string }[];
   }): Promise<{ resultado: ContaExtraida; uso: UsoIa }> {
+    await this.antes();
     const inicio = Date.now();
     const blocos: Anthropic.Messages.ContentBlockParam[] = [];
     for (const a of args.anexos) {
@@ -270,10 +293,19 @@ export class ClaudeCliente {
     return { resultado: r.parsed_output, uso: u };
   }
 
-  /** Saúde do conector sem gastar tokens. */
+  /**
+   * Saúde do conector sem gastar tokens: a chave vale e os dois modelos existem.
+   * Não confere saldo — crédito zerado só aparece na 1ª chamada (erro 400 registrado em ia_chamadas).
+   */
   async saude() {
-    const m = await this.client.models.retrieve(this.modelos.rascunho);
-    return { modelo: m.id };
+    const [r, c] = await Promise.all([this.client.models.retrieve(this.modelos.rascunho), this.client.models.retrieve(this.modelos.classificacao)]);
+    return { rascunho: r.id, classificacao: c.id };
+  }
+
+  /** Conta os tokens de entrada (gratuito) — usado no teste de instalação para estimar custo. */
+  async contarTokens(texto: string) {
+    const r = await this.client.messages.countTokens({ model: this.modelos.rascunho, messages: [{ role: "user", content: texto }] });
+    return r.input_tokens;
   }
 }
 

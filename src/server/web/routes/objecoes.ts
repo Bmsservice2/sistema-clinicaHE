@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
-import { IaRecusou } from "../../connectors/claude/cliente.js";
+import { IaRecusou, IaSemOrcamento } from "../../connectors/claude/cliente.js";
 import { iaChamadas } from "../../db/schema.js";
 import { montarBase } from "../../services/ia.js";
 import {
@@ -128,6 +128,7 @@ export function rotasObjecoes(app: FastifyInstance, ctx: Contexto) {
       return { texto };
     } catch (e) {
       if (e instanceof IaRecusou) return reply.code(422).send({ erro: "A IA não sugeriu texto para esta objeção." });
+      if (e instanceof IaSemOrcamento) return reply.code(429).send({ erro: e.message });
       req.log.error(e);
       return reply.code(502).send({ erro: "A IA não respondeu agora. Tente de novo." });
     }

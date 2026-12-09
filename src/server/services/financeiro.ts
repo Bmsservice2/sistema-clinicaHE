@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import { auditar, type Ator } from "../auditoria.js";
 import type { Db } from "../db/client.js";
 import { cobrancas, contasPagar, emailsLidos, iaChamadas, mpMovimentos, sincronizacoes } from "../db/schema.js";
-import type { ClaudeCliente, ContaExtraida, UsoIa } from "../connectors/claude/cliente.js";
+import { IaSemOrcamento, type ClaudeCliente, type ContaExtraida, type UsoIa } from "../connectors/claude/cliente.js";
 import type { EmailCobranca, GmailCliente } from "../connectors/gmail/cliente.js";
 import { EscritaBloqueada, type EscritaMedx } from "../connectors/medx/escrita.js";
 import type { MercadoPagoCliente } from "../connectors/mercadopago/cliente.js";
@@ -178,6 +178,7 @@ export async function lerCaixaDeCobrancas(db: Db, gmail: GmailCliente, claude: C
       }
       await db.insert(emailsLidos).values({ emailId: id, assunto: e.assunto.slice(0, 200), remetente: e.remetente.slice(0, 200), ehCobranca: resultado.eh_cobranca, contaId });
     } catch (err) {
+      if (err instanceof IaSemOrcamento) break; // o e-mail fica para a próxima leitura
       await db.insert(emailsLidos).values({ emailId: id, erro: String(err).slice(0, 300) }).onConflictDoNothing();
     }
   }

@@ -151,6 +151,11 @@ export const DEFINICOES = {
       .refine((v) => !v.some((c) => (CAMPOS_BLOQUEADOS as readonly string[]).includes(c)), "campo bloqueado"),
     padrao: CAMPOS_PADRAO,
   },
+  "ia.limite_diario_usd": {
+    descricao: "Teto de gasto com a Claude API por dia (US$, somado em ia_chamadas). Ao chegar nele as chamadas param até o dia seguinte e o painel segue sem IA. 0 = IA pausada.",
+    schema: z.number().min(0).max(1000),
+    padrao: 5,
+  },
   "voz.dr_joao": {
     descricao: "Como a clínica fala: tom, acolhimento, o que dizer na 1ª conversa. Aprovado pelo Dr. João (03/12).",
     schema: z.string().max(20_000),

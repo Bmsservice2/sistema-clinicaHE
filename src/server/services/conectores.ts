@@ -3,6 +3,7 @@ import { listarObjetos, situacaoBackup } from "../lib/s3.js";
 import { integracoesStatus } from "../db/schema.js";
 import type { Env } from "../env.js";
 import { ClaudeCliente } from "../connectors/claude/cliente.js";
+import { garantirOrcamentoIa } from "./iaOrcamento.js";
 import { MedxCliente } from "../connectors/medx/cliente.js";
 import { EscritaMedx } from "../connectors/medx/escrita.js";
 import { GmailCliente } from "../connectors/gmail/cliente.js";
@@ -35,7 +36,9 @@ export function criarConectores(env: Env, db: Db) {
         ? new WhatsappCliente({ graphVersion: env.WA_GRAPH_VERSION, phoneNumberId: env.WA_PHONE_NUMBER_ID, accessToken: env.WA_ACCESS_TOKEN })
         : null,
     claude: env.ANTHROPIC_API_KEY
-      ? new ClaudeCliente(env.ANTHROPIC_API_KEY, { classificacao: env.CLAUDE_MODELO_CLASSIFICACAO, rascunho: env.CLAUDE_MODELO_RASCUNHO })
+      ? new ClaudeCliente(env.ANTHROPIC_API_KEY, { classificacao: env.CLAUDE_MODELO_CLASSIFICACAO, rascunho: env.CLAUDE_MODELO_RASCUNHO }, () =>
+          garantirOrcamentoIa(db),
+        )
       : null,
     mercadopago: env.MP_ACCESS_TOKEN ? new MercadoPagoCliente({ accessToken: env.MP_ACCESS_TOKEN, baseUrl: env.MP_BASE_URL }) : null,
     gmail:

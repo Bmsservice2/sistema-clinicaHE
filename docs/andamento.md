@@ -17,7 +17,7 @@ Legenda: ✅ pronto e testado · 🟡 pronto, falta validar com credencial real 
 | B10 | Base de regras escrita | 🟡 | 12 regras com validação e recomendações D1–D8; falta o texto da voz do Dr. João (03/12) |
 | B5 | Conector MedX v1 | ✅ | Cliente completo; **conferido com o token real (só leitura, 04 e 09/12)** e ajustado às regras reais da API (`docs/medx-api-v1.md`); trava de escrita só para pacientes de teste. Falta pôr o token novo no Coolify e a 1ª gravação em paciente de teste |
 | B7 | Conector WhatsApp Cloud API | 🟡 | Webhook assinado testado de ponta a ponta (deduplicação, janela de 24 h, opt-out). Falta o número de teste da Meta |
-| B9 | Claude API e ficha de contexto | 🟡 | Classificação (Haiku 5.5) e rascunho (Sonnet 5.5, com fallback do servidor), custo registrado por chamada. Falta a chave |
+| B9 | Claude API e ficha de contexto | 🟡 | Classificação (Haiku 4.5) e rascunho (Sonnet 5.5, com fallback do servidor), custo registrado por chamada, limite diário (`ia.limite_diario_usd`), teste `npm run ia:teste` (docs/claude-api.md). Falta crédito e chave no Console |
 | B8 | Conector Mercado Pago | 🟡 | Orders API (Pix) e webhook assinado. Falta conferir com as credenciais de teste |
 | B6 | Sincronização com o MedX | ✅ | Agenda (ontem → +30 dias) a cada 10 min; **carga dos contatos** (nome, ficha, telefones normalizados, e-mail, nascimento; sem CPF nem saúde) toda madrugada e pelo botão em Integrações — conferida no MedX real: 6.210 contatos, 5.013 com celular válido, ≈2 min; recarga só reescreve quem mudou |
 | S12 | Integrações e LGPD | ✅ | Status, travas de saída, fila de erros com reprocessar, indicadores de LGPD |

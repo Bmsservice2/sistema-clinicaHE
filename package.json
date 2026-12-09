@@ -17,7 +17,8 @@
     "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "test": "vitest run",
     "roteiro:md": "tsx scripts/roteiro-md.ts",
-    "demo": "node dist/server/scripts/demo.js"
+    "demo": "node dist/server/scripts/demo.js",
+    "ia:teste": "node dist/server/scripts/ia-teste.js"
   },
   "repository": {
     "type": "git",

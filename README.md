@@ -93,3 +93,7 @@ npm run demo -- limpar                      # apaga só o que é demonstração
 ```
 
 Pacientes com ID do MedX a partir de 9.900.000, telefones `5521999900xxx` e fornecedores/contas com "(demo)". Limpe antes de ligar o MedX real.
+
+## Claude API
+
+Passo a passo do Console (conta, crédito, limite, chave) e travas de gasto em [docs/claude-api.md](docs/claude-api.md). Depois da chave no Coolify: `npm run ia:teste` (grátis) e `npm run ia:teste -- --chamar` (≈ US$ 0,01).

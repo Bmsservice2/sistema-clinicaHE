@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
-import { IaRecusou } from "../../connectors/claude/cliente.js";
+import { IaRecusou, IaSemOrcamento } from "../../connectors/claude/cliente.js";
 import { lerLinhaDigitavel } from "../../lib/boleto.js";
 import { FILAS } from "../../queue/fila.js";
 import {
@@ -86,6 +86,7 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
       return { id: conta?.id, leitura: conta?.leitura, lidoPorIa: !!conectores.claude };
     } catch (e) {
       if (e instanceof IaRecusou) return reply.code(422).send({ erro: "A IA não conseguiu ler o arquivo. Cadastre à mão." });
+      if (e instanceof IaSemOrcamento) return reply.code(429).send({ erro: `${e.message} Cadastre à mão.` });
       return tratar(reply, e);
     }
   });

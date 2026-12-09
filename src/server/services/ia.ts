@@ -2,7 +2,7 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { auditar } from "../auditoria.js";
 import type { Db } from "../db/client.js";
 import { conversas, iaChamadas, mensagens, objecoes, pacientes, rascunhos } from "../db/schema.js";
-import { IaRecusou, type Classificacao, type ClaudeCliente, type Turno, type UsoIa } from "../connectors/claude/cliente.js";
+import { IaRecusou, IaSemOrcamento, type Classificacao, type ClaudeCliente, type Turno, type UsoIa } from "../connectors/claude/cliente.js";
 import { BLOCOS_PARA_IA, montarFicha } from "../connectors/claude/ficha.js";
 import type { MedxCliente } from "../connectors/medx/cliente.js";
 import { FILAS, type Fila } from "../queue/fila.js";
@@ -75,6 +75,7 @@ export async function classificarMensagem(db: Db, fila: Fila, claude: ClaudeClie
       await fila.send(FILAS.iaRascunhar, { conversaId: conv.id, mensagemId, classificacao: resultado });
     }
   } catch (e) {
+    if (e instanceof IaSemOrcamento) return; // sem chamada, sem custo: a conversa segue sem classificação
     await registrar(db, "classificar", conv.id, e instanceof IaRecusou ? e.usoIa : null, { erro: String(e) });
     if (!(e instanceof IaRecusou)) throw e;
   }
@@ -145,6 +146,7 @@ export async function gerarRascunho(
     if (resultado.encaminhar_dr_joao) await db.update(conversas).set({ fila: "clinico" }).where(eq(conversas.id, conv.id));
     return r ?? null;
   } catch (e) {
+    if (e instanceof IaSemOrcamento) return null;
     await registrar(db, "rascunhar", conv.id, e instanceof IaRecusou ? e.usoIa : null, { camposFicha: Object.keys(ficha), erro: String(e) });
     if (e instanceof IaRecusou) return null;
     throw e;

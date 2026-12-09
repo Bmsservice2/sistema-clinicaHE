@@ -42,7 +42,7 @@ const schema = z.object({
 
   // Claude API
   ANTHROPIC_API_KEY: z.string().optional(),
-  CLAUDE_MODELO_CLASSIFICACAO: z.string().default("claude-haiku-5-5"),
+  CLAUDE_MODELO_CLASSIFICACAO: z.string().default("claude-haiku-4-5"),
   CLAUDE_MODELO_RASCUNHO: z.string().default("claude-sonnet-5-5"),
 
   // Gmail (caixa de cobranças, só leitura)
