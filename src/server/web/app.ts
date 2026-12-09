@@ -22,6 +22,12 @@ import { rotasWebhooks } from "./routes/webhooks.js";
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
+declare module "fastify" {
+  interface FastifyInstance {
+    rotasRegistradas: { metodo: string; url: string }[];
+  }
+}
+
 export async function criarApp(ctx: Contexto) {
   const app = Fastify({
     logger: { level: ctx.env.NODE_ENV === "production" ? "info" : "debug", redact: ["req.headers.cookie", "req.headers.authorization"] },
@@ -39,6 +45,13 @@ export async function criarApp(ctx: Contexto) {
       done(new ErroHttp(400, "JSON inválido"), undefined);
     }
   });
+
+  // Lista das rotas registradas (usada no teste de segurança: nenhuma rota da API fica aberta).
+  const rotas: { metodo: string; url: string }[] = [];
+  app.addHook("onRoute", (r) => {
+    for (const m of [r.method].flat()) if (m !== "HEAD") rotas.push({ metodo: m, url: r.url });
+  });
+  app.decorate("rotasRegistradas", rotas);
 
   await app.register(helmet, {
     contentSecurityPolicy: {
