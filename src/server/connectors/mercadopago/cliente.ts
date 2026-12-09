@@ -56,6 +56,15 @@ export interface OrderPix {
   };
 }
 
+export type TipoChavePix = "CPF" | "CNPJ" | "EMAIL" | "PHONE" | "EVP";
+
+export interface Payout {
+  id: string;
+  external_reference?: string;
+  status: string; // created · pending · in_process · completed · canceled
+  transactions?: { id: string; status?: string; status_detail?: string; amount?: { value: string | number }; external_reference?: string }[];
+}
+
 export class MercadoPagoErro extends Error {
   constructor(
     public status: number,
@@ -74,13 +83,14 @@ export class MercadoPagoCliente {
     return this.o.baseUrl ?? "https://api.mercadopago.com";
   }
 
-  private async chamar<R>(metodo: "GET" | "POST", rota: string, corpo?: unknown, chaveIdem?: string): Promise<R> {
+  private async chamar<R>(metodo: "GET" | "POST", rota: string, corpo?: unknown, chaveIdem?: string, extras: Record<string, string> = {}): Promise<R> {
     const res = await (this.o.fetch ?? fetch)(`${this.base}${rota}`, {
       method: metodo,
       headers: {
         authorization: `Bearer ${this.o.accessToken}`,
         "content-type": "application/json",
         ...(chaveIdem ? { "X-Idempotency-Key": chaveIdem } : {}),
+        ...extras,
       },
       body: corpo ? JSON.stringify(corpo) : undefined,
       signal: AbortSignal.timeout(20_000),
@@ -88,6 +98,39 @@ export class MercadoPagoCliente {
     const j = await res.json().catch(() => null);
     if (!res.ok) throw new MercadoPagoErro(res.status, j);
     return j as R;
+  }
+
+  /**
+   * C5 · Pix de saída (Payouts, POST /v1/payouts). Em teste vai com `X-enforce-signature: false`
+   * e `X-test-token: true`. Em produção o Mercado Pago exige a assinatura do corpo
+   * (`X-signature`) com o par de chaves entregue na habilitação: `assinar` precisa existir.
+   */
+  criarPayout(a: {
+    externalReference: string;
+    chaveIdem: string;
+    descricao: string;
+    valor: number;
+    pix: { tipo: TipoChavePix; chave: string };
+    notificationUrl?: string;
+    teste: boolean;
+    assinar?: (corpo: string) => string;
+  }) {
+    const corpo = {
+      external_reference: a.externalReference,
+      description: a.descricao,
+      ...(a.notificationUrl ? { config: { notification_url: a.notificationUrl } } : {}),
+      transactions: [
+        { external_reference: a.externalReference, type: "pix", pix: { type: a.pix.tipo, chave: a.pix.chave }, amount: { currency: "BRL", value: Number(a.valor.toFixed(2)) }, description: a.descricao },
+      ],
+    };
+    const extras: Record<string, string> = a.teste
+      ? { "X-enforce-signature": "false", "X-test-token": "true" }
+      : { "X-enforce-signature": "true", "X-signature": a.assinar!(JSON.stringify(corpo)) };
+    return this.chamar<Payout>("POST", "/v1/payouts", corpo, a.chaveIdem, extras);
+  }
+
+  payout(id: string) {
+    return this.chamar<Payout>("GET", `/v1/payouts/${encodeURIComponent(id)}`);
   }
 
   /** Cria a cobrança Pix. `chave` = id local da cobrança (idempotência). */

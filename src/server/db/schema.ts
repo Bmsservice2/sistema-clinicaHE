@@ -930,6 +930,16 @@ export const contasPagar = pgTable(
     aprovadaEm: ts(),
     pagaEm: date(),
     pagaComo: text(), // conciliacao_mp | manual | payout
+    // C5 · Pix ao fornecedor pela API Payouts
+    pixChaveTipo: text(), // CPF · CNPJ · EMAIL · PHONE · EVP
+    pixChave: text(),
+    payoutId: text(),
+    /** enviado · processando · pago · falhou · cancelado */
+    payoutStatus: text(),
+    payoutDetalhe: text(),
+    payoutTentativas: integer().notNull().default(0),
+    payoutEnviadoEm: ts(),
+    payoutEnviadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
     movimentoId: uuid(),
     medxStatus: text(), // pendente | lancada | bloqueada | falhou | nao_aplica
     medxOperacaoId: uuid(),

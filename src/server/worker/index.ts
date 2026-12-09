@@ -11,6 +11,8 @@ import { rotinaSinal } from "../services/agenda.js";
 import { montarLote, rotinaLembretes } from "../services/lembretes.js";
 import { rotinaPosvenda } from "../services/posvenda.js";
 import { sincronizarEstoque } from "../services/estoque.js";
+import { conferirPayouts } from "../services/payout.js";
+import { lerRegra } from "../services/regras.js";
 import { sincronizarTratamentos } from "../services/aplicacao.js";
 import { rotinaBaixas } from "../services/baixaDose.js";
 import { rotinaRetornos } from "../services/retornos.js";
@@ -37,6 +39,7 @@ const TITULOS: Partial<Record<NomeFila, string>> = {
   [FILAS.financeiroEmail]: "Financeiro · leitura do e-mail de cobranças",
   [FILAS.financeiroMedx]: "Financeiro · lançamento da conta paga no MedX",
   [FILAS.financeiroRelatorioMp]: "Financeiro · relatório do Mercado Pago",
+  [FILAS.financeiroPayouts]: "Financeiro · conferência do Pix a fornecedor",
 };
 
 export async function iniciarWorker(ctx: Contexto) {
@@ -154,6 +157,13 @@ export async function iniciarWorker(ctx: Contexto) {
     if (!c.mercadopago) return;
     console.log("[financeiro] mercado pago", await sincronizarRelatorioMp(db, c.mercadopago, (id) => fila.send(FILAS.financeiroMedx, { contaId: id })));
   });
+  await trabalhar(FILAS.financeiroPayouts, async () => {
+    if (!c.mercadopago) return;
+    const r = await conferirPayouts(db, c.mercadopago, async (id) => {
+      if (await lerRegra(db, "financeiro.lancar_medx_automatico")) await fila.send(FILAS.financeiroMedx, { contaId: id });
+    });
+    if (r.pagas) console.log("[financeiro] Pix a fornecedor pagos", r.pagas);
+  });
   await trabalhar(FILAS.reativacaoRotina, async () => {
     const r = await rotinaReativacao(db);
     if (r.agendaram) console.log("[reativacao]", r);
@@ -185,6 +195,7 @@ export async function iniciarWorker(ctx: Contexto) {
   await fila.schedule(FILAS.reativacaoRotina, "20 7-21 * * *", {}, { tz });
   if (c.medx) await fila.schedule(FILAS.reativacaoBase, "30 2 * * *", {}, { tz });
   if (c.gmail) await fila.schedule(FILAS.financeiroEmail, "*/30 7-20 * * *", {}, { tz });
+  if (c.mercadopago) await fila.schedule(FILAS.financeiroPayouts, "*/10 * * * *", {}, { tz });
   if (c.mercadopago) await fila.schedule(FILAS.financeiroRelatorioMp, "0 7,13,19 * * *", {}, { tz });
   await fila.send(FILAS.saudeConectores, {}, { singletonKey: "saude", singletonSeconds: 30 });
 

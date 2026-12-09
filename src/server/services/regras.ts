@@ -177,6 +177,11 @@ export const DEFINICOES = {
     schema: z.number().int().nullable(),
     padrao: null,
   },
+  "financeiro.payout_limite": {
+    descricao: "Valor máximo de um Pix a fornecedor enviado pelo painel (C5). Acima disso, pagar pelo app do Mercado Pago.",
+    schema: z.number().min(0).max(1_000_000),
+    padrao: 5000,
+  },
   "financeiro.lancar_medx_automatico": {
     descricao: "Lançar no MedX assim que a conta (centro clínica) for marcada como paga.",
     schema: z.boolean(),

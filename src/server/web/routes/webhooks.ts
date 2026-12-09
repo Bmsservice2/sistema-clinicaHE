@@ -35,6 +35,13 @@ export function rotasWebhooks(app: FastifyInstance, ctx: Contexto) {
     return reply.code(200).send();
   });
 
+  // C5 · aviso de mudança no Pix a fornecedor: não confia no corpo, só antecipa a conferência
+  // (o status vale depois de consultado em GET /v1/payouts/{id}).
+  app.post("/webhooks/mercadopago/payouts", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (_req, reply) => {
+    await fila.send(FILAS.financeiroPayouts, {}, { singletonKey: "payouts", singletonSeconds: 30 });
+    return reply.code(200).send();
+  });
+
   app.post("/webhooks/mercadopago", async (req, reply) => {
     const q = req.query as Record<string, string | undefined>;
     const corpo = (req.body as { data?: { id?: string }; type?: string; action?: string }) ?? {};

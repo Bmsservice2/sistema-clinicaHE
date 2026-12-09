@@ -244,7 +244,7 @@ export async function aprovarPagamento(db: Db, ator: Ator & { tipo: "usuario" },
   await auditar(db, ator, "financeiro.pagamento_aprovado", { entidade: "conta", entidadeId: id, dados: { valor: c.valor } });
 }
 
-export async function marcarPaga(db: Db, ator: Ator, id: string, pagaEm: string, como: "manual" | "conciliacao_mp", movimentoId?: string | null) {
+export async function marcarPaga(db: Db, ator: Ator, id: string, pagaEm: string, como: "manual" | "conciliacao_mp" | "payout", movimentoId?: string | null) {
   const c = await carregar(db, id);
   if (c.status === "paga") return c;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(pagaEm)) throw new ErroFinanceiro(400, "Data de pagamento inválida.");
@@ -454,6 +454,26 @@ export async function conciliar(db: Db, ator: Ator) {
         await db.update(mpMovimentos).set({ situacao: "conciliado", contaId: conta.id, tipo: "conta_paga" }).where(eq(mpMovimentos.id, m.id));
         pagas.push(conta.id);
         conciliados++;
+        continue;
+      }
+      // Pix já pago pelo painel (C5): a saída do relatório só confirma.
+      const [viaPix] = await db
+        .select()
+        .from(contasPagar)
+        .where(
+          and(
+            eq(contasPagar.status, "paga"),
+            eq(contasPagar.pagaComo, "payout"),
+            sql`${contasPagar.movimentoId} is null`,
+            eq(contasPagar.valor, Math.abs(valor).toFixed(2)),
+            sql`${contasPagar.pagaEm} between (${dia}::date - interval '5 days') and (${dia}::date + interval '2 days')`,
+          ),
+        )
+        .limit(1);
+      if (viaPix) {
+        await db.update(contasPagar).set({ movimentoId: m.id }).where(eq(contasPagar.id, viaPix.id));
+        await db.update(mpMovimentos).set({ situacao: "conciliado", contaId: viaPix.id, tipo: "conta_paga" }).where(eq(mpMovimentos.id, m.id));
+        conciliados++;
       }
     }
   }
@@ -516,6 +536,13 @@ export async function painelFinanceiro(db: Db, f: { status?: string; centro?: st
         assunto: contasPagar.assunto,
         remetente: contasPagar.remetente,
         temArquivo: sql<boolean>`${contasPagar.arquivo} is not null`,
+        pixChaveTipo: contasPagar.pixChaveTipo,
+        pixChave: contasPagar.pixChave,
+        payoutStatus: contasPagar.payoutStatus,
+        payoutDetalhe: contasPagar.payoutDetalhe,
+        payoutEnviadoEm: contasPagar.payoutEnviadoEm,
+        // Sugestão: a última chave Pix usada para o mesmo fornecedor.
+        chaveSugerida: sql<string | null>`(select x.pix_chave from contas_pagar x where lower(x.fornecedor) = lower(${contasPagar.fornecedor}) and x.pix_chave is not null order by x.atualizada_em desc limit 1)`,
       })
       .from(contasPagar)
       .where(filtros.length ? and(...filtros) : undefined)

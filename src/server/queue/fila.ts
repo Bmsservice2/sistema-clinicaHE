@@ -23,6 +23,7 @@ export const FILAS = {
   financeiroEmail: "financeiro.email",
   financeiroMedx: "financeiro.lancar-medx",
   financeiroRelatorioMp: "financeiro.relatorio-mp",
+  financeiroPayouts: "financeiro.payouts",
   saudeConectores: "sistema.saude-conectores",
   limpeza: "sistema.limpeza",
   falhas: "sistema.falhas",

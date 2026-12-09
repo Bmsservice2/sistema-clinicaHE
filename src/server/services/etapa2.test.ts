@@ -246,3 +246,24 @@ describe("S11 · horas liberadas", () => {
     expect(horasLiberadas({})).toBe(0);
   });
 });
+
+describe("C5 · Pix a fornecedor", () => {
+  it("reconhece a chave Pix", async () => {
+    const { lerChavePix } = await import("./payout.js");
+    expect(lerChavePix("529.982.247-25")).toEqual({ tipo: "CPF", chave: "52998224725" });
+    expect(lerChavePix("11.222.333/0001-81")).toEqual({ tipo: "CNPJ", chave: "11222333000181" });
+    expect(lerChavePix("Financeiro@Distribuidora.com.br")).toEqual({ tipo: "EMAIL", chave: "financeiro@distribuidora.com.br" });
+    expect(lerChavePix("(21) 98888-7777")).toEqual({ tipo: "PHONE", chave: "+5521988887777" });
+    expect(lerChavePix("123e4567-e89b-12d3-a456-426614174000")?.tipo).toBe("EVP");
+    expect(lerChavePix("111.111.111-11")).toBeNull();
+    expect(lerChavePix("abc")).toBeNull();
+  });
+  it("situação pelo retorno do Mercado Pago", async () => {
+    const { situacaoDoPayout } = await import("./payout.js");
+    expect(situacaoDoPayout({ status: "created", transactions: [{ id: "t", status: "created" }] })).toBe("processando");
+    expect(situacaoDoPayout({ status: "in_process", transactions: [{ id: "t", status: "processed", status_detail: "approved" }] })).toBe("pago");
+    expect(situacaoDoPayout({ status: "completed", transactions: [{ id: "t", status: "success", status_detail: "accredited" }] })).toBe("pago");
+    expect(situacaoDoPayout({ status: "completed", transactions: [{ id: "t", status: "rejected" }] })).toBe("falhou");
+    expect(situacaoDoPayout({ status: "canceled", transactions: [{ id: "t", status: "canceled" }] })).toBe("cancelado");
+  });
+});

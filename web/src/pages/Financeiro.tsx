@@ -23,6 +23,12 @@ interface Conta {
   assunto: string | null;
   remetente: string | null;
   temArquivo: boolean;
+  pixChaveTipo: string | null;
+  pixChave: string | null;
+  payoutStatus: "enviado" | "processando" | "pago" | "falhou" | "cancelado" | null;
+  payoutDetalhe: string | null;
+  payoutEnviadoEm: string | null;
+  chaveSugerida: string | null;
 }
 interface Painel {
   hoje: string;
@@ -33,6 +39,7 @@ interface Painel {
   divergencias: { id: string; data: string; tipo: string; descricao: string | null; valor: number }[];
   sincronizacao: { email: { em: string; resumo: string } | null; mercadoPago: { em: string; resumo: string } | null };
   conectores: { email: boolean; ia: boolean; mercadoPago: boolean; medx: boolean };
+  modoPayout: "desligado" | "somente_teste" | "liberado";
 }
 
 const reais = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
@@ -232,7 +239,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
                         {aberta === c.id && (
                           <tr>
                             <td colSpan={5} style={{ background: "#fbf4e6" }}>
-                              <EditorConta conta={c} pode={pode} hoje={d.hoje} recarregar={recarregar} />
+                              <EditorConta conta={c} pode={pode} hoje={d.hoje} recarregar={recarregar} modoPayout={d.modoPayout} />
                             </td>
                           </tr>
                         )}
@@ -428,7 +435,8 @@ function NovaConta({ fechar, criada }: { fechar: () => void; criada: (id: string
   );
 }
 
-function EditorConta({ conta: c, pode, hoje, recarregar }: { conta: Conta; pode: (p: string) => boolean; hoje: string; recarregar: () => void }) {
+function EditorConta({ conta: c, pode, hoje, recarregar, modoPayout }: { conta: Conta; pode: (p: string) => boolean; hoje: string; recarregar: () => void; modoPayout: Painel["modoPayout"] }) {
+  const [chave, setChave] = useState(c.pixChave ?? c.chaveSugerida ?? "");
   const [v, setV] = useState<Record<string, string>>({
     fornecedor: c.fornecedor,
     descricao: c.descricao ?? "",
@@ -469,9 +477,16 @@ function EditorConta({ conta: c, pode, hoje, recarregar }: { conta: Conta; pode:
         <CamposConta v={v} set={(k, val) => setV((x) => ({ ...x, [k]: val }))} />
       ) : (
         <div className="mudo" style={{ marginBottom: 8 }}>
-          {c.status === "paga" ? `Paga em ${dataBr(c.pagaEm)} (${c.pagaComo === "conciliacao_mp" ? "baixada pelo relatório do Mercado Pago" : "marcada à mão"}).` : "Conta cancelada."}{" "}
+          {c.status === "paga" ? `Paga em ${dataBr(c.pagaEm)} (${c.pagaComo === "conciliacao_mp" ? "baixada pelo relatório do Mercado Pago" : c.pagaComo === "payout" ? "Pix enviado pelo painel" : "marcada à mão"}).` : "Conta cancelada."}{" "}
           {c.medxStatus && (MEDX[c.medxStatus] ?? c.medxStatus)}
           {c.medxErro && <div style={{ fontSize: 12 }}>{c.medxErro}</div>}
+        </div>
+      )}
+      {c.payoutStatus && c.status !== "paga" && (
+        <div className={`aviso ${c.payoutStatus === "falhou" || c.payoutStatus === "cancelado" ? "erro" : "info"}`} style={{ marginBottom: 8 }}>
+          Pix ao fornecedor: <b>{{ enviado: "enviado, aguardando o Mercado Pago", processando: "em processamento", pago: "pago", falhou: "não saiu", cancelado: "cancelado" }[c.payoutStatus]}</b>
+          {c.payoutDetalhe ? ` · ${c.payoutDetalhe}` : ""}
+          {(c.payoutStatus === "falhou" || c.payoutStatus === "cancelado") && " · confira a chave e tente de novo, ou pague pelo app."}
         </div>
       )}
       <div className="acoes-linha" style={{ marginTop: 6 }}>
@@ -481,9 +496,30 @@ function EditorConta({ conta: c, pode, hoje, recarregar }: { conta: Conta; pode:
           </button>
         )}
         {c.status === "a_pagar" && pode("financeiro:aprovar") && (
-          <button className="botao primario" onClick={() => fazer(`/api/financeiro/contas/${c.id}/aprovar`, {}, "Pagamento aprovado. Pague pelo app do Mercado Pago; a baixa vem pelo relatório.")}>
+          <button className="botao primario" onClick={() => fazer(`/api/financeiro/contas/${c.id}/aprovar`, {}, "Pagamento aprovado. Pague pelo botão Pagar via Pix (quando ligado) ou pelo app do Mercado Pago; a baixa vem sozinha.")}>
             Aprovar pagamento
           </button>
+        )}
+        {c.status === "aprovada" && pode("financeiro:aprovar") && modoPayout !== "desligado" && !["enviado", "processando", "pago"].includes(c.payoutStatus ?? "") && (
+          <span className="linha-instrucao" style={{ marginTop: 0 }}>
+            <input aria-label="Chave Pix do fornecedor" placeholder="chave Pix do fornecedor" value={chave} onChange={(e) => setChave(e.target.value)} style={{ flex: "0 0 230px" }} />
+            {chave.trim() && chave.trim() !== c.pixChave && (
+              <button className="botao" onClick={() => fazer(`/api/financeiro/contas/${c.id}/chave-pix`, { chave }, "Chave Pix salva.")}>
+                Salvar chave
+              </button>
+            )}
+            {c.pixChave && chave.trim() === c.pixChave && (
+              <button
+                className="botao primario"
+                onClick={() =>
+                  confirm(`Enviar Pix de ${reais(c.valor)} para ${c.fornecedor} (chave ${c.pixChaveTipo} ${c.pixChave})?${modoPayout === "somente_teste" ? "\n\nAmbiente de teste do Mercado Pago: nenhum dinheiro sai." : ""}`) &&
+                  fazer(`/api/financeiro/contas/${c.id}/pagar-pix`, {}, "Pix enviado ao Mercado Pago. A baixa vem sozinha quando ele confirmar.")
+                }
+              >
+                Pagar via Pix
+              </button>
+            )}
+          </span>
         )}
         {(c.status === "a_pagar" || c.status === "aprovada") && pode("financeiro:aprovar") && (
           <span className="linha-instrucao" style={{ marginTop: 0 }}>

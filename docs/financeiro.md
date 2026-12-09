@@ -9,7 +9,14 @@
 | C2 · fila e calendário | Contas abertas por vencimento, separadas clínica × sócia; próximos 30 dias; contas vencendo aparecem no Início de quem cuida do financeiro. | — |
 | C3 · conciliação | Relatório de liberações do Mercado Pago (CSV): importado 3× ao dia pela API ou enviado à mão. Pix com a referência de uma cobrança do painel = sinal conciliado; cartão = Point; saída com o mesmo valor de uma conta aberta (vencimento −5/+10 dias) = conta paga; tarifa e saque são ignorados; o resto vira divergência. | Token do Mercado Pago (conta PJ) |
 | C4 · lançamento no MedX | Conta da clínica paga → `criar_lancamento` no MedX com a data de pagamento (prévia → execução). Contas da sócia não entram no MedX. Respeita `MEDX_ESCRITA`. | Token do MedX, `MEDX_ESCRITA=liberado`, regras `financeiro.medx_subgrupo_id` e `financeiro.medx_conta_id` |
-| C5 · aprovação | A Dra. Renata (direção) aprova o pagamento; o pagamento é feito no app do Mercado Pago e a baixa vem pela conciliação. O Pix automático pela API Payouts liga quando a conta PJ for liberada para isso (item da lista de corte). | Conta PJ com Payouts |
+| C5 · aprovação e Pix a fornecedor | A direção aprova; depois, com a chave Pix do fornecedor (sugerida pela última conta do mesmo fornecedor), "Pagar via Pix" envia pela API Payouts do Mercado Pago (`POST /v1/payouts`, idempotente, limite da regra `financeiro.payout_limite`). A cada 10 min, e quando chega o aviso em `/webhooks/mercadopago/payouts`, o painel consulta `GET /v1/payouts/{id}`: pago → conta paga → lançamento no MedX (C4); falhou → aviso na conta para tentar de novo. A saída do relatório concilia com a conta paga por Pix. Boleto continua no app (a API só faz Pix e transferência). | Conta PJ com Payouts habilitado e `MP_PAYOUT` |
+
+## Pix a fornecedor (C5) · `MP_PAYOUT`
+
+- `desligado` (padrão): o botão não aparece; pagar pelo app do Mercado Pago.
+- `somente_teste`: envia com `X-enforce-signature: false` e `X-test-token: true` (ambiente de teste do Mercado Pago, nenhum dinheiro sai). Testado de ponta a ponta com um Mercado Pago simulado em 09/12.
+- `liberado`: **bloqueado até a habilitação**. Em produção o Mercado Pago exige o cabeçalho `X-signature` (corpo assinado com o par de chaves entregue na habilitação dos Payouts); a documentação pública não descreve o algoritmo. Com a especificação em mãos, falta só implementar a função `assinar` no conector (`criarPayout`) e tirar o bloqueio em `pagarViaPix`.
+- Pré-requisitos: conta PJ com Payouts habilitado e saldo na conta. Referência: [Payouts · Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/payouts/overview).
 
 ## Gmail da caixa de cobranças (D7)
 

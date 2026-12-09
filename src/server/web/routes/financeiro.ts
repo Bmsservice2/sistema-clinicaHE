@@ -17,6 +17,7 @@ import {
   painelFinanceiro,
   registrarConta,
 } from "../../services/financeiro.js";
+import { definirChavePix, pagarViaPix } from "../../services/payout.js";
 import { lerRegra } from "../../services/regras.js";
 import { atorDe, exigir, type Contexto } from "../contexto.js";
 
@@ -52,6 +53,7 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
     return {
       ...(await painelFinanceiro(db, q)),
       conectores: { email: !!conectores.gmail, ia: !!conectores.claude, mercadoPago: !!conectores.mercadopago, medx: !!conectores.medx },
+      modoPayout: ctx.env.MP_PAYOUT,
     };
   });
 
@@ -101,6 +103,26 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
     try {
       await aprovarPagamento(db, atorDe(req), id(req));
       return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  // C5 · chave Pix do fornecedor e envio do Pix pelo painel (API Payouts).
+  app.post("/api/financeiro/contas/:id/chave-pix", aprova, async (req, reply) => {
+    try {
+      const { chave } = z.object({ chave: z.string().min(3).max(120) }).parse(req.body);
+      return await definirChavePix(db, atorDe(req), id(req), chave);
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/financeiro/contas/:id/pagar-pix", aprova, async (req, reply) => {
+    try {
+      const r = await pagarViaPix(db, { env: ctx.env, mp: conectores.mercadopago }, req.usuario!, id(req), req.ip);
+      await fila.send(FILAS.financeiroPayouts, {}, { startAfter: 20, singletonKey: "payouts", singletonSeconds: 20 });
+      return r;
     } catch (e) {
       return tratar(reply, e);
     }
