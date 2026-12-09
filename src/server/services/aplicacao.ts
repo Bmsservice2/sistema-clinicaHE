@@ -45,7 +45,32 @@ export function sessoesDoItem(item: { sessoes?: number | null; quantidade: numbe
   return Math.max(1, padrao ?? 0, medx, item.quantidade > 1 ? item.quantidade : 0);
 }
 
-/** Andamento do tratamento (puro). */
+const normal = (t: string | null | undefined) =>
+  (t ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .trim();
+
+/**
+ * O agendamento é sessão deste protocolo? (pura) Pelo procedimento ligado (sessões criadas pelo
+ * painel); sem procedimento — como o MedX registra hoje —, pelo tipo da agenda cadastrado no
+ * protocolo ou, quando o paciente só tem esse tratamento, pela agenda da enfermagem.
+ */
+export function ehSessaoDoProtocolo(
+  a: { procedimentoId: number | null; tipoNome: string | null; profissionalId: number | null },
+  p: { procedimentoId: number; tiposAgenda: string[] },
+  opts: { enfermagemId: number | null; unicoTratamento: boolean },
+) {
+  if (a.procedimentoId != null) return a.procedimentoId === p.procedimentoId;
+  if (a.tipoNome && p.tiposAgenda.some((t) => normal(t) === normal(a.tipoNome))) return true;
+  return opts.unicoTratamento && opts.enfermagemId != null && a.profissionalId === opts.enfermagemId;
+}
+
+/**
+ * Andamento do tratamento (puro). Sessão feita = a maior contagem entre a baixa do MedX
+ * (`sessoesRealizadas`) e o comparecimento na agenda; a diferença é a baixa que faltou.
+ */
 export function andamento(
   t: { sessoes: number; sessoesRealizadas: number; data: Date },
   intervaloDias: number,
@@ -54,11 +79,13 @@ export function andamento(
 ) {
   const feitas = agenda.filter((a) => COMPARECEU.includes(a.status)).sort((a, b) => b.inicio.getTime() - a.inicio.getTime());
   const futuras = agenda.filter((a) => a.status !== 0 && !COMPARECEU.includes(a.status) && a.inicio > agora).sort((a, b) => a.inicio.getTime() - b.inicio.getTime());
-  const restantes = Math.max(0, t.sessoes - t.sessoesRealizadas);
+  const feitasTotal = Math.max(t.sessoesRealizadas, feitas.length);
+  const restantes = Math.max(0, t.sessoes - feitasTotal);
   const ultima = feitas[0]?.inicio ?? null;
   const proximaEsperada = restantes > 0 ? new Date((ultima ?? t.data).getTime() + (ultima ? intervaloDias : 0) * DIA) : null;
   const aProgramar = Math.max(0, restantes - futuras.length);
   return {
+    feitas: feitasTotal,
     restantes,
     programadas: futuras.length,
     aProgramar,
@@ -80,8 +107,13 @@ export function datasDasSessoes(primeira: Date, intervaloDias: number, quantidad
 
 export const listarProtocolos = (db: Db) => db.select().from(protocolos).orderBy(asc(protocolos.nome));
 
-export async function salvarProtocolo(db: Db, u: Usuario, d: { procedimentoId: number; nome: string; sessoesPadrao?: number | null; intervaloDias: number; duracaoMinutos?: number; ativo?: boolean }) {
+export async function salvarProtocolo(
+  db: Db,
+  u: Usuario,
+  d: { procedimentoId: number; nome: string; sessoesPadrao?: number | null; intervaloDias: number; duracaoMinutos?: number; ativo?: boolean; tiposAgenda?: string[] },
+) {
   const valores = {
+    ...(d.tiposAgenda ? { tiposAgenda: [...new Set(d.tiposAgenda.map((t) => t.trim()).filter(Boolean))].slice(0, 10) } : {}),
     nome: d.nome.trim(),
     sessoesPadrao: d.sessoesPadrao ?? null,
     intervaloDias: d.intervaloDias,
@@ -113,7 +145,9 @@ export async function sincronizarTratamentos(db: Db, medx: MedxCliente, agora = 
   const faturas: FaturaResumo[] = [];
   for (let ini = inicio; ini < fim; ini = new Date(ini.getTime() + 89 * DIA)) {
     const ate = new Date(Math.min(ini.getTime() + 89 * DIA, fim.getTime()));
-    for await (const f of medx.faturas({ dataInicio: isoBrasilia(ini), dataFim: isoBrasilia(ate), tipo: "fatura" })) if (!/cancel/i.test(f.status ?? "")) faturas.push(f);
+    // Janelas encostadas: a fatura do dia da borda pode vir nas duas.
+    for await (const f of medx.faturas({ dataInicio: isoBrasilia(ini), dataFim: isoBrasilia(ate), tipo: "fatura" }))
+      if (!/cancel/i.test(f.status ?? "") && !faturas.some((x) => x.id === f.id)) faturas.push(f);
   }
   const emAndamento = await db.selectDistinct({ id: tratamentos.faturaMedxId }).from(tratamentos).where(eq(tratamentos.situacao, "em_andamento"));
   const resumo = new Map(faturas.map((f) => [f.id, f]));
@@ -165,7 +199,18 @@ export async function sincronizarTratamentos(db: Db, medx: MedxCliente, agora = 
       }
     }
   }
-  const texto = `${faturas.length} faturas lidas · ${gravados} tratamentos atualizados · ${lidosAgenda} agendamentos dos pacientes em tratamento`;
+  // Concluído pela agenda: todas as sessões compareceram (mesmo sem a baixa no MedX).
+  let concluidos = 0;
+  for (const t of await db.select().from(tratamentos).where(eq(tratamentos.situacao, "em_andamento"))) {
+    const p = porProc.get(t.procedimentoId);
+    if (!p) continue;
+    const a = andamento(t, p.intervaloDias, await agendaDoTratamento(db, t), agora);
+    if (a.restantes === 0 && a.programadas === 0) {
+      await db.update(tratamentos).set({ situacao: "concluido", atualizadoEm: new Date() }).where(eq(tratamentos.id, t.id));
+      concluidos++;
+    }
+  }
+  const texto = `${faturas.length} faturas lidas · ${gravados} tratamentos atualizados · ${lidosAgenda} agendamentos dos pacientes em tratamento${concluidos ? ` · ${concluidos} concluídos pela agenda` : ""}`;
   await db
     .insert(sincronizacoes)
     .values({ chave: "aplicacao.tratamentos", executadaEm: new Date(), ok: true, resumo: texto, valor: { ate: agora.toISOString() } })
@@ -198,7 +243,7 @@ export async function programarSessoes(
   const intervalo = d.intervaloDias ?? p.intervaloDias;
   const ator: Ator = { tipo: "usuario", usuarioId: u.id, ip };
   const criadas: { inicio: Date; agendamentoId: number | null }[] = [];
-  let numero = t.sessoesRealizadas + a.programadas;
+  let numero = a.feitas + a.programadas;
   for (const inicio of datasDasSessoes(new Date(d.primeira), intervalo, qtd)) {
     numero++;
     const fim = new Date(inicio.getTime() + p.duracaoMinutos * 60_000);
@@ -234,12 +279,20 @@ export async function programarSessoes(
   return { criadas };
 }
 
-async function agendaDoTratamento(db: Db, t: { pacienteMedxId: number | null; procedimentoId: number; data: Date }) {
+/** Agenda do paciente que é sessão do tratamento, desde a venda. */
+async function agendaDoTratamento(db: Db, t: { id: string; pacienteMedxId: number | null; procedimentoId: number; data: Date }) {
   if (t.pacienteMedxId == null) return [];
-  return db
-    .select({ inicio: agendamentos.inicio, status: agendamentos.status })
-    .from(agendamentos)
-    .where(and(eq(agendamentos.pacienteMedxId, t.pacienteMedxId), eq(agendamentos.procedimentoId, t.procedimentoId), gte(agendamentos.inicio, new Date(t.data.getTime() - DIA))));
+  const [p] = await db.select().from(protocolos).where(eq(protocolos.procedimentoId, t.procedimentoId));
+  if (!p) return [];
+  const [enfermagemId, ativos, ag] = await Promise.all([
+    lerRegra(db, "aplicacao.profissional_id"),
+    db.select({ id: tratamentos.id }).from(tratamentos).where(and(eq(tratamentos.pacienteMedxId, t.pacienteMedxId), eq(tratamentos.situacao, "em_andamento"))),
+    db
+      .select({ inicio: agendamentos.inicio, status: agendamentos.status, procedimentoId: agendamentos.procedimentoId, tipoNome: agendamentos.tipoNome, profissionalId: agendamentos.profissionalId })
+      .from(agendamentos)
+      .where(and(eq(agendamentos.pacienteMedxId, t.pacienteMedxId), gte(agendamentos.inicio, new Date(t.data.getTime() - DIA)))),
+  ]);
+  return ag.filter((a) => ehSessaoDoProtocolo(a, p, { enfermagemId, unicoTratamento: ativos.length <= 1 }));
 }
 
 // ───────────── P2 · fila da enfermagem ─────────────
@@ -253,18 +306,25 @@ export async function filaEnfermagem(db: Db, agora = new Date()) {
   ]);
   const porProc = new Map(prots.map((p) => [p.procedimentoId, p]));
   const procs = prots.map((p) => p.procedimentoId);
+  const tiposTodos = [...new Set(prots.filter((p) => p.ativo).flatMap((p) => p.tiposAgenda.map((t) => t.toLowerCase())))];
   const ts = await db.select().from(tratamentos).where(eq(tratamentos.situacao, "em_andamento")).orderBy(asc(tratamentos.data));
   // Agenda de todos os tratamentos de uma vez.
   const pacs = [...new Set(ts.map((t) => t.pacienteMedxId).filter((x): x is number => x != null))];
   const ag = pacs.length
     ? await db
-        .select({ pacienteMedxId: agendamentos.pacienteMedxId, procedimentoId: agendamentos.procedimentoId, inicio: agendamentos.inicio, status: agendamentos.status })
+        .select({ pacienteMedxId: agendamentos.pacienteMedxId, procedimentoId: agendamentos.procedimentoId, tipoNome: agendamentos.tipoNome, profissionalId: agendamentos.profissionalId, inicio: agendamentos.inicio, status: agendamentos.status })
         .from(agendamentos)
-        .where(and(inArray(agendamentos.pacienteMedxId, pacs), procs.length ? inArray(agendamentos.procedimentoId, procs) : sql`false`))
+        .where(inArray(agendamentos.pacienteMedxId, pacs))
     : [];
+  const porPaciente = new Map<number, number>();
+  for (const t of ts) if (t.pacienteMedxId != null) porPaciente.set(t.pacienteMedxId, (porPaciente.get(t.pacienteMedxId) ?? 0) + 1);
+  const daSessao = (a: (typeof ag)[number], t: (typeof ts)[number]) => {
+    const p = porProc.get(t.procedimentoId);
+    return !!p && a.pacienteMedxId === t.pacienteMedxId && a.inicio.getTime() >= t.data.getTime() - DIA && ehSessaoDoProtocolo(a, p, { enfermagemId, unicoTratamento: (porPaciente.get(t.pacienteMedxId ?? -1) ?? 0) <= 1 });
+  };
   const linhas = ts.map((t) => {
     const p = porProc.get(t.procedimentoId);
-    const agenda = ag.filter((a) => a.pacienteMedxId === t.pacienteMedxId && a.procedimentoId === t.procedimentoId && a.inicio.getTime() >= t.data.getTime() - DIA);
+    const agenda = ag.filter((a) => daSessao(a, t));
     const a = andamento(t, p?.intervaloDias ?? 7, agenda, agora);
     return {
       id: t.id,
@@ -294,13 +354,14 @@ export async function filaEnfermagem(db: Db, agora = new Date()) {
         gte(agendamentos.inicio, hojeIni),
         lt(agendamentos.inicio, hojeFim),
         sql`${agendamentos.status} <> 0`,
-        sql`(${enfermagemId != null ? sql`${agendamentos.profissionalId} = ${enfermagemId}` : sql`false`} or ${procs.length ? inArray(agendamentos.procedimentoId, procs) : sql`false`})`,
+        sql`(${enfermagemId != null ? sql`${agendamentos.profissionalId} = ${enfermagemId}` : sql`false`} or ${procs.length ? inArray(agendamentos.procedimentoId, procs) : sql`false`} or ${tiposTodos.length ? sql`lower(${agendamentos.tipoNome}) in ${tiposTodos}` : sql`false`})`,
       ),
     )
     .orderBy(asc(agendamentos.inicio));
   const sessoesHoje = hoje.map((h) => {
-    const t = linhas.find((l) => l.pacienteMedxId === h.pacienteMedxId && l.procedimentoId === h.procedimentoId);
-    const p = h.procedimentoId != null ? porProc.get(h.procedimentoId) : undefined;
+    const t0 = ts.find((x) => daSessao(h, x));
+    const t = t0 ? linhas.find((l) => l.id === t0.id) : undefined;
+    const p = t ? porProc.get(t.procedimentoId) : h.procedimentoId != null ? porProc.get(h.procedimentoId) : undefined;
     return {
       agendamentoMedxId: h.medxId,
       inicio: h.inicio,
@@ -308,7 +369,7 @@ export async function filaEnfermagem(db: Db, agora = new Date()) {
       procedimento: p?.nome ?? h.tipoNome ?? "Aplicação",
       status: h.status,
       statusNome: h.statusNome,
-      sessao: t ? Math.max(1, Math.min(t.sessoes, t.sessoesRealizadas + (COMPARECEU.includes(h.status) ? 0 : 1))) : null,
+      sessao: t ? Math.max(1, Math.min(t.sessoes, t.feitas + (COMPARECEU.includes(h.status) ? 0 : 1))) : null,
       sessoes: t?.sessoes ?? null,
       tratamentoId: t?.id ?? null,
       semBaixa: t?.semBaixa ?? 0,

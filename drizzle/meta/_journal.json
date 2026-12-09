@@ -99,6 +99,13 @@
       "when": 1796400792503,
       "tag": "0013_baixa_dose",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796825035512,
+      "tag": "0014_protocolo_tipos_agenda",
+      "breakpoints": true
     }
   ]
 }

@@ -193,13 +193,27 @@ describe("P1–P3 · aplicação", () => {
       { inicio: new Date("2026-11-26T12:00:00Z"), status: 0 },
     ];
     const a = andamento(t, 7, ag, agora);
-    expect(a.restantes).toBe(6);
+    expect(a.feitas).toBe(3); // 3 compareceram, só 2 baixadas no MedX
+    expect(a.restantes).toBe(5);
     expect(a.semBaixa).toBe(1);
     expect(a.atrasado).toBe(true); // esperada 26/11, nada marcado
-    expect(a.aProgramar).toBe(6);
+    expect(a.aProgramar).toBe(5);
     const b = andamento(t, 7, [...ag, { inicio: new Date("2026-12-10T12:00:00Z"), status: 1 }], agora);
     expect(b.atrasado).toBe(false);
-    expect(b.aProgramar).toBe(5);
+    expect(b.aProgramar).toBe(4);
+    // MedX sem nenhuma baixa (como hoje): conta pela agenda.
+    expect(andamento({ ...t, sessoesRealizadas: 0 }, 7, ag, agora).semBaixa).toBe(3);
+  });
+  it("sessão do protocolo pelo procedimento, pelo tipo da agenda ou pela enfermagem", async () => {
+    const { ehSessaoDoProtocolo } = await import("./aplicacao.js");
+    const p = { procedimentoId: 31, tiposAgenda: ["Soroterapia"] };
+    const o = { enfermagemId: 9, unicoTratamento: true };
+    expect(ehSessaoDoProtocolo({ procedimentoId: 31, tipoNome: null, profissionalId: 1 }, p, o)).toBe(true);
+    expect(ehSessaoDoProtocolo({ procedimentoId: 30, tipoNome: "Soroterapia", profissionalId: 9 }, p, o)).toBe(false);
+    expect(ehSessaoDoProtocolo({ procedimentoId: null, tipoNome: "SOROTERAPIA ", profissionalId: 1 }, p, o)).toBe(true);
+    expect(ehSessaoDoProtocolo({ procedimentoId: null, tipoNome: "Retorno", profissionalId: 9 }, p, o)).toBe(true);
+    expect(ehSessaoDoProtocolo({ procedimentoId: null, tipoNome: "Retorno", profissionalId: 9 }, p, { ...o, unicoTratamento: false })).toBe(false);
+    expect(ehSessaoDoProtocolo({ procedimentoId: null, tipoNome: "Retorno", profissionalId: 1 }, p, o)).toBe(false);
   });
   it("datas das sessões no intervalo", async () => {
     const { datasDasSessoes } = await import("./aplicacao.js");

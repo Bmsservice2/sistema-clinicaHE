@@ -78,8 +78,12 @@ export async function montarLote(db: Db, medx: MedxCliente | null, dia?: string)
     lerRegra(db, "retorno.valor"),
     lerRegra(db, "sinal.percentual"),
   ]);
-  const [enfermagemId, prots] = await Promise.all([lerRegra(db, "aplicacao.profissional_id"), db.select({ id: protocolos.procedimentoId }).from(protocolos).where(eq(protocolos.ativo, true))]);
+  const [enfermagemId, prots] = await Promise.all([
+    lerRegra(db, "aplicacao.profissional_id"),
+    db.select({ id: protocolos.procedimentoId, tipos: protocolos.tiposAgenda }).from(protocolos).where(eq(protocolos.ativo, true)),
+  ]);
   const procsProtocolo = new Set(prots.map((p) => p.id));
+  const tiposAplicacao = new Set(prots.flatMap((p) => p.tipos.map((t) => t.toLowerCase().trim())));
   const ags = await db
     .select()
     .from(agendamentos)
@@ -109,7 +113,10 @@ export async function montarLote(db: Db, medx: MedxCliente | null, dia?: string)
 
     const nome = a.pacienteNome ?? "Paciente";
     // P3: sessão de aplicação (agenda da enfermagem ou procedimento de protocolo) não cobra sinal.
-    const aplicacao = (enfermagemId != null && a.profissionalId === enfermagemId) || (a.procedimentoId != null && procsProtocolo.has(a.procedimentoId));
+    const aplicacao =
+      (enfermagemId != null && a.profissionalId === enfermagemId) ||
+      (a.procedimentoId != null && procsProtocolo.has(a.procedimentoId)) ||
+      (!!a.tipoNome && tiposAplicacao.has(a.tipoNome.toLowerCase().trim()));
     const perfil = aplicacao ? "aplicacao" : perfilDoAgendamento(a);
     const [pago] = await db
       .select({ id: cobrancas.id })

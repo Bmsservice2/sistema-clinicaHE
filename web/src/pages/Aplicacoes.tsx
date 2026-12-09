@@ -31,6 +31,7 @@ interface Protocolo {
   sessoesPadrao: number | null;
   intervaloDias: number;
   duracaoMinutos: number;
+  tiposAgenda: string[];
   ativo: boolean;
 }
 interface Fila {
@@ -350,11 +351,11 @@ function Programar({ t, d, fechar, feito }: { t: Tratamento; d: Fila; fechar: ()
 function Protocolos({ d, pode }: { d: Fila; pode: (p: string) => boolean }) {
   const qc = useQueryClient();
   const editar = pode("regras:editar");
-  const cat = useQuery({ queryKey: ["aplic-procs"], queryFn: () => api<{ procedimentos: { id: number; nome: string; sessoes: number | null }[]; profissionais: { id: number; nome: string }[] }>("/api/aplicacoes/procedimentos"), enabled: d.conectores.medx && editar });
+  const cat = useQuery({ queryKey: ["aplic-procs"], queryFn: () => api<{ procedimentos: { id: number; nome: string; sessoes: number | null }[]; profissionais: { id: number; nome: string }[]; tipos: string[] }>("/api/aplicacoes/procedimentos"), enabled: d.conectores.medx && editar });
   const [novo, setNovo] = useState({ procedimentoId: "", sessoes: "", intervalo: "7", duracao: "30" });
   const [erro, setErro] = useState<string | null>(null);
   const salvar = useMutation({
-    mutationFn: (p: { procedimentoId: number; nome: string; sessoesPadrao: number | null; intervaloDias: number; duracaoMinutos: number; ativo: boolean }) => api("/api/aplicacoes/protocolos", { corpo: p }),
+    mutationFn: (p: { procedimentoId: number; nome: string; sessoesPadrao: number | null; intervaloDias: number; duracaoMinutos: number; ativo: boolean; tiposAgenda?: string[] }) => api("/api/aplicacoes/protocolos", { corpo: p }),
     onSuccess: () => {
       setErro(null);
       setNovo({ procedimentoId: "", sessoes: "", intervalo: "7", duracao: "30" });
@@ -367,7 +368,7 @@ function Protocolos({ d, pode }: { d: Fila; pode: (p: string) => boolean }) {
     <div className="cartao">
       <h3>Protocolos de aplicação</h3>
       <div className="mudo" style={{ fontSize: 13, marginBottom: 10 }}>
-        Quais procedimentos do MedX são protocolo, quantas sessões e o intervalo entre elas (definido pelo Dr. João). Hoje o MedX registra 1 sessão por protocolo: o número aqui vale quando for maior.
+        Quais procedimentos do MedX são protocolo, quantas sessões e o intervalo entre elas (definido pelo Dr. João). Hoje o MedX registra 1 sessão por protocolo e não liga o procedimento ao agendamento: o número de sessões daqui vale quando for maior, e os <b>tipos da agenda</b> (ex.: Soroterapia, Injetável) dizem quais agendamentos são sessão do protocolo.
       </div>
       {erro && <div className="aviso erro" style={{ marginBottom: 8 }}>{erro}</div>}
       {editar && d.conectores.medx && (
@@ -418,6 +419,7 @@ function Protocolos({ d, pode }: { d: Fila; pode: (p: string) => boolean }) {
               <th className="num">Sessões</th>
               <th className="num">Intervalo</th>
               <th className="num">Duração</th>
+              <th>Tipos da agenda</th>
               <th></th>
             </tr>
           </thead>
@@ -443,6 +445,32 @@ function Protocolos({ d, pode }: { d: Fila; pode: (p: string) => boolean }) {
                   )}
                 </td>
                 <td className="num">{p.duracaoMinutos} min</td>
+                <td style={{ fontSize: 12 }}>
+                  {p.tiposAgenda.map((t) => (
+                    <span key={t} className="pilula p-cinza" style={{ marginRight: 4 }}>
+                      {t}
+                      {editar && (
+                        <button className="link" aria-label={`Tirar o tipo ${t}`} style={{ marginLeft: 4 }} onClick={() => salvar.mutate({ ...p, tiposAgenda: p.tiposAgenda.filter((x) => x !== t) })}>
+                          ✕
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                  {editar && cat.data && (
+                    <select
+                      aria-label={`Tipo de agenda de ${p.nome}`}
+                      value=""
+                      style={{ width: "auto", padding: "2px 6px", fontSize: 12 }}
+                      onChange={(e) => e.target.value && salvar.mutate({ ...p, tiposAgenda: [...p.tiposAgenda, e.target.value] })}
+                    >
+                      <option value="">+ tipo da agenda</option>
+                      {cat.data.tipos.filter((t) => !p.tiposAgenda.includes(t)).map((t) => (
+                        <option key={t}>{t}</option>
+                      ))}
+                    </select>
+                  )}
+                  {!editar && p.tiposAgenda.length === 0 && <span className="mudo">—</span>}
+                </td>
                 <td>
                   {editar && (
                     <button className="link" onClick={() => salvar.mutate({ ...p, ativo: !p.ativo })}>
@@ -454,7 +482,7 @@ function Protocolos({ d, pode }: { d: Fila; pode: (p: string) => boolean }) {
             ))}
             {d.protocolos.length > 0 && (
               <tr>
-                <td colSpan={5}>
+                <td colSpan={6}>
                   <Insumos protocolos={d.protocolos} editar={editar} />
                 </td>
               </tr>

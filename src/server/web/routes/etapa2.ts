@@ -367,7 +367,11 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
     if (!c.medx) return reply.code(503).send({ erro: "Configure o MedX." });
     try {
       const [procs, profs] = await Promise.all([procedimentosDoMedx(c.medx), c.medx.catalogosAgenda()]);
-      return { procedimentos: procs, profissionais: profs.profissionais.map((p) => ({ id: p.id, nome: p.nome ?? `#${p.id}` })) };
+      return {
+        procedimentos: procs,
+        profissionais: profs.profissionais.map((p) => ({ id: p.id, nome: p.nome ?? `#${p.id}` })),
+        tipos: profs.tipos.map((t) => t.nome).filter((t): t is string => !!t),
+      };
     } catch (e) {
       return tratar(reply, e);
     }
@@ -383,6 +387,7 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
           intervaloDias: z.number().int().min(1).max(180),
           duracaoMinutos: z.number().int().min(5).max(240).optional(),
           ativo: z.boolean().optional(),
+          tiposAgenda: z.array(z.string().max(80)).max(10).optional(),
         })
         .parse(req.body);
       await salvarProtocolo(db, req.usuario!, d);

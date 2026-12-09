@@ -48,3 +48,9 @@ Leituras feitas com o token do usuário de integração (sem nenhuma gravação)
 | Acesso | Chamadas de scripts genéricos levam 403 do firewall; o conector do painel (Node) passa | — |
 
 Retrato da clínica no dia: 4 profissionais; tipos Consulta, Retorno, Implante Hormonal, Injetável, On line, Soroterapia; últimos 30 dias 218 agendamentos (44 desmarcados, 8 faltas, 161 atendidos); **nenhum orçamento registrado nos últimos 89 dias** (o P4 depende da recepção registrar); estoque: 67 itens acompanhados, 54 zerados e 12 abaixo do mínimo no MedX, 12 lotes vencidos com saldo — o saldo do MedX hoje não reflete o uso (sem baixa por aplicação, T7b).
+
+### Conferido em 09/12/2026 (aplicação)
+
+- `GET /agenda/agendamentos/paciente/{id}`: janela de no máximo 31 dias (fim exclusivo).
+- Nenhum agendamento traz `procedimentoId` (0 de 95 na quinzena) e todos os itens de fatura vêm com `sessoesRealizadas = 0` e `sessoes` 0 ou 1. A agenda da enfermagem existe ("*ENFERMAGEM HE"); as aplicações aparecem pelos tipos Soroterapia, Injetável e Implante Hormonal.
+- O painel reconhece a sessão pelo tipo da agenda cadastrado no protocolo (tela Aplicações → Protocolos) e conta o comparecimento quando a baixa não existe. As sessões criadas pelo painel já vão com o `procedimentoId`.

@@ -64,12 +64,19 @@ export async function salvarInsumo(db: Db, u: Usuario, d: { procedimentoId: numb
 
 /** Rotina: cada sessão aplicada (últimos 14 dias) de protocolo com insumos vira uma baixa pendente. */
 export async function rotinaBaixas(db: Db) {
+  // Protocolo da sessão: pelo procedimento ligado ou, sem ele (como o MedX registra hoje), pelo tipo da agenda.
   const r = await db.execute<{ id: string }>(sql`
     insert into baixas_dose (agendamento_medx_id, paciente_medx_id, paciente_nome, procedimento_id, inicio)
-    select a.medx_id, a.paciente_medx_id, a.paciente_nome, a.procedimento_id, a.inicio
+    select a.medx_id, a.paciente_medx_id, a.paciente_nome, p.procedimento_id, a.inicio
     from agendamentos a
+    join lateral (
+      select pr.procedimento_id from protocolos pr
+      where pr.ativo and (a.procedimento_id = pr.procedimento_id
+        or (a.procedimento_id is null and lower(a.tipo_nome) in (select lower(t) from unnest(pr.tipos_agenda) t)))
+        and exists (select 1 from protocolo_insumos i where i.procedimento_id = pr.procedimento_id)
+      order by pr.procedimento_id limit 1
+    ) p on true
     where a.status in (2,10,11) and a.inicio > now() - interval '14 days' and a.inicio < now() + interval '1 day'
-      and exists (select 1 from protocolo_insumos i where i.procedimento_id = a.procedimento_id)
     on conflict (agendamento_medx_id) do nothing
     returning id`);
   return { novas: r.length };
@@ -166,10 +173,12 @@ export async function painelBaixas(db: Db, dias = 30, agora = new Date()) {
   const procs = [...new Set(ins.map((i) => i.procedimentoId))];
   const sessoes = procs.length
     ? await db.execute<{ procedimento_id: number; n: number }>(sql`
-        select procedimento_id, count(*)::int as n from agendamentos
-        where status in ${COMPARECEU} and procedimento_id in ${procs}
-          and inicio >= ${desde.toISOString()}::timestamptz and inicio < ${agora.toISOString()}::timestamptz
-        group by procedimento_id`)
+        select pr.procedimento_id, count(*)::int as n
+        from agendamentos a join protocolos pr on pr.procedimento_id in ${procs}
+          and (a.procedimento_id = pr.procedimento_id or (a.procedimento_id is null and lower(a.tipo_nome) in (select lower(t) from unnest(pr.tipos_agenda) t)))
+        where a.status in ${COMPARECEU}
+          and a.inicio >= ${desde.toISOString()}::timestamptz and a.inicio < ${agora.toISOString()}::timestamptz
+        group by pr.procedimento_id`)
     : [];
   const porProc = new Map(sessoes.map((s) => [s.procedimento_id, s.n]));
   const serie = itens.length ? await db.select().from(estoqueSaldos).where(and(inArray(estoqueSaldos.itemId, itens), gte(estoqueSaldos.dia, diaNaClinica(desde)))) : [];

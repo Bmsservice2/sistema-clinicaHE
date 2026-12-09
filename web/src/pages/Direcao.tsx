@@ -7,7 +7,7 @@ import { api } from "../api";
 interface Numero {
   rotulo: string;
   valor: number | null;
-  formato: "inteiro" | "reais" | "pct" | "horas" | "min" | "usd";
+  formato: "inteiro" | "reais" | "pct" | "horas" | "min" | "usd" | "dias";
   base: string;
 }
 interface Painel {
@@ -28,6 +28,8 @@ function formatar(n: Numero) {
       return `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
     case "horas":
       return `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} h`;
+    case "dias":
+      return `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} dias`;
     case "min":
       return `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} min`;
     default:

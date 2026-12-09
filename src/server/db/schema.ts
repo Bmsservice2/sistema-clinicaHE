@@ -678,6 +678,8 @@ export const protocolos = pgTable("protocolos", {
   sessoesPadrao: integer(),
   intervaloDias: integer().notNull(),
   duracaoMinutos: integer().notNull().default(30),
+  /** Tipos da agenda do MedX que são sessão deste protocolo (o MedX hoje não liga o procedimento ao agendamento). */
+  tiposAgenda: text().array().notNull().default(sql`'{}'::text[]`),
   ativo: boolean().notNull().default(true),
   atualizadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
   atualizadoEm: agora(),

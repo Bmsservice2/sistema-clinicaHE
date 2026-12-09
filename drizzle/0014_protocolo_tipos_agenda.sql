@@ -1,0 +1,1 @@
+ALTER TABLE "protocolos" ADD COLUMN "tipos_agenda" text[] DEFAULT '{}'::text[] NOT NULL;
