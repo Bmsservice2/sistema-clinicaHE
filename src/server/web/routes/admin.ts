@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { auditar } from "../../auditoria.js";
 import { cifrarSenha, decifrarSenha, hashSenha, senhaFraca } from "../../auth/credenciais.js";
-import { encerrarSessoesDoUsuario } from "../../auth/sessoes.js";
+import { encerrarOutrasSessoes, encerrarSessoesDoUsuario, esquecerDispositivos } from "../../auth/sessoes.js";
 import {
   auditoria,
   consentimentos,
@@ -39,11 +39,16 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
         perfil: usuarios.perfil,
         ativo: usuarios.ativo,
         totpAtivo: usuarios.totpAtivo,
+        dispensa2fa: usuarios.dispensa2fa,
         recebeCasosClinicos: usuarios.recebeCasosClinicos,
         ultimoAcesso: usuarios.ultimoAcesso,
       })
       .from(usuarios)
-      .orderBy(usuarios.nome),
+      .then((lista) => {
+        // Por nível (administrador, direção, recepção, comercial, enfermagem) e, dentro do nível, em ordem alfabética.
+        const nivel = (p: string) => perfilEnum.enumValues.indexOf(p as (typeof perfilEnum.enumValues)[number]);
+        return lista.sort((a, b) => nivel(a.perfil) - nivel(b.perfil) || a.nome.localeCompare(b.nome, "pt-BR"));
+      }),
   );
 
   const NovoUsuario = z.object({
@@ -85,6 +90,17 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
     return !alvo || alvo.perfil !== "admin" || perfilDeQuemPede === "admin";
   };
 
+  /**
+   * O administrador trata a própria conta como qualquer outra (desativar, mudar perfil, excluir, redefinir),
+   * com uma única trava: o painel nunca fica sem nenhum administrador ativo.
+   */
+  const ehUltimoAdmin = async (alvoId: string) => {
+    const admins = await db.select({ id: usuarios.id }).from(usuarios).where(and(eq(usuarios.perfil, "admin"), eq(usuarios.ativo, true)));
+    return admins.length === 1 && admins[0]!.id === alvoId;
+  };
+  const ULTIMO_ADMIN = "Esta é a única conta de administrador ativa: crie ou reative outro administrador antes.";
+  const ehAdmin = (req: { usuario?: { perfil: string } | null }) => req.usuario?.perfil === "admin";
+
   app.patch("/api/usuarios/:id", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
     const { id } = req.params as { id: string };
     const c = z
@@ -99,8 +115,9 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
     if (!c.success) return reply.code(400).send({ erro: "Dados inválidos: confira o nome e o e-mail." });
     if (c.data.perfil === "admin" && req.usuario!.perfil !== "admin") return reply.code(403).send({ erro: "Sem permissão." });
     if (!(await podeMexerEm(id, req.usuario!.perfil))) return reply.code(403).send({ erro: "Só um administrador altera outro administrador." });
-    if (id === req.usuario!.id && c.data.ativo === false) return reply.code(400).send({ erro: "Você não pode desativar o próprio acesso." });
-    if (id === req.usuario!.id && c.data.perfil && c.data.perfil !== req.usuario!.perfil) return reply.code(400).send({ erro: "Você não pode mudar o próprio perfil." });
+    if (id === req.usuario!.id && !ehAdmin(req) && c.data.ativo === false) return reply.code(400).send({ erro: "Você não pode desativar o próprio acesso." });
+    if (id === req.usuario!.id && !ehAdmin(req) && c.data.perfil && c.data.perfil !== req.usuario!.perfil) return reply.code(400).send({ erro: "Você não pode mudar o próprio perfil." });
+    if ((c.data.ativo === false || (c.data.perfil && c.data.perfil !== "admin")) && (await ehUltimoAdmin(id))) return reply.code(400).send({ erro: ULTIMO_ADMIN });
     if (c.data.email) {
       const [outro] = await db.select({ id: usuarios.id }).from(usuarios).where(and(eq(usuarios.email, c.data.email), sql`${usuarios.id} <> ${id}`));
       if (outro) return reply.code(409).send({ erro: "Já existe outra conta com este e-mail." });
@@ -108,7 +125,7 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
     const [antes] = await db.select({ nome: usuarios.nome, email: usuarios.email, perfil: usuarios.perfil }).from(usuarios).where(eq(usuarios.id, id));
     if (!antes) return reply.code(404).send({ erro: "Usuário não encontrado." });
     await db.update(usuarios).set({ ...c.data, atualizadoEm: new Date() }).where(eq(usuarios.id, id));
-    if (c.data.ativo === false || c.data.perfil) await encerrarSessoesDoUsuario(db, id);
+    if (c.data.ativo === false || (c.data.perfil && c.data.perfil !== antes.perfil)) await encerrarSessoesDoUsuario(db, id);
     // Guarda o antes e o depois do que mudou (nome, e-mail, perfil), para a auditoria ser legível.
     const de: Record<string, unknown> = {};
     for (const k of ["nome", "email", "perfil"] as const) if (c.data[k] !== undefined && c.data[k] !== antes[k]) de[k] = antes[k];
@@ -120,7 +137,7 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
   app.post("/api/usuarios/:id/redefinir", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!(await podeMexerEm(id, req.usuario!.perfil))) return reply.code(403).send({ erro: "Só um administrador redefine o acesso de outro administrador." });
-    if (id === req.usuario!.id) return reply.code(400).send({ erro: "Para mudar a sua própria senha, use Meu perfil." });
+    if (id === req.usuario!.id && !ehAdmin(req)) return reply.code(400).send({ erro: "Para mudar a sua própria senha, use Meu perfil." });
     const c = z.object({ senha: z.string().max(200).optional() }).safeParse(req.body ?? {});
     const escolhida = c.success ? c.data.senha?.trim() : undefined;
     if (escolhida && req.usuario!.perfil !== "admin") return reply.code(403).send({ erro: "Só o administrador escolhe a senha." });
@@ -128,10 +145,13 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
     const senha = escolhida || senhaTemporaria();
     const [alvo] = await db
       .update(usuarios)
-      .set({ ...(await senhaNova(senha)), trocarSenha: true, totpAtivo: false, totpSegredoCifrado: null, tentativasFalhas: 0, bloqueadoAte: null })
+      // A própria conta não precisa trocar de novo a senha que acabou de escolher.
+      .set({ ...(await senhaNova(senha)), trocarSenha: id !== req.usuario!.id, totpAtivo: false, totpSegredoCifrado: null, tentativasFalhas: 0, bloqueadoAte: null })
       .where(eq(usuarios.id, id))
       .returning({ nome: usuarios.nome });
-    await encerrarSessoesDoUsuario(db, id);
+    // Na própria conta, a sessão atual continua (as outras são encerradas).
+    if (id === req.usuario!.id && req.sessaoId) await encerrarOutrasSessoes(db, id, req.sessaoId);
+    else await encerrarSessoesDoUsuario(db, id);
     if (!alvo) return reply.code(404).send({ erro: "Usuário não encontrado." });
     await auditar(db, atorDe(req), "usuario.redefinido", { entidade: "usuario", entidadeId: id, dados: { conta: alvo.nome, senha: escolhida ? "escolhida" : "aleatória" } });
     return { senhaTemporaria: senha };
@@ -141,7 +161,6 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
   app.get("/api/usuarios/:id/senha", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (req.usuario!.perfil !== "admin") return reply.code(403).send({ erro: "Só o administrador vê senhas." });
-    if (id === req.usuario!.id) return reply.code(400).send({ erro: "A sua própria senha não aparece aqui." });
     const [alvo] = await db.select({ nome: usuarios.nome, senhaCifrada: usuarios.senhaCifrada }).from(usuarios).where(eq(usuarios.id, id));
     if (!alvo) return reply.code(404).send({ erro: "Usuário não encontrado." });
     const senha = alvo.senhaCifrada ? decifrarSenha(env.APP_SECRET, alvo.senhaCifrada) : null;
@@ -150,11 +169,28 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
     return { senha };
   });
 
+  /** 2FA de uma conta (só o administrador, inclusive na própria): desativar dispensa o código; ativar volta a pedir. */
+  app.post("/api/usuarios/:id/2fa", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    if (!ehAdmin(req)) return reply.code(403).send({ erro: "Só o administrador liga ou desliga o 2FA de uma conta." });
+    const c = z.object({ ativo: z.boolean() }).safeParse(req.body);
+    if (!c.success) return reply.code(400).send({ erro: "Dados inválidos." });
+    const [alvo] = await db
+      .update(usuarios)
+      .set(c.data.ativo ? { dispensa2fa: false } : { dispensa2fa: true, totpAtivo: false, totpSegredoCifrado: null, totpUltimoCodigo: null })
+      .where(eq(usuarios.id, id))
+      .returning({ nome: usuarios.nome });
+    if (!alvo) return reply.code(404).send({ erro: "Usuário não encontrado." });
+    await esquecerDispositivos(db, id);
+    await auditar(db, atorDe(req), c.data.ativo ? "usuario.2fa_ativado" : "usuario.2fa_desativado", { entidade: "usuario", entidadeId: id, dados: { conta: alvo.nome } });
+    return { ok: true };
+  });
+
   /** Exclui a conta de vez. Só o administrador; o histórico (auditoria, conversas) fica, sem o vínculo. */
   app.delete("/api/usuarios/:id", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (req.usuario!.perfil !== "admin") return reply.code(403).send({ erro: "Só o administrador exclui contas." });
-    if (id === req.usuario!.id) return reply.code(400).send({ erro: "Você não pode excluir a própria conta." });
+    if (await ehUltimoAdmin(id)) return reply.code(400).send({ erro: ULTIMO_ADMIN });
     const [alvo] = await db.select({ nome: usuarios.nome, email: usuarios.email, perfil: usuarios.perfil }).from(usuarios).where(eq(usuarios.id, id));
     if (!alvo) return reply.code(404).send({ erro: "Usuário não encontrado." });
     await encerrarSessoesDoUsuario(db, id);
@@ -341,6 +377,8 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
     const q = z
       .object({
         limite: z.coerce.number().min(1).max(500).default(100),
+        /** Aba "Eventos": filtro por área (prefixo da ação, ex.: "auth."). */
+        acao: z.string().max(40).optional(),
         usuarioId: z.string().uuid().optional(),
         quem: z.enum(["pessoas", "sistema"]).optional(),
         texto: z.string().trim().max(100).optional(),
@@ -348,6 +386,7 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
       })
       .parse(req.query);
     const filtros = [semAdmin];
+    if (q.acao) filtros.push(sql`${auditoria.acao} like ${q.acao.replace(/[%_\\]/g, (c) => "\\" + c) + "%"}`);
     if (q.usuarioId) filtros.push(eq(auditoria.usuarioId, q.usuarioId));
     if (q.quem === "pessoas") filtros.push(sql`${auditoria.atorTipo} = 'usuario'`);
     if (q.quem === "sistema") filtros.push(sql`${auditoria.atorTipo} <> 'usuario'`);

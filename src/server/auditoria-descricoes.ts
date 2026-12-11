@@ -22,6 +22,8 @@ export const DESCRICOES: Record<string, string> = {
   "usuario.excluido": "Excluiu uma conta de usuário",
   "usuario.redefinido": "Redefiniu a senha e o 2FA de um usuário",
   "usuario.senha_vista": "Viu a senha atual de um usuário",
+  "usuario.2fa_desativado": "Desativou o 2FA de uma conta",
+  "usuario.2fa_ativado": "Voltou a exigir o 2FA de uma conta",
   // regras e modelos
   "regra.alterada": "Alterou uma regra",
   "template.salvo": "Salvou um modelo de mensagem",

@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { api, NOMES_PERFIL, type Eu } from "../api";
+import { api, dataHora, NOMES_PERFIL, type Eu } from "../api";
 import { Ajuda } from "../ajuda/Ajuda";
 
 interface Evento {
@@ -18,6 +18,100 @@ interface Evento {
 }
 
 const ATOR: Record<string, string> = { sistema: "Sistema (automático)", ia: "IA", webhook: "Aviso externo (webhook)" };
+
+const FILTROS: [string, string][] = [
+  ["", "Tudo"],
+  ["auth.", "Acessos"],
+  ["usuario.", "Usuários"],
+  ["regra.", "Regras"],
+  ["conversa.", "Conversas"],
+  ["ia.", "IA"],
+  ["medx.", "MedX"],
+  ["lgpd.", "LGPD"],
+  ["cobranca.", "Pagamentos"],
+];
+
+const ATOR_CURTO: Record<string, string> = { sistema: "Sistema", ia: "IA", webhook: "Webhook" };
+
+export function Auditoria() {
+  const [aba, setAba] = useState<"eventos" | "registro">("eventos");
+  return (
+    <>
+      <div className="topo">
+        <div>
+          <h1>
+            Auditoria <Ajuda id="geral.auditoria" />
+          </h1>
+          <div className="sub">Quem fez o quê e quando: acessos, aprovações, envios, IA e gravações no MedX</div>
+        </div>
+      </div>
+      <div className="abas" role="tablist">
+        <button role="tab" aria-selected={aba === "eventos"} className={`aba ${aba === "eventos" ? "ativa" : ""}`} onClick={() => setAba("eventos")}>
+          Eventos
+        </button>
+        <button role="tab" aria-selected={aba === "registro"} className={`aba ${aba === "registro" ? "ativa" : ""}`} onClick={() => setAba("registro")}>
+          Registro de ações
+        </button>
+        <Ajuda id="geral.auditoria.abas" />
+      </div>
+      {aba === "eventos" ? <Eventos /> : <RegistroAcoes />}
+    </>
+  );
+}
+
+/** Aba "Eventos": a tela original da auditoria, com os filtros por área. */
+function Eventos() {
+  const [acao, setAcao] = useState("");
+  const q = useQuery({
+    queryKey: ["auditoria-eventos", acao],
+    queryFn: () => api<Evento[]>(`/api/auditoria?limite=200${acao ? `&acao=${encodeURIComponent(acao)}` : ""}`),
+  });
+  return (
+    <>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
+        {FILTROS.map(([k, rot]) => (
+          <button key={k} className={`botao ${acao === k ? "primario" : ""}`} onClick={() => setAcao(k)}>
+            {rot}
+          </button>
+        ))}
+        <Ajuda id="geral.auditoria.filtros" />
+      </div>
+      <div className="cartao rolagem">
+        {q.isLoading ? (
+          <div className="vazio">Carregando…</div>
+        ) : !q.data?.length ? (
+          <div className="vazio">Nenhum evento.</div>
+        ) : (
+          <table className="tabela">
+            <thead>
+              <tr>
+                <th>Quando</th>
+                <th>Quem</th>
+                <th>Ação</th>
+                <th>Alvo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {q.data.map((e) => (
+                <tr key={e.id}>
+                  <td style={{ whiteSpace: "nowrap" }}>{dataHora(e.em)}</td>
+                  <td>{e.usuario ?? ATOR_CURTO[e.atorTipo] ?? e.atorTipo}</td>
+                  <td>
+                    <code>{e.acao}</code>
+                  </td>
+                  <td className="mudo">
+                    {e.entidade ? `${e.entidade} ${e.entidadeId ?? ""}` : "—"}
+                    {e.dados != null && <div style={{ fontSize: 12 }}>{JSON.stringify(e.dados).slice(0, 140)}</div>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
+  );
+}
 const POR_PAGINA = 100;
 const fuso = { timeZone: "America/Sao_Paulo" } as const;
 
@@ -38,7 +132,8 @@ function detalhe(d: unknown): string {
     .slice(0, 300);
 }
 
-export function Auditoria() {
+/** Aba "Registro de ações": data, hora, quem fez e o quê, com busca por pessoa e por palavras. */
+function RegistroAcoes() {
   const [pessoa, setPessoa] = useState("");
   const [texto, setTexto] = useState("");
   const [busca, setBusca] = useState("");
@@ -66,15 +161,6 @@ export function Auditoria() {
 
   return (
     <>
-      <div className="topo">
-        <div>
-          <h1>
-            Auditoria <Ajuda id="geral.auditoria" />
-          </h1>
-          <div className="sub">Tudo o que foi feito no painel: data, hora, quem fez e o quê. O registro não pode ser alterado nem apagado.</div>
-        </div>
-      </div>
-
       <div className="cartao" style={{ marginBottom: 16, display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
         <div className="campo" style={{ margin: 0, flex: "1 1 220px" }}>
           <label htmlFor="a-pessoa">

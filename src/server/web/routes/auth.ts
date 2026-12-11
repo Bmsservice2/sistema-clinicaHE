@@ -42,6 +42,7 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
     trocarSenha: u.trocarSenha,
     foto: u.foto ?? null,
     totpAtivo: u.totpAtivo,
+    dispensa2fa: u.dispensa2fa,
     ultimoAcesso: u.ultimoAcesso,
     criadoEm: u.criadoEm,
     novidadeVista: u.novidadeVista ?? null,
@@ -78,7 +79,7 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
     await db.update(usuarios).set({ bloqueadoAte: null }).where(eq(usuarios.id, u.id));
     // Sem pedir código: 2FA desligado (fase de testes) ou navegador já lembrado depois de um código certo.
     const lembrado = u.totpAtivo && (await dispositivoConfiavel(db, u.id, req.cookies[COOKIE_DISPOSITIVO]));
-    const semCodigo = !DOIS_FATORES_LIGADO || lembrado;
+    const semCodigo = !DOIS_FATORES_LIGADO || u.dispensa2fa || lembrado;
     const s = await criarSessao(db, u.id, env.SESSION_HOURS, { ip: req.ip, agente: req.headers["user-agent"], mfaOk: semCodigo });
     reply.setCookie(COOKIE_SESSAO, s.token, cookie(s.expiraEm));
     if (semCodigo) {

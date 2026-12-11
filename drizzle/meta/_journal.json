@@ -183,6 +183,13 @@
       "when": 1797020026623,
       "tag": "0025_red_scourge",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797020514418,
+      "tag": "0026_tiny_klaw",
+      "breakpoints": true
     }
   ]
 }

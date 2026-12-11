@@ -42,6 +42,8 @@ export const usuarios = pgTable("usuarios", {
   recebeCasosClinicos: boolean().notNull().default(false),
   totpSegredoCifrado: text(),
   totpAtivo: boolean().notNull().default(false),
+  /** 2FA desativado nesta conta pelo administrador: o acesso pede só e-mail e senha, mesmo com o 2FA ligado. */
+  dispensa2fa: boolean().notNull().default(false),
   /** Último código 2FA aceito e quando: o mesmo código não entra duas vezes (repetição). */
   totpUltimoCodigo: text(),
   totpUltimoEm: ts(),

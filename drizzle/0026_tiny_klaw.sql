@@ -1,0 +1,1 @@
+ALTER TABLE "usuarios" ADD COLUMN "dispensa2fa" boolean DEFAULT false NOT NULL;

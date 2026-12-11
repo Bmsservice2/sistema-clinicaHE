@@ -10,6 +10,7 @@ interface Linha {
   perfil: Eu["perfil"];
   ativo: boolean;
   totpAtivo: boolean;
+  dispensa2fa: boolean;
   recebeCasosClinicos: boolean;
   ultimoAcesso: string | null;
 }
@@ -53,12 +54,32 @@ export function Usuarios({ eu }: { eu: Eu }) {
   /** A direção (Dr. João) gere a equipe, mas não mexe nas contas de administrador da BMS. */
   const podeEditar = (u: Linha) =>
     u.perfil !== "admin" || eu.perfil === "admin";
+  /** O administrador trata a própria conta como as outras; os demais perfis não mexem na própria por aqui. */
+  const souAdmin = eu.perfil === "admin";
+  const mexeNaPropria = (id: string) => id !== eu.id || souAdmin;
+  const trocar2fa = async (u: Linha) => {
+    const ativar = u.dispensa2fa;
+    if (
+      !ativar &&
+      !confirm(
+        `Desativar o 2FA de ${u.nome}? O acesso dessa conta passa a pedir só e-mail e senha.`,
+      )
+    )
+      return;
+    try {
+      await api(`/api/usuarios/${u.id}/2fa`, { corpo: { ativo: ativar } });
+      setErro(null);
+    } catch (e) {
+      setErro((e as Error).message);
+    }
+    recarregar();
+  };
   const salvarEdicao = useMutation({
     mutationFn: () => {
       const { id, ...dados } = edicao!;
       return api(`/api/usuarios/${id}`, {
         metodo: "PATCH",
-        corpo: id === eu.id ? { nome: dados.nome, email: dados.email } : dados,
+        corpo: mexeNaPropria(id) ? dados : { nome: dados.nome, email: dados.email },
       });
     },
     onSuccess: () => {
@@ -227,7 +248,7 @@ export function Usuarios({ eu }: { eu: Eu }) {
                         aria-label={`Perfil de ${u.nome}`}
                         value={u.perfil}
                         disabled={
-                          u.id === eu.id ||
+                          !mexeNaPropria(u.id) ||
                           (u.perfil === "admin" && eu.perfil !== "admin")
                         }
                         onChange={(e) =>
@@ -248,10 +269,23 @@ export function Usuarios({ eu }: { eu: Eu }) {
                       </select>
                     </td>
                     <td>
-                      {u.totpAtivo ? (
+                      {u.dispensa2fa ? (
+                        <span className="pilula">desativado</span>
+                      ) : u.totpAtivo ? (
                         <span className="pilula p-verde">ativo</span>
                       ) : (
                         <span className="pilula p-amarelo">pendente</span>
+                      )}
+                      {souAdmin && (
+                        <div>
+                          <button
+                            className="link"
+                            style={{ fontSize: 12.5 }}
+                            onClick={() => trocar2fa(u)}
+                          >
+                            {u.dispensa2fa ? "Ativar 2FA" : "Desativar 2FA"}
+                          </button>
+                        </div>
                       )}
                     </td>
                     <td>{dataHora(u.ultimoAcesso)}</td>
@@ -274,7 +308,7 @@ export function Usuarios({ eu }: { eu: Eu }) {
                           </button>{" "}
                         </>
                       )}
-                      {u.id !== eu.id && podeEditar(u) && (
+                      {mexeNaPropria(u.id) && podeEditar(u) && (
                         <>
                           {eu.perfil === "admin" && (
                             <>
@@ -397,7 +431,7 @@ export function Usuarios({ eu }: { eu: Eu }) {
                 required
               />
             </div>
-            {edicao.id !== eu.id && (
+            {mexeNaPropria(edicao.id) && (
               <>
                 <div className="campo">
                   <label htmlFor="e-perfil">

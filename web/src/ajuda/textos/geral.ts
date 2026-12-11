@@ -166,7 +166,8 @@ export const geral = {
     titulo: "2FA (verificação em 2 etapas)",
     paraQue: "Uma segurança a mais: além da senha, a pessoa digita um código de 6 números que aparece num aplicativo do celular. Por enquanto está desligada: o acesso pede só e-mail e senha.",
     comoUsar: [
-      "\"ativo\": a pessoa já configurou o código no celular. \"pendente\": ainda não configurou (vai configurar no próximo acesso).",
+      "\"ativo\": a pessoa já configurou o código no celular. \"pendente\": ainda não configurou. \"desativado\": o administrador dispensou o código para esta conta.",
+      "Administrador: clique em \"Desativar 2FA\" para a conta entrar só com e-mail e senha (vale também para a sua). \"Ativar 2FA\" volta a pedir o código.",
       "Se a pessoa trocar de celular ou perder o aplicativo, use \"Redefinir\" na linha dela.",
     ],
   },
@@ -180,7 +181,7 @@ export const geral = {
       "Desativar: a pessoa não consegue mais entrar, mas a conta continua guardada. \"Reativar\" devolve o acesso.",
       "Excluir (só administrador): apaga a conta de vez. O que a pessoa fez continua na auditoria.",
     ],
-    dica: "Na dúvida entre Desativar e Excluir, prefira Desativar: dá para desfazer.",
+    dica: "Na dúvida entre Desativar e Excluir, prefira Desativar: dá para desfazer. O administrador usa os mesmos botões na própria conta; o sistema só não deixa ficar sem nenhum administrador ativo.",
   },
   "geral.usuarios.senhaInicial": {
     titulo: "Senha inicial",
@@ -247,11 +248,27 @@ export const geral = {
     titulo: "Auditoria",
     paraQue: "É o histórico de tudo o que foi feito no painel: dia, hora, quem fez e o que fez. Serve para tirar dúvidas do tipo \"quem mudou isso?\".",
     comoUsar: [
+      "Escolha a aba: \"Eventos\" (lista por área) ou \"Registro de ações\" (o que cada pessoa fez, com busca).",
       "As ações mais recentes aparecem primeiro.",
-      "Use \"Quem\" e \"Buscar na ação\" para achar o que procura.",
-      "Lá embaixo, \"Carregar mais\" mostra as ações mais antigas.",
+      "No Registro de ações, \"Carregar mais\" (lá embaixo) mostra as mais antigas.",
     ],
     dica: "Ninguém consegue apagar ou alterar este histórico.",
+  },
+  "geral.auditoria.abas": {
+    titulo: "Eventos e Registro de ações",
+    paraQue: "A auditoria tem duas abas, cada uma com um jeito de olhar o histórico.",
+    comoUsar: [
+      "Eventos: a lista técnica de tudo o que aconteceu, com filtro por área (acessos, usuários, regras, conversas…).",
+      "Registro de ações: o que cada pessoa fez, em frases simples, com data, hora, quem fez e busca por pessoa ou por palavras.",
+    ],
+  },
+  "geral.auditoria.filtros": {
+    titulo: "Filtros por área",
+    paraQue: "Mostram só os eventos de uma parte do sistema.",
+    comoUsar: [
+      "Clique em uma área, por exemplo \"Acessos\" para ver quem entrou no painel.",
+      "Clique em \"Tudo\" para ver todos de novo.",
+    ],
   },
   "geral.auditoria.quem": {
     titulo: "Quem",

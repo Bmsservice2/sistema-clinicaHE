@@ -14,6 +14,15 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-11-contas-admin",
+    data: "2026-12-11",
+    titulo: "Contas de administrador iguais, 2FA por conta e lista em ordem",
+    tela: "/usuarios",
+    paraQue: "Todas as contas de administrador da BMS têm os mesmos botões, inclusive a sua própria.",
+    comoFunciona:
+      "O administrador muda o perfil, redefine, desativa ou exclui qualquer conta, inclusive a própria. A única trava: o painel nunca fica sem nenhum administrador ativo. Na coluna 2FA, \"Desativar 2FA\" faz a conta entrar só com e-mail e senha, e \"Ativar 2FA\" volta a pedir o código. A lista de usuários fica em ordem de nível (administrador, direção, recepção, comercial, enfermagem) e, dentro de cada nível, em ordem alfabética. Na Auditoria, a tela de antes voltou como aba \"Eventos\", e o registro com busca ficou na aba \"Registro de ações\".",
+  },
+  {
     id: "2026-12-11-senhas",
     data: "2026-12-11",
     titulo: "Senha inicial, redefinir e ver senha (administrador)",
