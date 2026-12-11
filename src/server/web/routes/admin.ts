@@ -17,6 +17,7 @@ import {
 } from "../../db/schema.js";
 import { tokenAleatorio } from "../../lib/crypto.js";
 import { FILAS } from "../../queue/fila.js";
+import { acoesPorPalavras, descreverAcao } from "../../auditoria-descricoes.js";
 import { DEFINICOES, gravarRegra, listarRegras } from "../../services/regras.js";
 import { carregarDemo, limparDemo } from "../../services/demo.js";
 import { anonimizar, dadosDoTitular, ErroTitular, pararContato } from "../../services/titular.js";
@@ -64,7 +65,7 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
       .onConflictDoNothing()
       .returning({ id: usuarios.id });
     if (!u) return reply.code(409).send({ erro: "Já existe um usuário com este e-mail." });
-    await auditar(db, atorDe(req), "usuario.criado", { entidade: "usuario", entidadeId: u.id, dados: { perfil: c.data.perfil } });
+    await auditar(db, atorDe(req), "usuario.criado", { entidade: "usuario", entidadeId: u.id, dados: { nome: c.data.nome, email: c.data.email.toLowerCase(), perfil: c.data.perfil } });
     // A senha temporária aparece uma única vez, para ser entregue pessoalmente.
     return { id: u.id, senhaTemporaria: senha };
   });
@@ -78,15 +79,31 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
   app.patch("/api/usuarios/:id", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
     const { id } = req.params as { id: string };
     const c = z
-      .object({ perfil: z.enum(perfilEnum.enumValues).optional(), ativo: z.boolean().optional(), recebeCasosClinicos: z.boolean().optional() })
+      .object({
+        nome: z.string().trim().min(2).max(120).optional(),
+        email: z.string().trim().toLowerCase().email().optional(),
+        perfil: z.enum(perfilEnum.enumValues).optional(),
+        ativo: z.boolean().optional(),
+        recebeCasosClinicos: z.boolean().optional(),
+      })
       .safeParse(req.body);
-    if (!c.success) return reply.code(400).send({ erro: "Dados inválidos." });
+    if (!c.success) return reply.code(400).send({ erro: "Dados inválidos: confira o nome e o e-mail." });
     if (c.data.perfil === "admin" && req.usuario!.perfil !== "admin") return reply.code(403).send({ erro: "Sem permissão." });
     if (!(await podeMexerEm(id, req.usuario!.perfil))) return reply.code(403).send({ erro: "Só um administrador altera outro administrador." });
     if (id === req.usuario!.id && c.data.ativo === false) return reply.code(400).send({ erro: "Você não pode desativar o próprio acesso." });
+    if (id === req.usuario!.id && c.data.perfil && c.data.perfil !== req.usuario!.perfil) return reply.code(400).send({ erro: "Você não pode mudar o próprio perfil." });
+    if (c.data.email) {
+      const [outro] = await db.select({ id: usuarios.id }).from(usuarios).where(and(eq(usuarios.email, c.data.email), sql`${usuarios.id} <> ${id}`));
+      if (outro) return reply.code(409).send({ erro: "Já existe outra conta com este e-mail." });
+    }
+    const [antes] = await db.select({ nome: usuarios.nome, email: usuarios.email, perfil: usuarios.perfil }).from(usuarios).where(eq(usuarios.id, id));
+    if (!antes) return reply.code(404).send({ erro: "Usuário não encontrado." });
     await db.update(usuarios).set({ ...c.data, atualizadoEm: new Date() }).where(eq(usuarios.id, id));
     if (c.data.ativo === false || c.data.perfil) await encerrarSessoesDoUsuario(db, id);
-    await auditar(db, atorDe(req), "usuario.alterado", { entidade: "usuario", entidadeId: id, dados: c.data });
+    // Guarda o antes e o depois do que mudou (nome, e-mail, perfil), para a auditoria ser legível.
+    const de: Record<string, unknown> = {};
+    for (const k of ["nome", "email", "perfil"] as const) if (c.data[k] !== undefined && c.data[k] !== antes[k]) de[k] = antes[k];
+    await auditar(db, atorDe(req), "usuario.alterado", { entidade: "usuario", entidadeId: id, dados: { conta: antes.nome, ...c.data, ...(Object.keys(de).length ? { antes: de } : {}) } });
     return { ok: true };
   });
 
@@ -95,12 +112,13 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
     const { id } = req.params as { id: string };
     if (!(await podeMexerEm(id, req.usuario!.perfil))) return reply.code(403).send({ erro: "Só um administrador redefine o acesso de outro administrador." });
     const senha = senhaTemporaria();
-    await db
+    const [alvo] = await db
       .update(usuarios)
       .set({ senhaHash: await hashSenha(senha), trocarSenha: true, totpAtivo: false, totpSegredoCifrado: null, tentativasFalhas: 0, bloqueadoAte: null })
-      .where(eq(usuarios.id, id));
+      .where(eq(usuarios.id, id))
+      .returning({ nome: usuarios.nome });
     await encerrarSessoesDoUsuario(db, id);
-    await auditar(db, atorDe(req), "usuario.redefinido", { entidade: "usuario", entidadeId: id });
+    await auditar(db, atorDe(req), "usuario.redefinido", { entidade: "usuario", entidadeId: id, dados: { conta: alvo?.nome } });
     return { senhaTemporaria: senha };
   });
 
@@ -286,28 +304,63 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
       .limit(20),
   );
 
+  /**
+   * Auditoria: só leitura (o banco recusa alterar ou apagar). As ações das contas de administrador
+   * da BMS não aparecem aqui. Busca por pessoa e por palavras da ação (frase legível, área, alvo e dados).
+   */
+  const semAdmin = sql`${auditoria.usuarioPerfil} is distinct from 'admin'`;
   app.get("/api/auditoria", { preHandler: exigir("auditoria:ler") }, async (req) => {
     const q = z
-      .object({ limite: z.coerce.number().min(1).max(500).default(100), acao: z.string().optional(), usuarioId: z.string().uuid().optional() })
+      .object({
+        limite: z.coerce.number().min(1).max(500).default(100),
+        usuarioId: z.string().uuid().optional(),
+        quem: z.enum(["pessoas", "sistema"]).optional(),
+        texto: z.string().trim().max(100).optional(),
+        antesDe: z.coerce.number().int().positive().optional(),
+      })
       .parse(req.query);
-    const filtros = [q.acao ? sql`${auditoria.acao} like ${q.acao + "%"}` : undefined, q.usuarioId ? eq(auditoria.usuarioId, q.usuarioId) : undefined].filter(
-      Boolean,
-    );
-    return db
+    const filtros = [semAdmin];
+    if (q.usuarioId) filtros.push(eq(auditoria.usuarioId, q.usuarioId));
+    if (q.quem === "pessoas") filtros.push(sql`${auditoria.atorTipo} = 'usuario'`);
+    if (q.quem === "sistema") filtros.push(sql`${auditoria.atorTipo} <> 'usuario'`);
+    if (q.antesDe) filtros.push(sql`${auditoria.id} < ${q.antesDe}`);
+    if (q.texto) {
+      const { acoes, areas } = acoesPorPalavras(q.texto);
+      const like = `%${q.texto.replace(/[%_\\]/g, (c) => "\\" + c)}%`;
+      filtros.push(
+        sql`(${acoes.length ? sql`${auditoria.acao} in ${acoes}` : sql`false`}
+          or ${areas.length ? sql`split_part(${auditoria.acao}, '.', 1) in ${areas}` : sql`false`}
+          or ${auditoria.acao} ilike ${like} or ${auditoria.usuarioNome} ilike ${like}
+          or ${auditoria.entidade} ilike ${like} or ${auditoria.dados}::text ilike ${like})`,
+      );
+    }
+    const linhas = await db
       .select({
         id: auditoria.id,
         em: auditoria.em,
         atorTipo: auditoria.atorTipo,
-        usuario: usuarios.nome,
+        usuario: auditoria.usuarioNome,
+        perfil: auditoria.usuarioPerfil,
         acao: auditoria.acao,
         entidade: auditoria.entidade,
         entidadeId: auditoria.entidadeId,
         dados: auditoria.dados,
+        ip: auditoria.ip,
       })
       .from(auditoria)
-      .leftJoin(usuarios, eq(usuarios.id, auditoria.usuarioId))
-      .where(filtros.length ? and(...filtros) : undefined)
+      .where(and(...filtros))
       .orderBy(desc(auditoria.id))
       .limit(q.limite);
+    return linhas.map((l) => ({ ...l, descricao: descreverAcao(l.acao) }));
   });
+
+  /** Pessoas que aparecem na auditoria (inclusive contas já excluídas), sem os administradores. */
+  app.get("/api/auditoria/pessoas", { preHandler: exigir("auditoria:ler") }, async () =>
+    db
+      .selectDistinctOn([auditoria.usuarioId], { id: auditoria.usuarioId, nome: auditoria.usuarioNome })
+      .from(auditoria)
+      .where(and(semAdmin, sql`${auditoria.usuarioId} is not null`))
+      .orderBy(auditoria.usuarioId, desc(auditoria.id))
+      .then((r) => r.filter((p) => p.id).sort((a, b) => (a.nome ?? "").localeCompare(b.nome ?? "", "pt-BR"))),
+  );
 }

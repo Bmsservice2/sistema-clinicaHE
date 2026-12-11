@@ -96,7 +96,13 @@ export const auditoria = pgTable(
     em: agora(),
     /** usuario | sistema | ia | webhook */
     atorTipo: text().notNull(),
-    usuarioId: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    /**
+     * Sem chave estrangeira de propósito: a auditoria não aceita UPDATE nem DELETE (gatilho no banco),
+     * então excluir um usuário não pode mexer aqui. O nome e o perfil ficam gravados no momento da ação.
+     */
+    usuarioId: uuid(),
+    usuarioNome: text(),
+    usuarioPerfil: text(),
     acao: text().notNull(),
     entidade: text(),
     entidadeId: text(),

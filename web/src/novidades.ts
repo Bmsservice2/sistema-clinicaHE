@@ -14,6 +14,24 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-11-auditoria",
+    data: "2026-12-11",
+    titulo: "Auditoria com busca e registro permanente",
+    tela: "/auditoria",
+    paraQue: "Saber quem fez o quê e quando, com a garantia de que o registro não some.",
+    comoFunciona:
+      "Cada linha mostra data, hora, quem fez (nome e perfil) e o que foi feito, em frase simples, com os detalhes embaixo. Filtre por pessoa (inclusive contas já excluídas, só pessoas ou só o sistema) e busque por palavras da ação, como \"aprovou pagamento\", \"senha\" ou o nome de um fornecedor. Ninguém consegue alterar nem apagar o registro pelo painel: o próprio banco de dados recusa.",
+  },
+  {
+    id: "2026-12-11-contas",
+    data: "2026-12-11",
+    titulo: "Editar contas e trocar a própria senha",
+    tela: "/usuarios",
+    paraQue: "Corrigir nome, e-mail e perfil da equipe sem criar outra conta, e cada pessoa cuidar da própria senha.",
+    comoFunciona:
+      "Em Usuários e perfis, \"Editar\" abre nome, e-mail (que é o login), perfil e casos clínicos. A direção edita a equipe da clínica, mas não as contas de administrador da BMS. Em Meu perfil, \"Trocar senha\" pede a senha atual e a nova duas vezes (10 caracteres ou mais, com letras e números); os outros aparelhos conectados saem.",
+  },
+  {
     id: "2026-12-11-vidro",
     data: "2026-12-11",
     titulo: "Visual mais leve: blocos em vidro",
