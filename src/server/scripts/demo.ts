@@ -13,6 +13,7 @@ import { migrar } from "../db/migrate.js";
 import {
   agendamentos,
   cobrancas,
+  contasFixas,
   contasPagar,
   conversas,
   estoqueItens,
@@ -78,6 +79,7 @@ async function limpar() {
   await db.execute(sql`delete from protocolos where nome like '%(demo)%'`);
   await db.execute(sql`delete from mp_movimentos where chave like 'demo-%'`);
   await db.execute(sql`delete from contas_pagar where fornecedor like '(demo)%'`);
+  await db.execute(sql`delete from contas_fixas where fornecedor like '(demo)%'`);
   await db.execute(sql`delete from fornecedores where nome like '(demo)%'`);
   await db.execute(sql`delete from objecoes where origem = 'demo'`);
   console.log("Dados de demonstração apagados.");
@@ -103,7 +105,10 @@ async function carregar() {
   await conv(0, { classificacao: "contato_novo", origem: "anuncio", texto: "Oi! Vi o anúncio, como funciona a consulta?", rascunho: "Oi, Mariana! A consulta é conjunta: endocrinologia e nutrição no mesmo dia. Quer que eu veja os próximos horários?", minutos: 35 });
   await conv(1, { classificacao: "objecao", fila: "comercial", origem: "instagram", texto: "Achei um pouco caro, vou pensar.", rascunho: "Entendo, Rafael. A consulta já inclui a nutrição no mesmo dia e o plano completo. Posso te mandar como funciona o acompanhamento?", minutos: 12 });
   await conv(2, { classificacao: "agendamento", origem: "indicacao", texto: "Quero marcar para a semana que vem, de manhã.", minutos: 5 });
-  await conv(3, { classificacao: "clinico", fila: "clinico", texto: "Posso tomar a vitamina junto com o remédio da pressão?", minutos: 50 });
+  await conv(3, { classificacao: "caso_clinico", fila: "clinico", texto: "Posso tomar a vitamina junto com o remédio da pressão?", minutos: 50 });
+  await conv(5, { classificacao: "pagamento", texto: "Mandei o comprovante do Pix agora.", minutos: 8 });
+  await conv(6, { classificacao: "remarcacao", texto: "Dá para passar minha consulta para quinta?", rascunho: "Claro, Camila! Na quinta tenho 9h30 ou 14h. Qual fica melhor?", minutos: 25 });
+  await conv(8, { classificacao: "outro", texto: "Obrigada! Até amanhã.", minutos: 90 });
 
   // Agenda: hoje, amanhã, D+2 (lote de lembretes), passado (medição) e enfermagem
   const ag = (k: number, i: number, inicio: Date, status: number, tipo: string, prof = { id: ID0, nome: "Dr. João (demo)" }, extra: object = {}) => ({
@@ -150,6 +155,9 @@ async function carregar() {
     { itemId: ID0, nome: "Soro fisiológico 500 ml (demo)", apresentacao: "bolsa", minimoMedx: "20", saldo: "12", abaixoDoMinimo: true, custoUnitario: "7.50" },
     { itemId: ID0 + 1, nome: "Vitamina D 600.000 UI (demo)", apresentacao: "ampola", minimoMedx: "5", saldo: "0", abaixoDoMinimo: true, custoUnitario: "38.00", controlado: false },
     { itemId: ID0 + 2, nome: "Seringa 3 ml (demo)", apresentacao: "unidade", minimoMedx: "50", saldo: "400", abaixoDoMinimo: false, custoUnitario: "0.45" },
+    { itemId: ID0 + 3, nome: "Metilcobalamina 1 ml (demo)", apresentacao: "ampola", minimoMedx: "15", saldo: "22", abaixoDoMinimo: false, custoUnitario: "12.00" },
+    { itemId: ID0 + 4, nome: "Testosterona 250 mg (demo)", apresentacao: "ampola", minimoMedx: "8", saldo: "6", abaixoDoMinimo: true, custoUnitario: "54.00", controlado: true },
+    { itemId: ID0 + 5, nome: "Vitamina C 5 ml (demo)", apresentacao: "ampola", minimoMedx: "20", saldo: "45", abaixoDoMinimo: false, custoUnitario: "4.20" },
   ];
   const [forn] = await db.insert(fornecedores).values({ nome: "(demo) Distribuidora Rio Med", contato: "Ana", telefone: "5521999990000", prazoEntregaDias: 5 }).returning();
   await db.insert(estoqueItens).values(itens.map((i) => ({ ...i, fornecedorId: forn!.id, lidoEm: new Date() })));
@@ -170,6 +178,27 @@ async function carregar() {
     { origem: "manual", fornecedor: "(demo) Distribuidora Rio Med", valor: "348.90", vencimento: diaNaClinica(new Date(agora + 6 * DIA)), centro: "clinica", leitura: "manual", status: "aprovada", aprovadaEm: new Date(), pixChaveTipo: "CNPJ", pixChave: "11222333000181" },
     { origem: "manual", fornecedor: "(demo) Aluguel sala", valor: "4500.00", vencimento: diaNaClinica(new Date(agora - 2 * DIA)), centro: "socia", leitura: "manual", status: "paga", pagaEm: diaNaClinica(new Date(agora - 2 * DIA)), pagaComo: "manual", medxStatus: "nao_aplica" },
   ]);
+  // Contas pagas no mês, já com categoria (aba "Categorias do mês" e fechamento para o contador)
+  const pagaHa = (d: number) => diaNaClinica(new Date(agora - Math.min(d, new Date().getDate() - 1) * DIA));
+  const paga = (fornecedor: string, valor: string, categoria: string, d: number) => ({ origem: "manual", fornecedor, valor, categoria, vencimento: pagaHa(d), centro: "clinica", leitura: "manual", status: "paga", pagaEm: pagaHa(d), pagaComo: "manual", medxStatus: "pendente" });
+  await db.insert(contasPagar).values([
+    paga("(demo) Agência de anúncios", "1200.00", "marketing", 1),
+    paga("(demo) Distribuidora Rio Med", "2350.00", "insumos", 2),
+    paga("(demo) DAS Simples Nacional", "1870.35", "impostos", 3),
+    paga("(demo) Sistema MedX", "489.00", "sistemas", 4),
+    paga("(demo) Escritório de contabilidade", "890.00", "servicos", 5),
+    paga("(demo) Tarifa bancária", "39.90", "tarifas", 6),
+  ]);
+  await db.execute(sql`update contas_pagar set categoria = 'consumo' where fornecedor = '(demo) Light Energia'`);
+  await db.execute(sql`update contas_pagar set categoria = 'insumos' where fornecedor = '(demo) Distribuidora Rio Med' and categoria is null`);
+  await db.execute(sql`update contas_pagar set categoria = 'aluguel' where fornecedor = '(demo) Aluguel sala'`);
+  // Contas fixas (geradas todo mês pela rotina das 6h20)
+  await db.insert(contasFixas).values([
+    { fornecedor: "(demo) Aluguel da sala", valor: "4500.00", diaVencimento: 10, categoria: "aluguel" },
+    { fornecedor: "(demo) Internet e telefone", valor: "199.90", diaVencimento: 15, categoria: "consumo" },
+    { fornecedor: "(demo) Energia elétrica", valor: "650.00", valorVariavel: true, diaVencimento: 20, categoria: "consumo" },
+    { fornecedor: "(demo) Contabilidade", valor: "890.00", diaVencimento: 5, categoria: "servicos" },
+  ]);
   await db.insert(mpMovimentos).values([
     { chave: "demo-1", data: new Date(agora - DIA), tipo: "pix_recebido", descricao: "Pix recebido (demo)", valor: "140.00", situacao: "conciliado" },
     { chave: "demo-2", data: new Date(agora - DIA), tipo: "point", descricao: "Venda Point (demo)", valor: "980.00", situacao: "conciliado" },
@@ -180,18 +209,28 @@ async function carregar() {
   await db.insert(reativacaoContatos).values([
     { pacienteMedxId: ID0 + 9, pacienteId: pacs[9]!.id, nome: NOMES[9]!, telefone: String(TEL0 + 9), segmento: "A", prioridade: 120, ultimaConsultaEm: em(-150, 9) },
     { pacienteMedxId: ID0 + 3, pacienteId: pacs[3]!.id, nome: NOMES[3]!, telefone: String(TEL0 + 3), segmento: "B", prioridade: 100_300, ultimaConsultaEm: em(-300, 9) },
+    { pacienteMedxId: ID0 + 1, pacienteId: pacs[1]!.id, nome: NOMES[1]!, telefone: String(TEL0 + 1), segmento: "A", prioridade: 130, ultimaConsultaEm: em(-120, 9) },
+    { pacienteMedxId: ID0 + 2, pacienteId: pacs[2]!.id, nome: NOMES[2]!, telefone: String(TEL0 + 2), segmento: "B", prioridade: 100_200, ultimaConsultaEm: em(-210, 9) },
   ]);
   await db.insert(retornos).values({ pacienteMedxId: ID0 + 7, ultimaConsultaEm: em(-20, 10), pacienteId: pacs[7]!.id, nome: NOMES[7]!, telefone: String(TEL0 + 7), devidoEm: diaNaClinica(new Date(agora + 5 * DIA)) });
   await db.insert(posvenda).values([
     { orcamentoMedxId: ID0, data: em(-10, 11), pacienteMedxId: ID0 + 4, pacienteNome: NOMES[4], profissional: "Dr. João (demo)", valor: "4800.00", situacao: "fechado", valorFechado: "4800.00", fechadoEm: em(-8, 11), itens: [{ procedimento: "Protocolo Soroterapia (demo)", quantidade: 1, valorTotal: 4800, sessoes: 8 }] },
     { orcamentoMedxId: ID0 + 1, data: em(-6, 11), pacienteMedxId: ID0 + 7, pacienteNome: NOMES[7], profissional: "Dr. João (demo)", valor: "3600.00", situacao: "indicado", itens: [{ procedimento: "Protocolo Tirzepatida (demo)", quantidade: 1, valorTotal: 3600, sessoes: 12 }] },
   ]);
-  await db.insert(objecoes).values({ categoria: "preco", gatilho: "Achei caro (demo)", proposta: "Entendo! A consulta já inclui endocrinologia e nutrição no mesmo dia e o plano completo. (texto de demonstração)", status: "aguarda_aprovacao", origem: "demo" });
+  const aprovada = (categoria: string, gatilho: string, resposta: string) => ({ categoria, gatilho, resposta, versao: 1, status: "aprovada", regra: "sem conteúdo clínico", origem: "demo", aprovadaEm: new Date(agora - 5 * DIA) });
+  await db.insert(objecoes).values([
+    { categoria: "preco", gatilho: "Achei caro (demo)", proposta: "Entendo! A consulta já inclui endocrinologia e nutrição no mesmo dia e o plano completo. (texto de demonstração)", status: "aguarda_aprovacao", origem: "demo" },
+    aprovada("decisao", "Vou pensar (demo)", "Claro! Posso segurar o horário sem compromisso até amanhã, assim você decide com calma. (texto de demonstração)"),
+    aprovada("agenda", "Não tenho tempo de ir (demo)", "A consulta pode ser online, e os exames você faz perto de casa. (texto de demonstração)"),
+    aprovada("distancia", "É longe para mim (demo)", "Fazemos a consulta online com os exames pedidos antes. (texto de demonstração)"),
+    aprovada("convenio", "Meu convênio cobre? (demo)", "Emitimos recibo para você pedir o reembolso ao convênio. (texto de demonstração)"),
+    { categoria: "decisao", gatilho: "Preciso ver com meu marido (demo)", status: "curadoria", origem: "demo" },
+  ]);
 
   // Derivados pelas próprias rotinas do painel
   const lote = await montarLote(db, null, diaNaClinica(new Date(agora + 2 * DIA)));
   const vagas = await rotinaVagas(db);
-  console.log(`Demonstração carregada: ${NOMES.length} pacientes, 4 conversas, 11 agendamentos, lote de lembretes (${lote.novos}), ${vagas.novas} vaga, estoque, contas, pós-venda.`);
+  console.log(`Demonstração carregada: ${NOMES.length} pacientes, 7 conversas, 11 agendamentos, lote de lembretes (${lote.novos}), ${vagas.novas} vaga, estoque, contas, pós-venda.`);
 }
 
 const acao = process.argv[2];

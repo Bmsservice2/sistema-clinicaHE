@@ -67,7 +67,7 @@ code { background: var(--bege); border-radius: 6px; padding: 1px 6px; font-size:
 .nav-lista { display: flex; flex-direction: column; gap: 3px; }
 .nav-item { display: flex; align-items: center; gap: 12px; padding: 5px 8px; border-radius: 13px; border: 1px solid transparent; color: #efe4d3; font-size: 15px; font-weight: 400; }
 .nav-item svg { color: #e9dcc7; flex: none; box-sizing: content-box; padding: 7px; border: 1px solid rgba(255, 240, 215, 0.16); border-radius: 10px; width: 18px; height: 18px; }
-.nav-item span { flex: 1; }
+.nav-item span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav-item:hover { background: rgba(255, 245, 225, 0.05); color: #fff; text-decoration: none; }
 .nav-item.ativo { background: rgba(255, 240, 215, 0.09); border-color: rgba(255, 240, 215, 0.14); color: #fff; font-weight: 500; }
 .nav-item.ativo svg { color: #fff; background: rgba(255, 240, 215, 0.06); }
@@ -139,7 +139,7 @@ code { background: var(--bege); border-radius: 6px; padding: 1px 6px; font-size:
 .escuro .tabela th { background: rgba(255, 240, 215, 0.06); color: #d8c6a7; }
 .escuro .tabela td, .escuro .cartao .tabela td { background: transparent; border-color: rgba(255, 240, 210, 0.1); }
 
-.kpis { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 20px; clear: both; }
+.kpis { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 20px; clear: both; }
 .kpi { position: relative; background: var(--cartao); border: 1px solid var(--linha); border-radius: var(--raio); padding: 20px 22px 18px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--sombra); }
 .kpi span { order: 2; color: var(--mudo); font-size: 13.5px; }
 .kpi::before { content: ""; order: 1; display: block; height: 1px; background: var(--linha); margin: 2px 0 2px; }
@@ -199,6 +199,7 @@ h1 button, h2 button, h3 button, h2 .pilula, h3 .pilula, h2 select, h3 select, h
 .linha-kv { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--linha-suave); }
 .linha-kv:last-child { border-bottom: none; }
 .linha-kv span { color: var(--mudo); }
+.linha-kv > :last-child:not(:first-child) { white-space: nowrap; }
 .avatar { flex: none; width: 38px; height: 38px; border-radius: 50%; background: #f4e2bd; border: 1px solid #ead2a2; color: #3a2a1d; display: grid; place-items: center; font-weight: 600; font-size: 13px; letter-spacing: 0.02em; }
 
 /* ── abas e fila (S1) ── */
@@ -280,7 +281,7 @@ h1 button, h2 button, h3 button, h2 .pilula, h3 .pilula, h2 select, h3 select, h
 
 /* ── objeções (S5) ── */
 .g-objecoes { grid-template-columns: minmax(0, 1.6fr) minmax(330px, 1fr); align-items: start; }
-@media (max-width: 1250px) { .g-objecoes { grid-template-columns: 1fr; } }
+@media (max-width: 1500px) { .g-objecoes { grid-template-columns: 1fr; } }
 .tabela tr.clicavel { cursor: pointer; }
 .tabela tr.clicavel:hover td { background: #fbf5ec; }
 .tabela tr.sel td { background: #f8eedf; }
@@ -359,6 +360,9 @@ h1 button, h2 button, h3 button, h2 .pilula, h3 .pilula, h2 select, h3 select, h
 .codigo-input { text-align: center; letter-spacing: 0.4em; font-size: 22px !important; font-variant-numeric: tabular-nums; }
 
 /* ── tablet e celular ── */
+@media (max-width: 1500px) {
+  .busca-topo { width: 280px; }
+}
 @media (max-width: 1250px) {
   .barra-topo { float: none; justify-content: flex-end; margin: 0 0 14px; }
 }
