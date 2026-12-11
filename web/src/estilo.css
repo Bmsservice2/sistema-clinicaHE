@@ -43,6 +43,21 @@
 }
 
 * { box-sizing: border-box; }
+
+/* Barras de rolagem minimalistas, na cor de cada lugar: finas, sem setas e sem trilho visível.
+   Página e cartões (fundo claro): bege; menu lateral e cartões escuros: dourado translúcido. */
+@supports (-moz-appearance: none) {
+  :root { scrollbar-color: #d9c6a6 transparent; }
+  * { scrollbar-width: thin; }
+  .lateral, .escuro, .aprovacao, .aviso-versao { scrollbar-color: rgba(226, 191, 124, 0.35) transparent; }
+}
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: #dccab0; border-radius: 99px; border: 2.5px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: #c4a77a; background-clip: padding-box; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.lateral::-webkit-scrollbar-thumb, .escuro ::-webkit-scrollbar-thumb { background: rgba(226, 191, 124, 0.3); background-clip: padding-box; }
+.lateral::-webkit-scrollbar-thumb:hover { background: rgba(226, 191, 124, 0.55); background-clip: padding-box; }
 html, body, #raiz { height: 100%; }
 body { margin: 0; font-family: var(--fonte); font-size: 14px; line-height: 1.45; color: var(--tinta); background: var(--creme); -webkit-font-smoothing: antialiased; font-feature-settings: "lnum" 1; }
 a { color: var(--ouro-forte); text-decoration: none; }
@@ -58,13 +73,7 @@ code { background: var(--bege); border-radius: 6px; padding: 1px 6px; font-size:
 
 /* ── estrutura ── */
 .app { display: grid; grid-template-columns: 264px 1fr; min-height: 100%; background: var(--creme); }
-.lateral { background: linear-gradient(180deg, #1d140e 0%, #2a1d14 55%, #4a3323 100%); color: #efe4d3; padding: 24px 16px 16px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(226, 191, 124, 0.28) transparent; }
-/* barra de rolagem do menu: fina, dourada e discreta (some até passar o mouse) */
-.lateral::-webkit-scrollbar { width: 6px; }
-.lateral::-webkit-scrollbar-track { background: transparent; }
-.lateral::-webkit-scrollbar-thumb { background: rgba(226, 191, 124, 0.18); border-radius: 99px; }
-.lateral:hover::-webkit-scrollbar-thumb { background: rgba(226, 191, 124, 0.38); }
-.lateral::-webkit-scrollbar-thumb:hover { background: rgba(226, 191, 124, 0.6); }
+.lateral { background: linear-gradient(180deg, #1d140e 0%, #2a1d14 55%, #4a3323 100%); color: #efe4d3; padding: 24px 16px 16px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .marca { display: flex; align-items: center; gap: 12px; padding: 0 6px 18px; margin-bottom: 12px; border-bottom: 1px solid rgba(226, 191, 124, 0.16); }
 .marca img { flex: none; display: block; }
 .marca span { display: flex; flex-direction: column; line-height: 1; min-width: 0; }
