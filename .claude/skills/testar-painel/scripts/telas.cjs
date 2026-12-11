@@ -1,0 +1,137 @@
+// Passa por todas as telas no computador (1440) e no celular (390), SÓ LENDO: abre cada "?" e fecha.
+// Confere: erro de JavaScript, erro no console, resposta da API com erro (5xx) ou acesso negado (401/403),
+// título da tela, todos os "?" abrindo o balão, e no celular se a tela não "vaza" para o lado.
+// Uso (da raiz do repositório): PAINEL_URL=… PAINEL_EMAIL=… PAINEL_SENHA=… node .claude/skills/testar-painel/scripts/telas.cjs [pasta-das-fotos]
+const { chromium } = require("playwright");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const BASE = (process.env.PAINEL_URL || "http://localhost:3999").replace(/\/$/, "");
+const PASTA = process.argv[2] || "testes-telas";
+// Telas que, pelo desenho, não têm título (h1).
+const SEM_TITULO = new Set(["conversas"]);
+// As telas são lidas das rotas do código (web/src/main.tsx). Dentro de cada tela, cada aba também é aberta.
+const VIEWPORTS = [
+  { nome: "computador", width: 1440, height: 900 },
+  { nome: "celular", width: 390, height: 844 },
+];
+
+(async () => {
+  if (!process.env.PAINEL_EMAIL || !process.env.PAINEL_SENHA) throw new Error("Defina PAINEL_EMAIL e PAINEL_SENHA.");
+  fs.mkdirSync(PASTA, { recursive: true });
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: VIEWPORTS[0], deviceScaleFactor: 1 });
+  const p = await ctx.newPage();
+  let rota = "entrar";
+  const problemas = [];
+  const anota = (vp, r, t) => problemas.push(`[${vp}] /${r}: ${t}`);
+  let vpAtual = VIEWPORTS[0].nome;
+  p.on("pageerror", (e) => anota(vpAtual, rota, `erro de JavaScript: ${e.message}`));
+  p.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && anota(vpAtual, rota, `console: ${m.text().slice(0, 200)}`));
+  p.on("response", (r) => {
+    const u = new URL(r.url());
+    if (!u.pathname.startsWith("/api/")) return;
+    if (r.status() >= 500) anota(vpAtual, rota, `API ${r.status()} em ${u.pathname}`);
+    else if ((r.status() === 401 || r.status() === 403) && rota !== "entrar") anota(vpAtual, rota, `API ${r.status()} em ${u.pathname} (acesso negado)`);
+  });
+
+  // Entra uma vez só (o login tem limite de 10 por minuto).
+  await p.goto(BASE + "/");
+  await p.fill("#email", process.env.PAINEL_EMAIL);
+  await p.fill("#senha", process.env.PAINEL_SENHA);
+  await p.click("button.primario");
+  await p.waitForSelector("nav.lateral", { timeout: 15000 });
+  await p.waitForTimeout(800);
+  const main = fs.readFileSync(path.join(process.cwd(), "web/src/main.tsx"), "utf8");
+  const rotas = [...new Set([...main.matchAll(/<Route path="\/([a-z0-9-]+)"/g)].map((m) => m[1]))];
+  console.log(`Telas: ${rotas.length} (${rotas.join(", ")})`);
+
+  /** Abre e fecha cada "?" que está dentro da tela (pula os do menu lateral fechado no celular). */
+  async function conferirAjudas(vp, r, rotulo) {
+    const botoes = p.locator(".ajuda-botao:visible");
+    const n = await botoes.count();
+    let abriu = 0, conferidos = 0;
+    for (let i = 0; i < n; i++) {
+      const bt = botoes.nth(i);
+      try {
+        await bt.scrollIntoViewIfNeeded({ timeout: 2000 });
+        const bb = await bt.boundingBox();
+        if (!bb || bb.x + bb.width <= 0 || bb.x >= vp.width) continue; // fora da tela (menu lateral fechado)
+        conferidos++;
+        await bt.click({ timeout: 2000 });
+        const balao = p.locator(".ajuda-balao");
+        await balao.waitFor({ timeout: 1500 });
+        const txt = (await balao.textContent()) || "";
+        if (txt.trim().length > 10) abriu++;
+        else anota(vp.nome, r, `${rotulo}: "?" nº ${i + 1} abriu balão vazio`);
+        await p.keyboard.press("Escape");
+        await balao.waitFor({ state: "detached", timeout: 1000 }).catch(() => anota(vp.nome, r, `${rotulo}: "?" nº ${i + 1} não fechou com Esc`));
+      } catch (e) {
+        anota(vp.nome, r, `${rotulo}: "?" nº ${i + 1} não abriu (${String(e.message).split("\n")[0]})`);
+      }
+    }
+    return { conferidos, abriu };
+  }
+
+  let totalAjuda = 0;
+  const resumo = [];
+  for (const vp of VIEWPORTS) {
+    vpAtual = vp.nome;
+    await p.setViewportSize({ width: vp.width, height: vp.height });
+    for (const r of rotas) {
+      rota = r;
+      await p.goto(`${BASE}/${r}`);
+      // A tela atualiza sozinha de tempos em tempos, então não dá para esperar a rede parar: espera o título.
+      await p.locator("main h1, main .vazio").first().waitFor({ timeout: 10000 }).catch(() => {});
+      await p.waitForTimeout(600);
+      const final = new URL(p.url()).pathname.slice(1);
+      if (final !== r) {
+        resumo.push(`[${vp.nome}] /${r} → abriu /${final} (sem acesso para este perfil)`);
+        continue;
+      }
+      const titulo = (await p.locator("main h1").first().textContent({ timeout: 1000 }).catch(() => "")) || "";
+      if (!titulo.trim() && !SEM_TITULO.has(r)) anota(vp.nome, r, "tela sem título (h1)");
+      let { conferidos: n, abriu } = await conferirAjudas(vp, r, "tela");
+      if (!n) anota(vp.nome, r, 'tela sem nenhum "?"');
+      // Cada aba da tela (só troca o que aparece; não grava nada).
+      // Só a primeira fileira de abas da tela (sub-abas aparecem e somem conforme a aba escolhida).
+      const abas = p.locator("main .abas").first().locator(".aba:visible");
+      const nAbas = await abas.count();
+      const nomesAbas = [];
+      for (let a = 1; a < nAbas; a++) {
+        if (a >= (await abas.count())) break;
+        const aba = abas.nth(a);
+        const nome = ((await aba.textContent({ timeout: 2000 }).catch(() => "")) || "").trim();
+        nomesAbas.push(nome);
+        await aba.click({ timeout: 2000 }).catch(() => anota(vp.nome, r, `aba ${nome} não abriu`));
+        await p.waitForTimeout(700);
+        const x = await conferirAjudas(vp, r, `aba ${nome}`);
+        n += x.conferidos;
+        abriu += x.abriu;
+      }
+      if (nAbas > 1) {
+        await p.screenshot({ path: path.join(PASTA, `${vp.nome}-${r}-ultima-aba.png`), fullPage: true });
+        await abas.first().click({ timeout: 2000 }).catch(() => {});
+        await p.waitForTimeout(400);
+      }
+      totalAjuda += n;
+      const vaza = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (vp.nome === "celular" && vaza > 1) anota(vp.nome, r, `a tela vaza ${vaza}px para o lado no celular`);
+      await p.evaluate(() => window.scrollTo(0, 0));
+      await p.screenshot({ path: path.join(PASTA, `${vp.nome}-${r}.png`), fullPage: true });
+      resumo.push(`[${vp.nome}] /${r}: "${titulo.replace("?", "").trim().slice(0, 40)}" · ${n} "?" (${abriu} abriram)${nomesAbas.length ? ` · abas: ${nomesAbas.join(", ")}` : ""}`);
+    }
+  }
+  await b.close();
+  console.log(resumo.join("\n"));
+  console.log(`\nTotal de "?" conferidos: ${totalAjuda}. Fotos em ${PASTA}/`);
+  if (problemas.length) {
+    console.log(`\n❌ ${problemas.length} problema(s):`);
+    for (const x of [...new Set(problemas)]) console.log("  - " + x);
+    process.exit(1);
+  }
+  console.log("✅ Nenhum problema nas telas.");
+})().catch((e) => {
+  console.error(e);
+  process.exit(2);
+});

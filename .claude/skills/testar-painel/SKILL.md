@@ -1,0 +1,91 @@
+---
+name: testar-painel
+description: Bateria de testes do Painel Clínica HE — código (tipos, testes, build), permissões de cada perfil, funcionalidades (senhas, contas admin, auditoria, barra da IA, demonstração), todas as telas no computador e no celular com todos os "?", e a conferência só de leitura da produção depois de um Redeploy. Use quando pedirem para testar, retestar, conferir o deploy, "refazer os testes", ou antes de entregar uma mudança.
+---
+
+# Testar o painel
+
+Bateria repetível. Rode sempre **da raiz do repositório**. Os scripts ficam em
+`.claude/skills/testar-painel/scripts/`. Cada um imprime ✅/❌ por item e termina com código 1 se algo falhou.
+
+## Regras que não mudam
+
+- **Produção é só leitura.** Em produção rode apenas `producao.mjs`, `permissoes.mjs` (que lá confere só a conta
+  admin, só com GET) e `telas.cjs` (que só abre e fecha os "?"). Nunca rode `funcional-local.mjs` em produção:
+  ele recusa sozinho, não contorne. Não crie contas, não aprove, não envie, não apague nada em produção.
+- **Senha nunca no repositório.** Endereço e login vão por variável de ambiente: `PAINEL_URL`, `PAINEL_EMAIL`,
+  `PAINEL_SENHA`. Para produção, use a conta admin BMS que o usuário informou na conversa. Se não houver,
+  pergunte. Não escreva a senha em arquivo nenhum.
+- Entrar em produção grava "entrou no painel" na conta admin (fica escondido e pode ser apagado em
+  Auditoria › Meus registros). O login tem limite de 10 entradas por minuto. Os scripts esperam sozinhos.
+- MedX, WhatsApp e IA: nenhum teste grava no MedX, manda mensagem ou chama a IA paga.
+- Fotos e saídas temporárias vão para o scratchpad da sessão, não para o repositório.
+
+## Etapas
+
+### 1. Código (sempre)
+```bash
+npx tsc --noEmit -p tsconfig.web.json && npx tsc --noEmit -p tsconfig.server.json && npm test && npm run build
+```
+`npm test` inclui `src/server/ajuda.test.ts`: toda página com `<Ajuda>` e nenhum texto de "?" sem uso.
+
+### 2. Painel local
+```bash
+source .claude/skills/testar-painel/scripts/subir-local.sh
+```
+Sobe o Postgres, cria o banco `he` se faltar, compila, liga o MedX simulado (porta 4555) e o servidor (porta 3999)
+e garante o admin local `teste@exemplo.com / SenhaLocal12345`. As migrações novas são aplicadas ao subir.
+Deixa as variáveis `PAINEL_*` e `DATABASE_URL` prontas para as próximas etapas.
+
+### 3. Permissões (local: todos os perfis)
+```bash
+node .claude/skills/testar-painel/scripts/permissoes.mjs
+```
+Lê **do código** todas as rotas GET e a permissão de cada uma, e confere contra a MATRIZ de
+`src/server/auth/permissoes.ts`: cada perfil (admin, direção, recepção, comercial, enfermagem) precisa ter
+acesso ao que pode e 403 no que não pode. Também confere que conta nova fica bloqueada até trocar a senha.
+Cria uma conta de teste por perfil (`@teste.local`) e apaga no fim.
+Rota nova com trava própria só para admin → acrescente em `SO_ADMIN` no script.
+
+### 4. Funcionalidades (só local, grava dados de teste)
+```bash
+node .claude/skills/testar-painel/scripts/funcional-local.mjs
+```
+Senha sugerida, ver, redefinir (escolhida e aleatória), troca obrigatória no 1º acesso, bloqueio após 5 erros,
+novidades vistas por conta, o que a direção não pode (senha, 2FA, demonstração, Meus registros), contas admin
+iguais e trava do último admin, ordem da lista de usuários, auditoria (admin escondido, filtro, busca, Meus
+registros, banco recusando apagar/alterar/esvaziar), barra da IA (soma exata, estimativa, tabela por tarefa).
+Limpa tudo no fim (contas `@teste.local` e chamadas de IA `erro='teste-skill'`).
+
+### 5. Telas (local e produção)
+```bash
+node .claude/skills/testar-painel/scripts/telas.cjs <pasta-no-scratchpad>
+```
+Abre todas as telas do menu e as internas, no computador (1440) e no celular (390). Em cada uma: erro de
+JavaScript, erro no console, API com erro 5xx ou acesso negado, título, **todos** os "?" abrindo o balão, e no
+celular se a tela vaza para o lado. Salva uma foto de página inteira por tela. Demora alguns minutos:
+rode em segundo plano. Olhe as fotos das telas que mudaram, de verdade, antes de dizer que está bom.
+
+### 6. Produção, depois do Redeploy (só leitura)
+```bash
+export PAINEL_URL=https://simulador2.bmsservice.com.br PAINEL_EMAIL=<admin BMS> PAINEL_SENHA=<senha>
+node .claude/skills/testar-painel/scripts/producao.mjs
+node .claude/skills/testar-painel/scripts/permissoes.mjs
+node .claude/skills/testar-painel/scripts/telas.cjs <pasta-no-scratchpad>
+```
+`producao.mjs` confere: servidor e banco no ar; **a versão no ar é a do código** (procura o id da novidade
+mais nova de `web/src/novidades.ts` dentro do pacote publicado; se não achar, o Redeploy não pegou);
+login admin; usuários (ordem, 2FA, nenhuma conta de teste esquecida); auditoria (admin escondido, filtro,
+Meus registros); barra da IA (limite = regra, contas fecham); prontidão e integrações.
+
+## Ao terminar
+
+Responda ao usuário em português simples com uma tabela por etapa (o que foi testado, ✅/❌) e, para cada ❌,
+o que está errado e o que vai fazer. Mande as fotos que mostram mudanças visuais. Se algo falhou por causa
+do ambiente (sem Postgres, host bloqueado), diga isso em vez de marcar como falha do painel.
+
+## Manter a skill viva
+
+Toda funcionalidade nova ganha um teste aqui na mesma entrega: no `funcional-local.mjs` (o que grava), no
+`producao.mjs` (o que dá para conferir só lendo), em `EXTRAS` do `telas.cjs` (tela fora do menu) ou em
+`SO_ADMIN` do `permissoes.mjs`.

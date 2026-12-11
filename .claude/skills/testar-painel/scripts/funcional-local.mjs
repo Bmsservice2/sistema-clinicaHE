@@ -1,0 +1,202 @@
+// Testes funcionais que GRAVAM dados: só rodam no servidor local (recusam produção).
+// Precisa de DATABASE_URL (o mesmo banco do servidor local) para as conferências direto no banco.
+// Tudo o que é criado usa e-mail @teste.local ou erro='teste-skill' e é apagado no fim.
+import pg from "pg";
+import { BASE, LOCAL, entrar, entrarAdmin, cliente, etapa, confere, aviso, fim, ORDEM_PERFIS } from "./comum.mjs";
+
+if (!LOCAL) {
+  console.error(`Recusado: ${BASE} não é local. Em produção use producao.mjs (só leitura).`);
+  process.exit(2);
+}
+if (!process.env.DATABASE_URL) {
+  console.error("Defina DATABASE_URL (banco do servidor local).");
+  process.exit(2);
+}
+const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+await db.connect();
+const { chama: A, eu } = await entrarAdmin();
+const marca = Date.now();
+const criados = [];
+
+/** Cria uma conta (senha senhainicial123), troca a senha e devolve { id, email, chama }. */
+async function conta(perfil, nome) {
+  const email = `${perfil}.${marca}.${criados.length}@teste.local`;
+  const [st, u] = await A("POST", "/api/usuarios", { nome, email, perfil, senha: "senhainicial123" });
+  if (st !== 200) throw new Error(`criar ${perfil}: ${st} ${JSON.stringify(u)}`);
+  criados.push(u.id);
+  const s0 = await entrar(email, "senhainicial123");
+  await cliente(s0.cookie)("POST", "/api/auth/senha", { atual: "senhainicial123", nova: "TrocaTeste2026" });
+  const s = await entrar(email, "TrocaTeste2026");
+  return { id: u.id, email, chama: cliente(s.cookie) };
+}
+
+try {
+  // ───── 1. Senhas e primeiro acesso ─────
+  etapa("Senhas e primeiro acesso");
+  const email = `senha.${marca}@teste.local`;
+  let [st, u] = await A("POST", "/api/usuarios", { nome: "Pessoa Senha", email, perfil: "recepcao", senha: "senhainicial123" });
+  confere("admin cria conta com a senha sugerida senhainicial123", st === 200, u);
+  criados.push(u.id);
+  [st, u] = await A("GET", `/api/usuarios/${criados.at(-1)}/senha`);
+  confere("admin vê a senha atual", st === 200 && JSON.stringify(u).includes("senhainicial123"), u);
+  [st] = await A("POST", `/api/usuarios/${criados.at(-1)}/redefinir`, { senha: "abc" });
+  confere("senha fraca é recusada (400)", st === 400, st);
+  [st] = await A("POST", `/api/usuarios/${criados.at(-1)}/redefinir`, { senha: "OutraSenha2026" });
+  confere("admin redefine com senha escolhida", st === 200, st);
+  let s = await entrar(email, "OutraSenha2026");
+  confere("entra com a senha nova e é obrigado a trocar", s.status === 200 && s.corpo?.usuario?.trocarSenha === true, s.corpo);
+  [st] = await cliente(s.cookie)("GET", "/api/inicio");
+  confere("antes de trocar, as telas ficam bloqueadas (403)", st === 403, st);
+  [st] = await cliente(s.cookie)("POST", "/api/auth/senha", { atual: "OutraSenha2026", nova: "MinhaPropria99" });
+  confere("troca a própria senha", st === 200, st);
+  [, u] = await A("GET", `/api/usuarios/${criados.at(-1)}/senha`);
+  confere("admin vê a senha nova depois da troca", JSON.stringify(u).includes("MinhaPropria99"), u);
+  s = await entrar(email, "MinhaPropria99");
+  const P = cliente(s.cookie);
+  [st] = await P("GET", "/api/inicio");
+  confere("depois de trocar, a tela abre", st === 200, st);
+  [st] = await A("POST", `/api/usuarios/${criados.at(-1)}/redefinir`, {});
+  confere("redefinir com senha aleatória funciona", st === 200, st);
+
+  // ───── 2. Bloqueio por senha errada ─────
+  etapa("Bloqueio por tentativas erradas");
+  let ultimo;
+  for (let i = 0; i < 5; i++) ultimo = await entrar(email, "SenhaErrada000");
+  confere("depois de 5 erros a conta fica bloqueada", [423, 401].includes(ultimo.status), ultimo.corpo);
+  const seis = await entrar(email, "SenhaErrada000");
+  confere("a 6ª tentativa recebe 'acesso bloqueado' (423)", seis.status === 423, seis.corpo);
+
+  // ───── 3. Novidades por conta ─────
+  etapa("Novidades vistas por conta");
+  const D = await conta("direcao", "Dir Skill");
+  const [, antes] = await A("GET", "/api/auth/eu");
+  [st] = await D.chama("PUT", "/api/auth/novidades", { vista: "skill-x1" });
+  const [, euD] = await D.chama("GET", "/api/auth/eu");
+  const [, depois] = await A("GET", "/api/auth/eu");
+  confere("marcar como vista grava só na conta que viu", st === 200 && euD.novidadeVista === "skill-x1" && depois.novidadeVista === antes.novidadeVista, { euD: euD.novidadeVista, admin: depois.novidadeVista });
+
+  // ───── 4. Direção x admin ─────
+  etapa("O que a direção NÃO pode");
+  [st] = await D.chama("GET", `/api/usuarios/${criados[0]}/senha`);
+  confere("direção não vê senha (403)", st === 403, st);
+  [st] = await D.chama("POST", `/api/usuarios/${criados[0]}/redefinir`, { senha: "Escolhida2026" });
+  confere("direção não escolhe senha (403)", st === 403, st);
+  [st] = await D.chama("GET", `/api/usuarios/${eu.id}/senha`);
+  confere("direção não vê a senha do admin (403)", st === 403, st);
+  [st] = await D.chama("POST", `/api/usuarios/${criados[0]}/2fa`, { ativo: false });
+  confere("direção não mexe no 2FA (403)", st === 403, st);
+  [st] = await D.chama("POST", "/api/demo/carregar");
+  confere("direção não carrega a demonstração (403)", st === 403, st);
+  [st] = await D.chama("POST", "/api/demo/limpar");
+  confere("direção não remove a demonstração (403)", st === 403, st);
+  [st] = await D.chama("GET", "/api/auditoria/minhas");
+  confere("direção não abre 'Meus registros' (403)", st === 403, st);
+  const [, listaDir] = await D.chama("GET", "/api/usuarios");
+  confere("direção vê a lista de usuários", Array.isArray(listaDir), listaDir);
+
+  // ───── 5. Contas admin iguais ─────
+  etapa("Contas admin BMS iguais");
+  const [, todos] = await A("GET", "/api/usuarios");
+  const admins = todos.filter((x) => x.perfil === "admin" && x.ativo !== false);
+  if (admins.length === 1) {
+    [st, u] = await A("DELETE", `/api/usuarios/${eu.id}`);
+    confere("não exclui o último admin ativo (400)", st === 400, u);
+    [st] = await A("PATCH", `/api/usuarios/${eu.id}`, { ativo: false });
+    confere("não desativa o último admin ativo (400)", st === 400, st);
+    [st] = await A("PATCH", `/api/usuarios/${eu.id}`, { perfil: "direcao" });
+    confere("não rebaixa o último admin ativo (400)", st === 400, st);
+  } else aviso(`Há ${admins.length} admins ativos: pulei a trava do último admin.`);
+  const A2 = await conta("admin", "Admin Skill");
+  [st] = await A2.chama("PATCH", `/api/usuarios/${A2.id}`, { nome: "Admin Skill Editado" });
+  confere("admin edita a própria conta", st === 200, st);
+  [st] = await A2.chama("POST", `/api/usuarios/${A2.id}/2fa`, { ativo: false });
+  confere("admin desliga o próprio 2FA", st === 200, st);
+  [st] = await A2.chama("POST", `/api/usuarios/${A2.id}/2fa`, { ativo: true });
+  confere("admin religa o próprio 2FA", st === 200, st);
+  [st] = await A("POST", `/api/usuarios/${A2.id}/2fa`, { ativo: false });
+  confere("admin desliga o 2FA de outro admin", st === 200, st);
+  [st] = await A2.chama("GET", `/api/usuarios/${eu.id}/senha`);
+  confere("um admin pode ver a senha do outro (200 ou 404 se não guardada)", st === 200 || st === 404, st);
+
+  // ───── 6. Ordem da lista ─────
+  etapa("Ordem da lista de usuários");
+  await conta("enfermagem", "Ana Enf Skill");
+  await conta("recepcao", "Zé Rec Skill");
+  await conta("recepcao", "Bia Rec Skill");
+  const [, lista] = await A("GET", "/api/usuarios");
+  const chave = (x) => [ORDEM_PERFIS.indexOf(x.perfil), x.nome];
+  const ordenada = lista.every((x, i) => {
+    if (!i) return true;
+    const [pa, na] = chave(lista[i - 1]);
+    const [pb, nb] = chave(x);
+    return pa < pb || (pa === pb && na.localeCompare(nb, "pt-BR") <= 0);
+  });
+  confere("por nível do perfil e, dentro dele, em ordem alfabética", ordenada, lista.map((x) => `${x.perfil}:${x.nome}`));
+
+  // ───── 7. Auditoria ─────
+  etapa("Auditoria");
+  const [, ev] = await A("GET", "/api/auditoria?limite=500");
+  confere("a tela não mostra registros de conta admin", ev.every((e) => e.perfil !== "admin"), ev.filter((e) => e.perfil === "admin").slice(0, 2));
+  const [, evUsu] = await A("GET", "/api/auditoria?limite=50&acao=usuario.");
+  confere("filtro por área (usuario.) só traz ações dessa área", evUsu.every((e) => e.acao.startsWith("usuario.")), evUsu.map((e) => e.acao));
+  const [, evBusca] = await A("GET", "/api/auditoria?limite=50&texto=senha");
+  confere("busca por palavra responde", Array.isArray(evBusca), evBusca);
+  const [stM, minhas] = await A("GET", "/api/auditoria/minhas?limite=5");
+  confere("admin lista os próprios registros", stM === 200 && minhas.length > 0, minhas);
+  if (minhas?.length) {
+    [st] = await A("DELETE", `/api/auditoria/minhas/${minhas[0].id}`);
+    confere("admin remove um registro próprio", st === 200, st);
+    [st] = await A("DELETE", `/api/auditoria/minhas/${minhas[0].id}`);
+    confere("o mesmo registro não existe mais (404)", st === 404, st);
+  }
+  const outro = ev.find((e) => e.perfil && e.perfil !== "admin");
+  if (outro) {
+    [st] = await A("DELETE", `/api/auditoria/minhas/${outro.id}`);
+    confere("admin NÃO remove registro de outro perfil pela API (404)", st === 404, st);
+    let erroBanco = null;
+    try { await db.query("delete from auditoria where id = $1", [outro.id]); } catch (e) { erroBanco = e.message; }
+    confere("o banco recusa apagar registro de outro perfil", !!erroBanco, erroBanco);
+  } else aviso("Sem registro de outro perfil para testar a trava do banco.");
+  const meu = (await A("GET", "/api/auditoria/minhas?limite=1"))[1]?.[0];
+  if (meu) {
+    let erroBanco = null;
+    try { await db.query("update auditoria set acao = acao where id = $1", [meu.id]); } catch (e) { erroBanco = e.message; }
+    confere("o banco recusa ALTERAR até registro de admin", !!erroBanco, erroBanco);
+  }
+  let erroTrunc = null;
+  try { await db.query("truncate auditoria"); } catch (e) { erroTrunc = e.message; }
+  confere("o banco recusa esvaziar a auditoria (truncate)", !!erroTrunc, erroTrunc);
+
+  // ───── 8. Uso da IA ─────
+  etapa("Barra de uso da IA");
+  const [, uso0] = await A("GET", "/api/ia/uso");
+  const [, regras] = await A("GET", "/api/regras");
+  const regraMes = (Array.isArray(regras) ? regras : regras?.regras ?? []).find((r) => r.chave === "ia.limite_mensal_usd");
+  confere("limite da barra = regra ia.limite_mensal_usd", regraMes && Number(regraMes.valor) === uso0.limiteMensalUsd, { regra: regraMes?.valor, barra: uso0.limiteMensalUsd });
+  await db.query(
+    `insert into ia_chamadas (finalidade, modelo, tokens_entrada, tokens_saida, tokens_cache_lidos, tokens_cache_gravados, custo_usd, erro, em)
+     values ('rascunhar','claude-sonnet-5-5',1000,100,0,0,0.25,'teste-skill',now()), ('classificar','claude-haiku-4-5',500,10,0,0,0.05,'teste-skill',now())`,
+  );
+  const [, uso1] = await A("GET", "/api/ia/uso");
+  confere("gasto do mês sobe exatamente o que foi gravado (+0,30)", Math.abs(uso1.gastoUsd - uso0.gastoUsd - 0.3) < 1e-6, { antes: uso0.gastoUsd, depois: uso1.gastoUsd });
+  confere("gasto de hoje sobe junto (+0,30)", Math.abs(uso1.gastoHojeUsd - uso0.gastoHojeUsd - 0.3) < 1e-6);
+  confere("chamadas +2 e tokens +1.610", uso1.chamadas - uso0.chamadas === 2 && uso1.tokens.total - uso0.tokens.total === 1610, { c: uso1.chamadas - uso0.chamadas, t: uso1.tokens.total - uso0.tokens.total });
+  if (uso1.projecaoUsd != null) {
+    const esperado = (uso1.gastoUsd / uso1.diasCorridos) * uso1.diasNoMes;
+    confere("estimativa = gasto ÷ dias corridos × dias do mês", Math.abs(uso1.projecaoUsd - esperado) < 1e-3, { api: uso1.projecaoUsd, esperado });
+  } else confere("sem estimativa só no 1º dia do mês", uso1.diasCorridos < 1, uso1.diasCorridos);
+  const somaFin = uso1.porFinalidade.reduce((t, f) => t + f.custoUsd, 0);
+  confere("a tabela por tarefa soma o gasto do mês", Math.abs(somaFin - uso1.gastoUsd) < 1e-6, { somaFin, gasto: uso1.gastoUsd });
+} catch (e) {
+  confere("o teste rodou até o fim", false, e.stack || String(e));
+} finally {
+  etapa("Limpeza");
+  for (const id of criados) await A("DELETE", `/api/usuarios/${id}`);
+  const [, resto] = await A("GET", "/api/usuarios");
+  for (const x of resto.filter((x) => x.email?.endsWith("@teste.local"))) await A("DELETE", `/api/usuarios/${x.id}`);
+  await db.query("delete from ia_chamadas where erro = 'teste-skill'");
+  const [, fimLista] = await A("GET", "/api/usuarios");
+  confere("nenhuma conta @teste.local sobrou", !fimLista.some((x) => x.email?.endsWith("@teste.local")));
+  await db.end();
+}
+fim("Funcional (local)");

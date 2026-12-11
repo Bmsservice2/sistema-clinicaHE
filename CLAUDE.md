@@ -23,3 +23,9 @@ um balão com: o que é, **para que serve**, **como usar** (passo a passo) e, se
 - Toda entrega adiciona uma entrada no topo de `web/src/novidades.ts`.
 - Antes de commitar: `npx tsc --noEmit -p tsconfig.web.json`, `npx tsc --noEmit -p tsconfig.server.json`,
   `npm test` e `npm run build`.
+
+## Testes
+
+- Bateria completa na skill `testar-painel` (`.claude/skills/testar-painel/SKILL.md`): código, permissões por perfil,
+  funcionalidades (só local), todas as telas com todos os "?" e conferência só de leitura da produção após o Redeploy.
+- Toda funcionalidade nova ganha o seu teste na skill na mesma entrega.
