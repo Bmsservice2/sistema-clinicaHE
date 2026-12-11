@@ -243,6 +243,24 @@ export interface CatalogoFinanceiro {
   page?: PageMetadata;
 }
 
+export interface ResumoFinanceiroGrupo {
+  chave?: string | null;
+  id?: number | null;
+  nome?: string | null;
+  quantidade: number;
+  aReceber: number;
+  aPagar: number;
+  pagos: number;
+  recebidos: number;
+  vencidos: number;
+  aVencer: number;
+}
+export interface ResumoFinanceiro extends Omit<ResumoFinanceiroGrupo, "chave" | "id" | "nome"> {
+  vencimentoInicio?: string;
+  vencimentoFim?: string;
+  grupos?: ResumoFinanceiroGrupo[] | null;
+}
+
 export interface Lancamento {
   id: number;
   vencimento: string;

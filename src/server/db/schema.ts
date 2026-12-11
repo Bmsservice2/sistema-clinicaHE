@@ -924,8 +924,17 @@ export const contasPagar = pgTable(
   "contas_pagar",
   {
     id: id(),
-    origem: text().notNull(), // email | upload | manual
+    origem: text().notNull(), // email | upload | manual | fixa
     emailId: text().unique(),
+    /** Categoria da despesa (CATEGORIAS em services/categorias.ts); define o subgrupo do MedX. */
+    categoria: text(),
+    /** Conta gerada por uma conta fixa do mês (aluguel, energia…): a fixa e o mês (AAAA-MM). */
+    fixaId: uuid(),
+    competencia: text(),
+    /** Comprovante do pagamento (PDF/imagem em base64), para o fechamento do contador. */
+    comprovanteNome: text(),
+    comprovanteTipo: text(),
+    comprovante: text(),
     remetente: text(),
     assunto: text(),
     recebidoEm: ts(),
@@ -972,8 +981,30 @@ export const contasPagar = pgTable(
     criadaEm: agora(),
     atualizadaEm: agora(),
   },
-  (t) => [index().on(t.status, t.vencimento), index().on(t.linhaDigitavel)],
+  (t) => [
+    index().on(t.status, t.vencimento),
+    index().on(t.linhaDigitavel),
+    index().on(t.pagaEm),
+    uniqueIndex("contas_pagar_fixa_competencia").on(t.fixaId, t.competencia).where(sql`${t.fixaId} is not null`),
+  ],
 );
+
+/** Contas fixas do mês (aluguel, energia, internet, salários, contador): viram conta a pagar sozinhas todo mês. */
+export const contasFixas = pgTable("contas_fixas", {
+  id: id(),
+  fornecedor: text().notNull(),
+  descricao: text(),
+  /** Valor do mês. Com valorVariavel, é uma estimativa que o boleto do mês substitui. */
+  valor: numeric({ precision: 12, scale: 2 }),
+  valorVariavel: boolean().notNull().default(false),
+  diaVencimento: integer().notNull(),
+  categoria: text(),
+  centro: text().notNull().default("clinica"),
+  ativa: boolean().notNull().default(true),
+  criadaPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+  criadaEm: agora(),
+  atualizadaEm: agora(),
+});
 
 /** E-mails já lidos (cobrança ou não), para não processar duas vezes. */
 /**

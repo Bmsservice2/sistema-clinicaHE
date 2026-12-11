@@ -11,6 +11,17 @@
 | C4 · lançamento no MedX | Conta da clínica paga → `criar_lancamento` no MedX com a data de pagamento (prévia → execução). Contas da sócia não entram no MedX. Respeita `MEDX_ESCRITA`. | Token do MedX, `MEDX_ESCRITA=liberado`, regras `financeiro.medx_subgrupo_id` e `financeiro.medx_conta_id` |
 | C5 · aprovação e Pix a fornecedor | A direção aprova; depois, com a chave Pix do fornecedor (sugerida pela última conta do mesmo fornecedor), "Pagar via Pix" envia pela API Payouts do Mercado Pago (`POST /v1/payouts`, idempotente, limite da regra `financeiro.payout_limite`). A cada 10 min, e quando chega o aviso em `/webhooks/mercadopago/payouts`, o painel consulta `GET /v1/payouts/{id}`: pago → conta paga → lançamento no MedX (C4); falhou → aviso na conta para tentar de novo. A saída do relatório concilia com a conta paga por Pix. Boleto continua no app (a API só faz Pix e transferência). | Conta PJ com Payouts habilitado e `MP_PAYOUT` |
 
+## Gestão (12/12): categorias, contas fixas, previsão de caixa, fechamento e resumo
+
+| Função | Como funciona | Onde |
+|---|---|---|
+| Categorias | Toda conta tem categoria (pessoal, aluguel, consumo, insumos, marketing, impostos, serviços, manutenção, sistemas, tarifas, outros). Vem da última escolhida para o mesmo fornecedor; senão das palavras do fornecedor/descrição; senão "outros". Corrigível a qualquer momento, inclusive em conta paga. | Financeiro › Categorias do mês |
+| Lançamento no MedX (C4) | Conta corrente (de onde sai o dinheiro) e subgrupo do plano de contas por categoria, escolhidos nas listas lidas da API do MedX (`/financas/contas-correntes`, `/financas/subgrupos`). A sugestão sai das despesas pagas no próprio MedX nos últimos 90 dias. Regras `financeiro.medx_conta_id`, `financeiro.medx_subgrupo_id` (padrão) e `financeiro.categorias_medx`. | Financeiro › Lançamento no MedX |
+| Contas fixas | Aluguel, energia, internet, salários, contador… entram sozinhas em Contas a pagar `financeiro.fixas_antecedencia_dias` (10) dias antes do vencimento (rotina às 6h20 e ao salvar). Dia 31 vira o último dia do mês. Valor variável entra estimado para revisar; o boleto do mês (e-mail ou arquivo) do mesmo fornecedor completa essa conta em vez de criar outra. | Financeiro › Contas fixas |
+| Previsão de caixa | 60 dias, dia a dia (tabela por semana), só centro clínica. Entradas: a receber em aberto no MedX (`/financas/resumo` agrupado por dia — parcelas de protocolos e faturas) e consultas já agendadas pelo valor da consulta/retorno menos o sinal pago (sem sessões de aplicação). Saídas: contas a pagar abertas (vencidas contam hoje) e contas fixas dos meses ainda não gerados. Parte do saldo em conta informado (`financeiro.saldo_atual`). O a receber vencido e o a pagar lançado direto no MedX aparecem como informação, sem somar. | Financeiro › Previsão de caixa |
+| Fechamento do mês | ZIP com `contas-pagas-AAAA-MM.xlsx` (Contas pagas, Resumo por categoria, Em aberto no mês), `documentos/` (boleto/nota) e `comprovantes/` (anexados na conta com "Anexar comprovante"). | Financeiro › Fechamento e resumo |
+| Resumo da direção | E-mail com vencidas, vencendo (7 dias; 14 no semanal), esperando aprovação, pagas sem MedX e a previsão de 30 dias. `financeiro.resumo_frequencia` (diario = dias úteis 7h10; semanal = segunda) e `financeiro.resumo_destinatarios` (vazio = direção e admin). Sai pela caixa da regra `financeiro.email_caixa` no Microsoft 365: o app precisa também da permissão de aplicativo **Mail.Send** (consentida). Sem ela, a prévia mostra o conteúdo. | Financeiro › Fechamento e resumo |
+
 ## Pix a fornecedor (C5) · `MP_PAYOUT`
 
 - `desligado` (padrão): o botão não aparece; pagar pelo app do Mercado Pago.
@@ -23,7 +34,7 @@
 O painel só **lê** (permissão `Mail.Read`) e só os e-mails que parecem cobrança. Quem faz é o administrador do Microsoft 365 da BMS (ou da clínica):
 
 1. [Entra ID](https://entra.microsoft.com) › **Registros de aplicativo** › Novo registro: "Painel Clínica HE – cobranças", conta deste diretório. Anote o **ID do diretório (tenant)** e o **ID do aplicativo (client)**.
-2. **Permissões de API** › Microsoft Graph › **Permissões de aplicativo** › `Mail.Read` › **Conceder consentimento do administrador**.
+2. **Permissões de API** › Microsoft Graph › **Permissões de aplicativo** › `Mail.Read` e `Mail.Send` (para o resumo da direção) › **Conceder consentimento do administrador**.
 3. **Certificados e segredos** › Novo segredo do cliente (validade de 12 ou 24 meses; anotar quando vence). Copie o **valor** na hora.
 4. **Restringir o app à caixa de cobranças** (recomendado — sem isso o app pode ler qualquer caixa do domínio). No PowerShell do Exchange Online:
    ```powershell

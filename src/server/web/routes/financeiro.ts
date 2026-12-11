@@ -1,4 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
+import { eq } from "drizzle-orm";
+import { sincronizacoes } from "../../db/schema.js";
 import { z } from "zod";
 import { enviarAnexo, TIPO_ANEXO } from "../../lib/arquivos.js";
 import { IaRecusou, IaSemOrcamento } from "../../connectors/claude/cliente.js";
@@ -7,6 +9,9 @@ import { FILAS } from "../../queue/fila.js";
 import {
   aprovarPagamento,
   arquivoDaConta,
+  anexarComprovante,
+  comprovanteDaConta,
+  gastosPorCategoria,
   cancelarConta,
   contaDeArquivo,
   caixaDeCobrancas,
@@ -23,7 +28,15 @@ import {
   registrarConta,
 } from "../../services/financeiro.js";
 import { definirChavePix, pagarViaPix } from "../../services/payout.js";
-import { lerRegra } from "../../services/regras.js";
+import { gravarRegra, lerRegra } from "../../services/regras.js";
+import { CATEGORIAS, CHAVES_CATEGORIA } from "../../services/categorias.js";
+import { ErroFixa, gerarContasFixas, listarFixas, salvarFixa } from "../../services/contasFixas.js";
+import { fechamentoDoMes } from "../../services/fechamento.js";
+import { configuracaoMedx } from "../../services/medxFinanceiro.js";
+import { previsaoCaixa } from "../../services/previsaoCaixa.js";
+import { destinatarios, enviarResumo, montarResumo } from "../../services/resumoFinanceiro.js";
+import { auditar } from "../../auditoria.js";
+import { diaNaClinica } from "../../lib/datas.js";
 import { atorDe, exigir, type Contexto } from "../contexto.js";
 
 const Dados = z.object({
@@ -36,12 +49,25 @@ const Dados = z.object({
   centro: z.enum(["clinica", "socia"]).nullish(),
   numeroDocumento: z.string().max(40).nullish(),
   parcela: z.string().regex(/^\d{1,3}\/\d{1,3}$/, "Parcela no formato 1/3").nullish(),
+  categoria: z.enum(CHAVES_CATEGORIA as [string, ...string[]]).nullish(),
 });
+
+const DadosFixa = z.object({
+  fornecedor: z.string().trim().min(1).max(120),
+  descricao: z.string().max(300).nullish(),
+  valor: z.number().min(0).max(10_000_000).nullish(),
+  valorVariavel: z.boolean().optional(),
+  diaVencimento: z.number().int().min(1).max(31),
+  categoria: z.enum(CHAVES_CATEGORIA as [string, ...string[]]).nullish(),
+  centro: z.enum(["clinica", "socia"]).optional(),
+  ativa: z.boolean().optional(),
+});
+const Mes = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
 const ARQUIVO_MAX = 8 * 1024 * 1024;
 
 function tratar(reply: FastifyReply, e: unknown) {
-  if (e instanceof ErroFinanceiro) return reply.code(e.status).send({ erro: e.message });
+  if (e instanceof ErroFinanceiro || e instanceof ErroFixa) return reply.code(e.status).send({ erro: e.message });
   if (e instanceof z.ZodError) return reply.code(400).send({ erro: "Dados inválidos." });
   throw e;
 }
@@ -220,5 +246,129 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
     if (!conectores.mercadopago) return reply.code(503).send({ erro: "Configure o token do Mercado Pago." });
     await fila.send(FILAS.financeiroRelatorioMp, {}, { singletonKey: "mp", singletonSeconds: 120 });
     return { ok: true };
+  });
+
+  // ───────────── categorias, MedX, contas fixas, previsão, fechamento e resumo ─────────────
+
+  const mesAtual = () => diaNaClinica().slice(0, 7);
+
+  /** Gastos do mês por categoria (pagas no mês + em aberto com vencimento no mês). */
+  app.get("/api/financeiro/categorias", ler, async (req) => {
+    const { mes } = z.object({ mes: Mes.optional() }).parse(req.query);
+    return { categorias: CHAVES_CATEGORIA.map((c) => ({ chave: c, nome: CATEGORIAS[c] })), ...(await gastosPorCategoria(db, mes ?? mesAtual())) };
+  });
+
+  /** C4 · Onde a conta paga entra no MedX: listas do MedX, configuração atual e sugestão. */
+  app.get("/api/financeiro/medx", ler, async (req, reply) => {
+    const { recarregar } = z.object({ recarregar: z.string().optional() }).parse(req.query);
+    try {
+      return await configuracaoMedx(db, conectores.medx, recarregar === "1");
+    } catch (e) {
+      return reply.code(502).send({ erro: `MedX: ${e instanceof Error ? e.message : String(e)}` });
+    }
+  });
+
+  app.put("/api/financeiro/medx", { preHandler: exigir("regras:editar") }, async (req, reply) => {
+    const c = z
+      .object({
+        subgrupoId: z.number().int().nullable(),
+        contaId: z.number().int().nullable(),
+        categorias: z.partialRecord(z.enum(CHAVES_CATEGORIA as [string, ...string[]]), z.number().int().nullable()),
+      })
+      .safeParse(req.body);
+    if (!c.success) return reply.code(400).send({ erro: "Dados inválidos." });
+    const uid = req.usuario!.id;
+    await gravarRegra(db, "financeiro.medx_subgrupo_id", c.data.subgrupoId, uid);
+    await gravarRegra(db, "financeiro.medx_conta_id", c.data.contaId, uid);
+    await gravarRegra(db, "financeiro.categorias_medx", Object.fromEntries(Object.entries(c.data.categorias).filter(([, v]) => v != null)), uid);
+    await auditar(db, atorDe(req), "regra.alterada", { entidade: "regra", entidadeId: "financeiro.medx", dados: c.data });
+    return { ok: true };
+  });
+
+  app.get("/api/financeiro/fixas", ler, async () => listarFixas(db));
+
+  app.post("/api/financeiro/fixas", aprova, async (req, reply) => {
+    try {
+      const f = await salvarFixa(db, atorDe(req), DadosFixa.parse(req.body));
+      const r = await gerarContasFixas(db, atorDe(req));
+      return { id: f.id, geradas: r.geradas };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.patch("/api/financeiro/fixas/:id", aprova, async (req, reply) => {
+    try {
+      await salvarFixa(db, atorDe(req), DadosFixa.parse(req.body), id(req));
+      const r = await gerarContasFixas(db, atorDe(req));
+      return { ok: true, geradas: r.geradas };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/financeiro/fixas/gerar", aprova, async (req) => gerarContasFixas(db, atorDe(req)));
+
+  app.get("/api/financeiro/previsao", ler, async (req) => {
+    const { dias } = z.object({ dias: z.coerce.number().int().min(7).max(90).optional() }).parse(req.query);
+    return previsaoCaixa(db, conectores.medx, new Date(), dias ?? 60);
+  });
+
+  app.put("/api/financeiro/saldo", aprova, async (req, reply) => {
+    const c = z.object({ valor: z.number().min(-10_000_000).max(100_000_000), data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).safeParse(req.body);
+    if (!c.success) return reply.code(400).send({ erro: "Informe o saldo em reais." });
+    await gravarRegra(db, "financeiro.saldo_atual", { valor: c.data.valor, data: c.data.data ?? diaNaClinica() }, req.usuario!.id);
+    await auditar(db, atorDe(req), "financeiro.saldo_informado", { dados: { valor: c.data.valor } });
+    return { ok: true };
+  });
+
+  /** Fechamento do mês para o contador: ZIP com a planilha e os documentos das contas pagas. */
+  app.get("/api/financeiro/fechamento", ler, async (req, reply) => {
+    const q = z.object({ mes: Mes }).safeParse(req.query);
+    if (!q.success) return reply.code(400).send({ erro: "Informe o mês (AAAA-MM)." });
+    const f = await fechamentoDoMes(db, q.data.mes);
+    await auditar(db, atorDe(req), "financeiro.fechamento_baixado", { dados: { mes: q.data.mes, pagas: f.pagas } });
+    return enviarAnexo(reply, { nome: f.nome, tipo: "application/zip", conteudo: f.conteudo });
+  });
+
+  app.post("/api/financeiro/contas/:id/comprovante", { ...ler, bodyLimit: 12 * 1024 * 1024 }, async (req, reply) => {
+    const c = z
+      .object({ nome: z.string().max(200), tipo: z.string().regex(TIPO_ANEXO), base64: z.string().max(Math.ceil(ARQUIVO_MAX * 1.37)) })
+      .safeParse(req.body);
+    if (!c.success) return reply.code(400).send({ erro: "Envie um PDF, PNG ou JPG de até 8 MB." });
+    try {
+      await anexarComprovante(db, atorDe(req), id(req), c.data);
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.get("/api/financeiro/contas/:id/comprovante", ler, async (req, reply) => {
+    try {
+      return enviarAnexo(reply, await comprovanteDaConta(db, id(req)));
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  /** Prévia do resumo da direção (o mesmo conteúdo do e-mail). */
+  app.get("/api/financeiro/resumo", ler, async () => {
+    const [r, para, sinc] = await Promise.all([
+      montarResumo(db, conectores.medx),
+      destinatarios(db),
+      db.select().from(sincronizacoes).where(eq(sincronizacoes.chave, "financeiro.resumo")),
+    ]);
+    return { ...r, destinatarios: para, podeEnviar: !!conectores.microsoft, ultimoEnvio: sinc[0] ? { em: sinc[0].executadaEm, ok: sinc[0].ok, resumo: sinc[0].resumo } : null };
+  });
+
+  app.post("/api/financeiro/resumo/enviar", aprova, async (req, reply) => {
+    try {
+      const r = await enviarResumo(db, conectores, atorDe(req), true);
+      if (!r.enviado) return reply.code(409).send({ erro: r.motivo });
+      return r;
+    } catch (e) {
+      return reply.code(502).send({ erro: e instanceof Error ? e.message : String(e) });
+    }
   });
 }

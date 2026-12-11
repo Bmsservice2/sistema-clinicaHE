@@ -90,6 +90,13 @@ export function avaliarProntidao(f: Fatos): ItemProntidao[] {
   // Aprovações da clínica (Fundação)
   const definida = (k: string) => f.regrasDefinidas.includes(k);
   add("Aprovações", "Voz do Dr. João aprovada", definida("voz.dr_joao"), definida("voz.dr_joao") ? "salva em Regras" : "ainda o texto provisório (Regras → voz.dr_joao)");
+  add(
+    "Aprovações",
+    "Lançamento no MedX: conta e subgrupo definidos (etapa 2)",
+    definida("financeiro.medx_conta_id") && definida("financeiro.medx_subgrupo_id"),
+    definida("financeiro.medx_conta_id") ? "definidos em Financeiro › Lançamento no MedX" : "defina em Financeiro › Lançamento no MedX",
+    "aviso",
+  );
   add("Aprovações", "Valor da consulta confirmado", definida("consulta.valor"), definida("consulta.valor") ? "salvo em Regras" : "ainda o padrão do levantamento (R$ 1.200)");
   add("Aprovações", "Campos da ficha da IA confirmados", definida("ia.ficha.campos"), definida("ia.ficha.campos") ? "salvo em Regras" : "ainda o padrão", "aviso");
   const modelo = (uso: string) => f.modelos.find((m) => m.uso === uso)?.prontos ?? 0;

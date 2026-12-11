@@ -155,6 +155,13 @@
       "when": 1797011590856,
       "tag": "0021_dispositivos_confiaveis",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797013945163,
+      "tag": "0022_financeiro_fixas_categorias",
+      "breakpoints": true
     }
   ]
 }

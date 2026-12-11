@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Fragment, useRef, useState } from "react";
 import { api, dataHora } from "../api";
+import { CATEGORIAS, ContasFixas, FechamentoEResumo, GastosPorCategoria, LancamentoMedx, PrevisaoCaixa, SeletorCategoria } from "./FinanceiroGestao";
 
 interface Conta {
   id: string;
@@ -15,6 +16,8 @@ interface Conta {
   tipoDocumento: string | null;
   numeroDocumento: string | null;
   parcela: string | null;
+  categoria: string | null;
+  competencia: string | null;
   centro: "clinica" | "socia";
   leitura: "conferida" | "revisar" | "manual";
   leituraDetalhe: { avisos?: string[]; duplicadaDe?: string } | null;
@@ -27,6 +30,7 @@ interface Conta {
   assunto: string | null;
   remetente: string | null;
   temArquivo: boolean;
+  temComprovante: boolean;
   pixChaveTipo: string | null;
   pixChave: string | null;
   payoutStatus: "enviado" | "processando" | "pago" | "falhou" | "cancelado" | null;
@@ -74,6 +78,7 @@ const lerArquivo = (f: File, como: "base64" | "texto") =>
 
 export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
   const qc = useQueryClient();
+  const [secao, setSecao] = useState("contas");
   const [status, setStatus] = useState("abertas");
   const [centro, setCentro] = useState("");
   const [aberta, setAberta] = useState<string | null>(null);
@@ -150,6 +155,27 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
         </div>
       </div>
       {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
+      <div className="abas" role="tablist" style={{ marginBottom: 12, flexWrap: "wrap" }}>
+        {[
+          ["contas", "Contas a pagar"],
+          ["fixas", "Contas fixas"],
+          ["previsao", "Previsão de caixa"],
+          ["categorias", "Categorias do mês"],
+          ["fechamento", "Fechamento e resumo"],
+          ["medx", "Lançamento no MedX"],
+        ].map(([k, r]) => (
+          <button key={k} role="tab" aria-selected={secao === k} className={`aba ${secao === k ? "ativa" : ""}`} onClick={() => setSecao(k!)}>
+            {r}
+          </button>
+        ))}
+      </div>
+      {secao === "fixas" && <ContasFixas pode={pode} recarregarContas={recarregar} />}
+      {secao === "previsao" && <PrevisaoCaixa pode={pode} />}
+      {secao === "categorias" && <GastosPorCategoria />}
+      {secao === "fechamento" && <FechamentoEResumo pode={pode} />}
+      {secao === "medx" && <LancamentoMedx pode={pode} />}
+      {secao === "contas" && (
+      <>
       {!d.conectores.email && (
         <div className="aviso info" style={{ marginBottom: 12 }}>
           A leitura automática do e-mail de cobranças liga quando o acesso ao Gmail for configurado (D7): todo e-mail de cobrança aparece na lista “Caixa de cobranças” e vira conta sozinho. Até lá, envie o boleto ou cadastre a conta.
@@ -225,7 +251,9 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
                       <Fragment key={c.id}>
                         <tr className={`clicavel ${aberta === c.id ? "sel" : ""}`} onClick={() => setAberta(aberta === c.id ? null : c.id)}>
                           <td>
-                            <b>{c.fornecedor}</b> {c.centro === "socia" && <span className="pilula p-roxo">sócia</span>}
+                            <b>{c.fornecedor}</b> {c.centro === "socia" && <span className="pilula p-roxo">sócia</span>}{" "}
+                            {c.origem === "fixa" && <span className="pilula p-azul">fixa</span>}{" "}
+                            {c.categoria && <span className="pilula p-cinza">{CATEGORIAS[c.categoria] ?? c.categoria}</span>}
                             <div className="mudo" style={{ fontSize: 12 }}>
                               {[c.numeroDocumento && `NF ${c.numeroDocumento}`, c.parcela && `parcela ${c.parcela}`].filter(Boolean).join(" · ")}
                               {(c.numeroDocumento || c.parcela) && " · "}
@@ -312,6 +340,8 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
         </div>
       </div>
       <CaixaCobrancas abrirConta={(id) => { setStatus("todas"); setAberta(id); window.scrollTo({ top: 0, behavior: "smooth" }); }} recarregarContas={recarregar} />
+      </>
+      )}
     </>
   );
 }
@@ -537,6 +567,10 @@ function CamposConta({ v, set }: { v: Record<string, string>; set: (k: string, v
         <input value={v.parcela ?? ""} placeholder="1/3" onChange={(e) => set("parcela", e.target.value)} />
       </div>
       <div className="campo">
+        <label>Categoria</label>
+        <SeletorCategoria valor={v.categoria ?? ""} mudar={(x) => set("categoria", x)} />
+      </div>
+      <div className="campo">
         <label>Centro</label>
         <select value={v.centro ?? "clinica"} onChange={(e) => set("centro", e.target.value)}>
           <option value="clinica">Clínica</option>
@@ -566,6 +600,7 @@ const corpoConta = (v: Record<string, string>) => ({
   numeroDocumento: v.numeroDocumento?.trim() || null,
   parcela: v.parcela?.replace(/\s*de\s*/i, "/").replace(/\s/g, "") || null,
   centro: (v.centro as "clinica" | "socia") || "clinica",
+  ...(v.categoria ? { categoria: v.categoria } : {}),
 });
 
 function NovaConta({ fechar, criada }: { fechar: () => void; criada: (id: string) => void }) {
@@ -608,7 +643,19 @@ function EditorConta({ conta: c, pode, hoje, recarregar, modoPayout }: { conta: 
     numeroDocumento: c.numeroDocumento ?? "",
     parcela: c.parcela ?? "",
     centro: c.centro,
+    categoria: c.categoria ?? "",
   });
+  const [categoria, setCategoria] = useState(c.categoria ?? "");
+  const comprovanteRef = useRef<HTMLInputElement>(null);
+  const anexarComprovante = async (f: File) => {
+    try {
+      await api(`/api/financeiro/contas/${c.id}/comprovante`, { corpo: { nome: f.name, tipo: f.type, base64: await lerArquivo(f, "base64") } });
+      setMsg({ tipo: "ok", texto: "Comprovante anexado. Ele vai no fechamento do mês." });
+      recarregar();
+    } catch (e) {
+      setMsg({ tipo: "erro", texto: (e as Error).message });
+    }
+  };
   const [pagaEm, setPagaEm] = useState(hoje);
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
   const fazer = async (rota: string, corpo: unknown, texto: string, metodo?: string) => {
@@ -643,6 +690,17 @@ function EditorConta({ conta: c, pode, hoje, recarregar, modoPayout }: { conta: 
           {c.status === "paga" ? `Paga em ${dataBr(c.pagaEm)} (${c.pagaComo === "conciliacao_mp" ? "baixada pelo relatório do Mercado Pago" : c.pagaComo === "payout" ? "Pix enviado pelo painel" : "marcada à mão"}).` : "Conta cancelada."}{" "}
           {c.medxStatus && (MEDX[c.medxStatus] ?? c.medxStatus)}
           {c.medxErro && <div style={{ fontSize: 12 }}>{c.medxErro}</div>}
+          <div className="linha-instrucao" style={{ marginTop: 6 }}>
+            <label style={{ fontWeight: 600 }}>Categoria</label>
+            <span style={{ flex: "0 0 260px" }}>
+              <SeletorCategoria valor={categoria} mudar={setCategoria} vazio="Sem categoria" />
+            </span>
+            {categoria && categoria !== (c.categoria ?? "") && (
+              <button className="botao" onClick={() => fazer(`/api/financeiro/contas/${c.id}`, { categoria }, "Categoria salva.", "PATCH")}>
+                Salvar categoria
+              </button>
+            )}
+          </div>
         </div>
       )}
       {c.payoutStatus && c.status !== "paga" && (
@@ -711,6 +769,18 @@ function EditorConta({ conta: c, pode, hoje, recarregar, modoPayout }: { conta: 
           <a className="botao" href={`/api/financeiro/contas/${c.id}/arquivo`} target="_blank" rel="noreferrer">
             Ver arquivo
           </a>
+        )}
+        <input ref={comprovanteRef} type="file" accept="application/pdf,image/png,image/jpeg" hidden onChange={(e) => e.target.files?.[0] && anexarComprovante(e.target.files[0]).finally(() => (e.target.value = ""))} />
+        {c.temComprovante ? (
+          <a className="botao" href={`/api/financeiro/contas/${c.id}/comprovante`} target="_blank" rel="noreferrer">
+            Ver comprovante
+          </a>
+        ) : (
+          c.status !== "cancelada" && (
+            <button className="botao" onClick={() => comprovanteRef.current?.click()}>
+              Anexar comprovante
+            </button>
+          )
         )}
         {editavel && (
           <button className="botao perigo" onClick={() => fazer(`/api/financeiro/contas/${c.id}/cancelar`, {}, "Conta cancelada.")}>

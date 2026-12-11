@@ -89,6 +89,24 @@ export class MicrosoftCaixa {
     return out.slice(0, max);
   }
 
+  /**
+   * Envia um e-mail a partir da caixa `de` (resumo financeiro para a direção).
+   * Exige a permissão de aplicativo Mail.Send no mesmo app (e a caixa liberada na política de acesso).
+   */
+  async enviar(de: string, para: string[], assunto: string, html: string) {
+    const res = await (this.o.fetch ?? fetch)(`${GRAPH}/${this.caixa(de)}/sendMail`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${await this.acesso()}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        message: { subject: assunto, body: { contentType: "HTML", content: html }, toRecipients: para.map((address) => ({ emailAddress: { address } })) },
+        saveToSentItems: true,
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (res.status === 403) throw new Error("Microsoft 365: o app não pode enviar por esta caixa (falta a permissão Mail.Send, com consentimento do administrador).");
+    if (!res.ok) throw new Error(`Microsoft 365: envio recusado (HTTP ${res.status}).`);
+  }
+
   async ler(endereco: string, id: string): Promise<EmailCobranca> {
     const m = await this.get<MensagemGraph>(`${this.caixa(endereco)}/messages/${encodeURIComponent(id)}?$select=id,subject,from,receivedDateTime,body,hasAttachments`, 'outlook.body-content-type="text"');
     const texto = m.body ? (m.body.contentType === "html" ? htmlParaTexto(m.body.content) : m.body.content) : "";

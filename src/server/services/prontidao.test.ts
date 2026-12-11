@@ -41,10 +41,14 @@ const pronto: Fatos = {
 };
 
 describe("prontidão para a produção", () => {
-  it("tudo pronto: nenhuma falta; Mercado Pago e caixa de cobranças ficam como aviso (etapas seguintes)", () => {
+  it("tudo pronto: nenhuma falta; Mercado Pago, caixa de cobranças e lançamento no MedX ficam como aviso (etapas seguintes)", () => {
     const r = avaliarProntidao(pronto);
     expect(r.filter((i) => i.situacao === "falta")).toEqual([]);
-    expect(r.filter((i) => i.situacao === "aviso").map((i) => i.item)).toEqual(["Mercado Pago (etapa 2 · 19/01)", "Caixa de cobranças (financeiro)"]);
+    expect(r.filter((i) => i.situacao === "aviso").map((i) => i.item)).toEqual([
+      "Mercado Pago (etapa 2 · 19/01)",
+      "Caixa de cobranças (financeiro)",
+      "Lançamento no MedX: conta e subgrupo definidos (etapa 2)",
+    ]);
   });
 
   it("segredo de exemplo, demo carregada e usuário sem 2FA impedem a virada", () => {

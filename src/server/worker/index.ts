@@ -19,6 +19,8 @@ import { rotinaRetornos } from "../services/retornos.js";
 import { rotinaVagas } from "../services/vagas.js";
 import { rotinaReabordagem } from "../services/reabordagem.js";
 import { montarBaseReativacao, rotinaReativacao } from "../services/reativacao.js";
+import { gerarContasFixas } from "../services/contasFixas.js";
+import { enviarResumo } from "../services/resumoFinanceiro.js";
 import { lancarNoMedx, caixaDeCobrancas, lerCaixaDeCobrancas, sincronizarRelatorioMp } from "../services/financeiro.js";
 import { sincronizarAgenda, sincronizarContatos } from "../services/sincronizacao.js";
 import type { Contexto } from "../web/contexto.js";
@@ -41,6 +43,8 @@ const TITULOS: Partial<Record<NomeFila, string>> = {
   [FILAS.financeiroMedx]: "Financeiro · lançamento da conta paga no MedX",
   [FILAS.financeiroRelatorioMp]: "Financeiro · relatório do Mercado Pago",
   [FILAS.financeiroPayouts]: "Financeiro · conferência do Pix a fornecedor",
+  [FILAS.financeiroFixas]: "Financeiro · contas fixas do mês",
+  [FILAS.financeiroResumo]: "Financeiro · resumo por e-mail para a direção",
 };
 
 export async function iniciarWorker(ctx: Contexto) {
@@ -169,6 +173,12 @@ export async function iniciarWorker(ctx: Contexto) {
     });
     if (r.pagas) console.log("[financeiro] Pix a fornecedor pagos", r.pagas);
   });
+  await trabalhar(FILAS.financeiroFixas, async () => {
+    console.log("[financeiro] contas fixas", await gerarContasFixas(db, { tipo: "sistema" }));
+  });
+  await trabalhar(FILAS.financeiroResumo, async () => {
+    console.log("[financeiro] resumo", await enviarResumo(db, c, { tipo: "sistema" }));
+  });
   await trabalhar(FILAS.reativacaoRotina, async () => {
     const r = await rotinaReativacao(db);
     if (r.agendaram) console.log("[reativacao]", r);
@@ -204,6 +214,10 @@ export async function iniciarWorker(ctx: Contexto) {
   if (c.gmail || c.microsoft) await fila.schedule(FILAS.financeiroEmail, "*/30 7-20 * * *", {}, { tz });
   if (c.mercadopago) await fila.schedule(FILAS.financeiroPayouts, "*/10 * * * *", {}, { tz });
   if (c.mercadopago) await fila.schedule(FILAS.financeiroRelatorioMp, "0 7,13,19 * * *", {}, { tz });
+  // Contas fixas do mês (aluguel, energia…) e o resumo da direção (dias úteis ou segunda, pela regra).
+  await fila.schedule(FILAS.financeiroFixas, "20 6 * * *", {}, { tz });
+  await fila.schedule(FILAS.financeiroResumo, "10 7 * * *", {}, { tz });
+  await fila.send(FILAS.financeiroFixas, {}, { singletonKey: "fixas", singletonSeconds: 300 });
   await fila.send(FILAS.saudeConectores, {}, { singletonKey: "saude", singletonSeconds: 30 });
 
   console.log("[worker] filas e rotinas ativas");

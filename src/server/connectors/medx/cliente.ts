@@ -235,6 +235,26 @@ export class MedxCliente {
   catalogoFinanceiro(tipo: "unidades" | "convenios" | "profissionais" | "formas-pagamento" | "contas-correntes" | "subgrupos") {
     return this.get<T.CatalogoFinanceiro>(`/financas/${tipo}`, { limit: 100 });
   }
+  /** Catálogo completo (todas as páginas): subgrupos do plano de contas, contas correntes… */
+  async catalogoCompleto(tipo: "contas-correntes" | "subgrupos" | "unidades") {
+    const out: T.CatalogoFinanceiro[] = [];
+    let cursor: string | null | undefined;
+    let voltas = 0;
+    do {
+      const r = await this.get<T.CatalogoFinanceiro>(`/financas/${tipo}`, { limit: 100, cursor: cursor ?? undefined });
+      out.push(r);
+      cursor = r.page?.hasMore ? r.page.nextCursor : null;
+    } while (cursor && ++voltas < 20);
+    return {
+      subgrupos: out.flatMap((r) => r.subgrupos ?? []),
+      contasCorrentes: out.flatMap((r) => r.contasCorrentes ?? []),
+      unidades: out.flatMap((r) => r.unidades ?? []),
+    };
+  }
+  /** Totais a receber/pagar no período de vencimento (até 90 dias), opcionalmente agrupados por dia, mês, conta ou subgrupo. */
+  resumoFinanceiro(q: { vencimentoInicio: string; vencimentoFim: string; natureza?: "receber" | "pagar"; situacao?: "aberto" | "pago" | "vencido" | "a_vencer"; agruparPor?: "dia" | "mes" | "conta" | "subgrupo" }) {
+    return this.get<T.ResumoFinanceiro>("/financas/resumo", q);
+  }
   lancamentos(q: Query) {
     return this.paginar<T.Lancamento>("/financas/lancamentos", q);
   }

@@ -12,6 +12,8 @@ import { lerLinhaDigitavel } from "../lib/boleto.js";
 import { lerCobrancaDoTexto } from "../lib/cobrancaTexto.js";
 import { diaNaClinica } from "../lib/datas.js";
 import { lerRegra } from "./regras.js";
+import { CATEGORIAS, classificar, ehCategoria, type Categoria } from "./categorias.js";
+import { contaFixaParaCompletar } from "./contasFixas.js";
 
 /**
  * Financeiro (T8).
@@ -60,6 +62,7 @@ export interface DadosConta {
   tipoDocumento?: string | null;
   numeroDocumento?: string | null;
   parcela?: string | null;
+  categoria?: string | null;
 }
 
 /** Confere a linha digitável contra o que foi lido (IA ou pessoa). Puro. */
@@ -151,6 +154,12 @@ export async function registrarConta(
   // Clínica × sócia: vale o que a equipe já decidiu para o mesmo fornecedor (a última conta dele);
   // a sugestão da IA só vale para fornecedor novo. Cadastro manual mantém o que a pessoa escolheu.
   const centro = d.origem === "manual" ? (d.centro ?? "clinica") : ((await centroDoFornecedor(db, fornecedor)) ?? d.centro ?? "clinica");
+  // O boleto do mês de uma conta fixa (aluguel, energia…) completa a conta que já está na fila.
+  if (d.origem !== "manual") {
+    const fixa = await contaFixaParaCompletar(db, fornecedor, c.vencimento);
+    if (fixa) return completarContaFixa(db, ator, fixa, { ...d, linhaDigitavel: linha }, c);
+  }
+  const categoria = await classificar(db, { fornecedor, descricao: d.descricao, categoria: d.categoria });
   const dup = await duplicada(db, { linhaDigitavel: linha, fornecedor, valor: c.valor, vencimento: c.vencimento, numeroDocumento: d.numeroDocumento, parcela: d.parcela });
   const [conta] = await db
     .insert(contasPagar)
@@ -169,6 +178,7 @@ export async function registrarConta(
       tipoDocumento: d.tipoDocumento ?? null,
       numeroDocumento: d.numeroDocumento ?? null,
       parcela: d.parcela ?? null,
+      categoria,
       centro,
       leitura: d.origem === "manual" && c.leitura !== "conferida" ? "manual" : c.leitura,
       leituraDetalhe: { ...c.detalhe, ...(dup ? { duplicadaDe: dup } : {}) },
@@ -181,6 +191,43 @@ export async function registrarConta(
     .onConflictDoNothing({ target: contasPagar.emailId })
     .returning();
   if (conta) await auditar(db, ator, "financeiro.conta_registrada", { entidade: "conta", entidadeId: conta.id, dados: { origem: d.origem, leitura: conta.leitura, duplicada: !!dup } });
+  return conta ?? null;
+}
+
+/** O boleto do mês preenche a conta gerada pela conta fixa (mantém categoria e centro; aprovação vale só se o valor não mudou). */
+async function completarContaFixa(
+  db: Db,
+  ator: Ator,
+  id: string,
+  d: DadosConta & { origem: string; email?: Pick<EmailCobranca, "id" | "assunto" | "remetente" | "recebidoEm">; arquivo?: { nome: string; tipo: string; base64: string } | null },
+  c: ReturnType<typeof conferirLeitura>,
+) {
+  const atual = await carregar(db, id);
+  const valor = c.valor != null ? c.valor.toFixed(2) : atual.valor;
+  const mudouValor = valor != null && atual.valor != null && Number(valor).toFixed(2) !== Number(atual.valor).toFixed(2);
+  const [conta] = await db
+    .update(contasPagar)
+    .set({
+      emailId: d.email?.id ?? null,
+      remetente: d.email?.remetente ?? null,
+      assunto: d.email?.assunto ?? null,
+      recebidoEm: d.email?.recebidoEm ?? null,
+      valor,
+      vencimento: c.vencimento ?? atual.vencimento,
+      linhaDigitavel: d.linhaDigitavel ?? null,
+      pixCopiaECola: d.pixCopiaECola ?? null,
+      tipoDocumento: d.tipoDocumento ?? atual.tipoDocumento,
+      numeroDocumento: d.numeroDocumento ?? atual.numeroDocumento,
+      parcela: d.parcela ?? atual.parcela,
+      leitura: c.leitura,
+      leituraDetalhe: { ...c.detalhe, completouFixa: true },
+      ...(d.arquivo ? { arquivoNome: d.arquivo.nome, arquivoTipo: d.arquivo.tipo, arquivo: d.arquivo.base64 } : {}),
+      ...(atual.status === "aprovada" && mudouValor ? { status: "a_pagar", aprovadaPor: null, aprovadaEm: null } : {}),
+      atualizadaEm: new Date(),
+    })
+    .where(eq(contasPagar.id, id))
+    .returning();
+  await auditar(db, ator, "financeiro.fixa_completada", { entidade: "conta", entidadeId: id, dados: { origem: d.origem, valorMudou: mudouValor } });
   return conta ?? null;
 }
 
@@ -346,6 +393,13 @@ async function carregar(db: Db, id: string) {
 
 export async function editarConta(db: Db, ator: Ator, id: string, d: Partial<DadosConta>) {
   const atual = await carregar(db, id);
+  // A categoria pode ser corrigida a qualquer momento (relatórios e fechamento do mês); o resto não muda depois de paga.
+  if (d.categoria !== undefined && ehCategoria(d.categoria) && d.categoria !== atual.categoria) {
+    await db.update(contasPagar).set({ categoria: d.categoria, atualizadaEm: new Date() }).where(eq(contasPagar.id, id));
+    await auditar(db, ator, "financeiro.categoria_alterada", { entidade: "conta", entidadeId: id, dados: { categoria: d.categoria } });
+  }
+  const soCategoria = Object.keys(d).every((k) => k === "categoria");
+  if (soCategoria) return;
   if (atual.status === "paga") throw new ErroFinanceiro(409, "Conta já paga não é editada.");
   const mesclado = {
     fornecedor: d.fornecedor ?? atual.fornecedor,
@@ -422,14 +476,20 @@ export async function lancarNoMedx(db: Db, escrita: EscritaMedx | null, ator: At
     await db.update(contasPagar).set({ medxStatus: "bloqueada", medxErro: "MedX não configurado." }).where(eq(contasPagar.id, id));
     return "bloqueada";
   }
-  const [subgrupoId, contaId] = await Promise.all([lerRegra(db, "financeiro.medx_subgrupo_id"), lerRegra(db, "financeiro.medx_conta_id")]);
+  const [padrao, contaId, porCategoria] = await Promise.all([
+    lerRegra(db, "financeiro.medx_subgrupo_id"),
+    lerRegra(db, "financeiro.medx_conta_id"),
+    lerRegra(db, "financeiro.categorias_medx"),
+  ]);
+  const subgrupoId = (ehCategoria(c.categoria) ? porCategoria[c.categoria] : null) ?? padrao;
   const pedido = {
     acao: "criar_lancamento",
     lancamento: {
       vencimento: `${c.vencimento ?? c.pagaEm}T00:00`,
       pagamento: `${c.pagaEm}T00:00`,
-      descricao: `${c.fornecedor}${c.descricao ? ` · ${c.descricao}` : ""}`.slice(0, 200),
-      documento: c.linhaDigitavel?.slice(0, 50) ?? undefined,
+      descricao: `${c.fornecedor}${c.descricao ? ` · ${c.descricao}` : ""}`.slice(0, 150),
+      documento: (c.numeroDocumento ? `NF ${c.numeroDocumento}${c.parcela ? ` ${c.parcela}` : ""}` : c.linhaDigitavel)?.slice(0, 50) ?? undefined,
+      ...(ehCategoria(c.categoria) ? { observacao: `Categoria no painel: ${CATEGORIAS[c.categoria]}` } : {}),
       credito: 0,
       debito: Number(c.valor),
       ...(subgrupoId != null ? { subgrupoId } : {}),
@@ -675,6 +735,8 @@ export async function painelFinanceiro(db: Db, f: { status?: string; centro?: st
         tipoDocumento: contasPagar.tipoDocumento,
         numeroDocumento: contasPagar.numeroDocumento,
         parcela: contasPagar.parcela,
+        categoria: contasPagar.categoria,
+        competencia: contasPagar.competencia,
         centro: contasPagar.centro,
         leitura: contasPagar.leitura,
         leituraDetalhe: contasPagar.leituraDetalhe,
@@ -687,6 +749,7 @@ export async function painelFinanceiro(db: Db, f: { status?: string; centro?: st
         assunto: contasPagar.assunto,
         remetente: contasPagar.remetente,
         temArquivo: sql<boolean>`${contasPagar.arquivo} is not null`,
+        temComprovante: sql<boolean>`${contasPagar.comprovante} is not null`,
         pixChaveTipo: contasPagar.pixChaveTipo,
         pixChave: contasPagar.pixChave,
         payoutStatus: contasPagar.payoutStatus,
@@ -744,6 +807,56 @@ export async function painelFinanceiro(db: Db, f: { status?: string; centro?: st
       mercadoPago: sincMp[0] ? { em: sincMp[0].executadaEm, resumo: sincMp[0].resumo } : null,
     },
   };
+}
+
+/** Gastos do mês por categoria: pagas no mês (pagaEm) e em aberto com vencimento no mês. */
+export async function gastosPorCategoria(db: Db, mes: string) {
+  const ini = `${mes}-01`;
+  const [a, m] = mes.split("-").map(Number) as [number, number];
+  const fim = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
+  const linhas = await db
+    .select({
+      categoria: contasPagar.categoria,
+      centro: contasPagar.centro,
+      pago: sql<string>`coalesce(sum(${contasPagar.valor}) filter (where ${contasPagar.status} = 'paga' and ${contasPagar.pagaEm} between ${ini}::date and ${fim}::date), 0)`,
+      aberto: sql<string>`coalesce(sum(${contasPagar.valor}) filter (where ${contasPagar.status} in ('a_pagar','aprovada') and ${contasPagar.vencimento} between ${ini}::date and ${fim}::date), 0)`,
+    })
+    .from(contasPagar)
+    .where(inArray(contasPagar.status, ["paga", "a_pagar", "aprovada"]))
+    .groupBy(contasPagar.categoria, contasPagar.centro);
+  const porCat = new Map<string, { categoria: string; nome: string; pago: number; aberto: number; socia: number }>();
+  for (const l of linhas) {
+    const k = ehCategoria(l.categoria) ? l.categoria : "outros";
+    const x = porCat.get(k) ?? { categoria: k, nome: CATEGORIAS[k as Categoria], pago: 0, aberto: 0, socia: 0 };
+    const pago = Number(l.pago);
+    const aberto = Number(l.aberto);
+    if (l.centro === "socia") x.socia += pago + aberto;
+    else {
+      x.pago += pago;
+      x.aberto += aberto;
+    }
+    porCat.set(k, x);
+  }
+  const itens = [...porCat.values()].filter((x) => x.pago + x.aberto + x.socia > 0).sort((x, y) => y.pago + y.aberto - (x.pago + x.aberto));
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  return {
+    mes,
+    itens: itens.map((x) => ({ ...x, pago: r2(x.pago), aberto: r2(x.aberto), socia: r2(x.socia) })),
+    total: { pago: r2(itens.reduce((s, x) => s + x.pago, 0)), aberto: r2(itens.reduce((s, x) => s + x.aberto, 0)), socia: r2(itens.reduce((s, x) => s + x.socia, 0)) },
+  };
+}
+
+/** Comprovante do pagamento anexado à conta (vai no fechamento do contador). */
+export async function anexarComprovante(db: Db, ator: Ator, id: string, a: { nome: string; tipo: string; base64: string }) {
+  await carregar(db, id);
+  await db.update(contasPagar).set({ comprovanteNome: a.nome.slice(0, 200), comprovanteTipo: a.tipo, comprovante: a.base64, atualizadaEm: new Date() }).where(eq(contasPagar.id, id));
+  await auditar(db, ator, "financeiro.comprovante_anexado", { entidade: "conta", entidadeId: id });
+}
+
+export async function comprovanteDaConta(db: Db, id: string) {
+  const c = await carregar(db, id);
+  if (!c.comprovante) throw new ErroFinanceiro(404, "Sem comprovante.");
+  return { nome: c.comprovanteNome ?? "comprovante.pdf", tipo: c.comprovanteTipo ?? "application/pdf", conteudo: Buffer.from(c.comprovante, "base64") };
 }
 
 export async function arquivoDaConta(db: Db, id: string) {

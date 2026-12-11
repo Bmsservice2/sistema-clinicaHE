@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { regras } from "../db/schema.js";
 import { CAMPOS_BLOQUEADOS, CAMPOS_FICHA, CAMPOS_PADRAO } from "../connectors/claude/ficha.js";
+import { CHAVES_CATEGORIA, type Categoria } from "./categorias.js";
 
 /**
  * B10 · Base de regras escrita. Cada regra tem validação e um valor inicial
@@ -202,6 +203,31 @@ export const DEFINICOES = {
     descricao: "Conta corrente do MedX usada no lançamento das despesas pagas (C4). Vazio = padrão do MedX.",
     schema: z.number().int().nullable(),
     padrao: null,
+  },
+  "financeiro.categorias_medx": {
+    descricao: "Para cada categoria de despesa, o subgrupo do plano de contas do MedX em que a conta paga é lançada. Categoria sem subgrupo usa o subgrupo padrão. Ajuste na tela Financeiro › Lançamento no MedX.",
+    schema: z.partialRecord(z.enum(CHAVES_CATEGORIA as [Categoria, ...Categoria[]]), z.number().int().nullable()),
+    padrao: {} as Partial<Record<Categoria, number | null>>,
+  },
+  "financeiro.saldo_atual": {
+    descricao: "Saldo em conta da clínica informado pela equipe (valor e data): ponto de partida da previsão de caixa. Ajuste na tela Financeiro › Previsão de caixa.",
+    schema: z.object({ valor: z.number().min(-10_000_000).max(100_000_000), data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).nullable(),
+    padrao: null as { valor: number; data: string } | null,
+  },
+  "financeiro.fixas_antecedencia_dias": {
+    descricao: "Com quantos dias de antecedência do vencimento a conta fixa do mês (aluguel, energia, salários…) entra em Contas a pagar.",
+    schema: z.number().int().min(1).max(31),
+    padrao: 10,
+  },
+  "financeiro.resumo_frequencia": {
+    descricao: "Resumo por e-mail para a direção: contas vencidas, que vencem nos próximos dias, esperando aprovação e a previsão de caixa. diario (dias úteis, 7h10), semanal (segunda, 7h10) ou desligado.",
+    schema: z.enum(["diario", "semanal", "desligado"]),
+    padrao: "diario" as "diario" | "semanal" | "desligado",
+  },
+  "financeiro.resumo_destinatarios": {
+    descricao: "Quem recebe o resumo financeiro por e-mail. Vazio = todos os usuários ativos de direção e administração. Separe por vírgula.",
+    schema: z.array(z.string().trim().toLowerCase().email()).max(10),
+    padrao: [] as string[],
   },
   "financeiro.payout_limite": {
     descricao: "Valor máximo de um Pix a fornecedor enviado pelo painel (C5). Acima disso, pagar pelo app do Mercado Pago.",

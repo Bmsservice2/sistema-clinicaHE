@@ -28,6 +28,11 @@ const ROTULOS: Record<string, string> = {
   "financeiro.medx_subgrupo_id": "Financeiro: subgrupo do MedX (despesas)",
   "financeiro.medx_conta_id": "Financeiro: conta corrente do MedX",
   "financeiro.lancar_medx_automatico": "Financeiro: lançar no MedX ao pagar",
+  "financeiro.categorias_medx": "Financeiro: categoria → subgrupo do MedX",
+  "financeiro.saldo_atual": "Financeiro: saldo em conta (previsão de caixa)",
+  "financeiro.fixas_antecedencia_dias": "Financeiro: contas fixas entram (dias antes do vencimento)",
+  "financeiro.resumo_frequencia": "Financeiro: resumo por e-mail para a direção",
+  "financeiro.resumo_destinatarios": "Financeiro: quem recebe o resumo por e-mail",
   "reativacao.limite_diario": "Reativação: contatos novos por dia",
   "reativacao.base_legal": "Reativação: base legal (D4)",
   "reativacao.meses_atras": "Reativação: meses de agenda lidos",
@@ -87,6 +92,22 @@ function Editor({ r, podeEditar }: { r: Regra; podeEditar: boolean }) {
         ))}
         <div className="mudo" style={{ fontSize: 12 }}>🔒 CPF, diagnóstico, exames e prontuário nunca vão para a IA.</div>
       </div>
+    );
+  } else if (r.chave === "financeiro.categorias_medx" || r.chave === "financeiro.saldo_atual") {
+    campo = (
+      <div className="mudo" style={{ fontSize: 13 }}>
+        Ajustada na tela Financeiro › {r.chave === "financeiro.saldo_atual" ? "Previsão de caixa" : "Lançamento no MedX"}.
+      </div>
+    );
+  } else if (r.chave === "financeiro.resumo_destinatarios") {
+    campo = <ListaTexto id={id} desabilitado={!podeEditar} valor={valor as string[]} mudar={setValor} />;
+  } else if (r.chave === "financeiro.resumo_frequencia") {
+    campo = (
+      <select id={id} disabled={!podeEditar} value={String(valor)} onChange={(e) => setValor(e.target.value)}>
+        <option value="diario">Diário (dias úteis)</option>
+        <option value="semanal">Semanal (segunda)</option>
+        <option value="desligado">Desligado</option>
+      </select>
     );
   } else if (typeof r.padrao === "boolean") {
     campo = (
