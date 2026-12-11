@@ -14,7 +14,8 @@ const schema = z.object({
   APP_ROLE: z.enum(["web", "worker", "all"]).default("all"),
   PORT: z.coerce.number().default(3000),
   HOST: z.string().default("0.0.0.0"),
-  PUBLIC_URL: z.string().url().default("http://localhost:3000"),
+  // Sem barra no fim: os endereços de aviso são montados como `${PUBLIC_URL}/webhooks/...`.
+  PUBLIC_URL: z.string().trim().url().default("http://localhost:3000").transform((v) => v.replace(/\/+$/, "")),
   TZ_CLINICA: z.string().default("America/Sao_Paulo"),
 
   DATABASE_URL: z.string().min(1),
