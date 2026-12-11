@@ -173,7 +173,10 @@ export async function editarItens(db: Db, u: Usuario, pedidoId: string, mud: { i
 
 export async function alterarPedido(db: Db, u: Usuario, pedidoId: string, d: { fornecedorId?: string | null; observacao?: string | null; receita?: { nome: string; tipo: string; base64: string } | null }) {
   const p = await carregar(db, pedidoId);
-  if (!["rascunho", "aguarda_aprovacao"].includes(p.status) && d.fornecedorId !== undefined) throw new ErroEstoque(409, "Pedido já aprovado: não muda de fornecedor.");
+  const aberto = ["rascunho", "aguarda_aprovacao"].includes(p.status);
+  if (!aberto && d.fornecedorId !== undefined) throw new ErroEstoque(409, "Pedido já aprovado: não muda de fornecedor.");
+  // A receita é o que a direção viu ao aprovar: depois disso não troca.
+  if (!aberto && d.receita !== undefined) throw new ErroEstoque(409, "Pedido já aprovado: a receita não muda.");
   const set: Partial<typeof pedidosCompra.$inferInsert> = { atualizadoEm: new Date() };
   if (d.fornecedorId !== undefined) set.fornecedorId = d.fornecedorId;
   if (d.observacao !== undefined) set.observacao = d.observacao?.slice(0, 500) ?? null;
@@ -235,6 +238,7 @@ export async function mudarStatus(
   }
   if (acao === "cancelar") {
     exige(ABERTOS);
+    if (!["rascunho", "aguarda_aprovacao"].includes(p.status) && !d.podeAprovar) throw new ErroEstoque(403, "Pedido já aprovado: só a direção cancela.");
     Object.assign(set, { status: "cancelado", canceladoMotivo: d.motivo?.slice(0, 300) ?? null });
   }
   await db.update(pedidosCompra).set(set).where(eq(pedidosCompra.id, pedidoId));

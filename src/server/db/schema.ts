@@ -42,6 +42,9 @@ export const usuarios = pgTable("usuarios", {
   recebeCasosClinicos: boolean().notNull().default(false),
   totpSegredoCifrado: text(),
   totpAtivo: boolean().notNull().default(false),
+  /** Último código 2FA aceito e quando: o mesmo código não entra duas vezes (repetição). */
+  totpUltimoCodigo: text(),
+  totpUltimoEm: ts(),
   ativo: boolean().notNull().default(true),
   trocarSenha: boolean().notNull().default(true),
   tentativasFalhas: integer().notNull().default(0),

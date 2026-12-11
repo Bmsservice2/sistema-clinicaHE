@@ -1,3 +1,4 @@
+import { enviarAnexo, TIPO_ANEXO } from "../../lib/arquivos.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { MedxErro } from "../../connectors/medx/cliente.js";
@@ -64,7 +65,7 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
     };
   });
 
-  app.post("/api/confirmacoes/montar", { preHandler: exigir("agenda:ler") }, async (req, reply) => {
+  app.post("/api/confirmacoes/montar", { preHandler: exigir("agenda:gravar") }, async (req, reply) => {
     try {
       const d = z.object({ dia: dia.optional() }).parse(req.body ?? {});
       return await montarLote(db, c.medx, d.dia);
@@ -108,7 +109,7 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
     }
   });
 
-  app.post("/api/espera", { preHandler: exigir("agenda:ler") }, async (req, reply) => {
+  app.post("/api/espera", { preHandler: exigir("conversas:responder") }, async (req, reply) => {
     try {
       const d = z
         .object({
@@ -128,7 +129,7 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
     }
   });
 
-  app.post("/api/espera/:id/sair", { preHandler: exigir("agenda:ler") }, async (req, reply) => {
+  app.post("/api/espera/:id/sair", { preHandler: exigir("agenda:gravar") }, async (req, reply) => {
     try {
       const d = z.object({ motivo: z.string().min(2).max(200) }).parse(req.body);
       await sairDaEspera(db, req.usuario!, (req.params as { id: string }).id, d.motivo);
@@ -171,7 +172,7 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
 
   app.get("/api/retornos", { preHandler: exigir("agenda:ler") }, async () => telaRetornos(db));
 
-  app.post("/api/retornos/:id/:acao", { preHandler: exigir("agenda:ler") }, async (req, reply) => {
+  app.post("/api/retornos/:id/:acao", { preHandler: exigir("agenda:gravar") }, async (req, reply) => {
     try {
       const p = z.object({ id: z.string().uuid(), acao: z.enum(["retirar", "incluir", "adiar"]) }).parse(req.params);
       const d = z.object({ dias: z.number().int().min(1).max(120).default(15) }).parse(req.body ?? {});
@@ -287,7 +288,7 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
         .object({
           fornecedorId: z.string().uuid().nullish(),
           observacao: z.string().max(500).nullish(),
-          receita: z.object({ nome: z.string().min(1).max(200), tipo: z.string().max(100), base64: z.string().min(10).max(8_000_000) }).nullish(),
+          receita: z.object({ nome: z.string().min(1).max(200), tipo: z.string().regex(TIPO_ANEXO, "Envie a receita em PDF, PNG ou JPG."), base64: z.string().min(10).max(8_000_000) }).nullish(),
         })
         .parse(req.body);
       await alterarPedido(db, req.usuario!, (req.params as { id: string }).id, d);
@@ -300,7 +301,7 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
   app.get("/api/compras/:id/receita", { preHandler: exigir("estoque:aprovar_pedido") }, async (req, reply) => {
     try {
       const r = await receitaDoPedido(db, (req.params as { id: string }).id);
-      return reply.header("content-type", r.tipo).header("content-disposition", `inline; filename="${encodeURIComponent(r.nome)}"`).send(r.arquivo);
+      return enviarAnexo(reply, { nome: r.nome, tipo: r.tipo, conteudo: r.arquivo });
     } catch (e) {
       return tratar(reply, e);
     }

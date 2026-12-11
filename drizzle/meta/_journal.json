@@ -134,6 +134,13 @@
       "when": 1796999630970,
       "tag": "0018_caixa_cobrancas",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797001007196,
+      "tag": "0019_seguranca_2fa",
+      "breakpoints": true
     }
   ]
 }

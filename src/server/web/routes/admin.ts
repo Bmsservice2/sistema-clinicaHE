@@ -67,6 +67,12 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
     return { id: u.id, senhaTemporaria: senha };
   });
 
+  /** A direção gere a equipe da clínica, mas não as contas de administrador (BMS). */
+  const podeMexerEm = async (alvoId: string, perfilDeQuemPede: string) => {
+    const [alvo] = await db.select({ perfil: usuarios.perfil }).from(usuarios).where(eq(usuarios.id, alvoId));
+    return !alvo || alvo.perfil !== "admin" || perfilDeQuemPede === "admin";
+  };
+
   app.patch("/api/usuarios/:id", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
     const { id } = req.params as { id: string };
     const c = z
@@ -74,6 +80,7 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
       .safeParse(req.body);
     if (!c.success) return reply.code(400).send({ erro: "Dados inválidos." });
     if (c.data.perfil === "admin" && req.usuario!.perfil !== "admin") return reply.code(403).send({ erro: "Sem permissão." });
+    if (!(await podeMexerEm(id, req.usuario!.perfil))) return reply.code(403).send({ erro: "Só um administrador altera outro administrador." });
     if (id === req.usuario!.id && c.data.ativo === false) return reply.code(400).send({ erro: "Você não pode desativar o próprio acesso." });
     await db.update(usuarios).set({ ...c.data, atualizadoEm: new Date() }).where(eq(usuarios.id, id));
     if (c.data.ativo === false || c.data.perfil) await encerrarSessoesDoUsuario(db, id);
@@ -82,8 +89,9 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
   });
 
   /** Redefine senha e 2FA (celular perdido, saída da equipe). */
-  app.post("/api/usuarios/:id/redefinir", { preHandler: exigir("usuarios:gerir") }, async (req) => {
+  app.post("/api/usuarios/:id/redefinir", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
     const { id } = req.params as { id: string };
+    if (!(await podeMexerEm(id, req.usuario!.perfil))) return reply.code(403).send({ erro: "Só um administrador redefine o acesso de outro administrador." });
     const senha = senhaTemporaria();
     await db
       .update(usuarios)

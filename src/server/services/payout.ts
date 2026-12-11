@@ -72,8 +72,13 @@ export async function definirChavePix(db: Db, ator: Ator, contaId: string, bruta
   if (c.status === "paga" || ["enviado", "processando"].includes(c.payoutStatus ?? "")) throw new ErroFinanceiro(409, "Conta paga ou com Pix em andamento: a chave não muda.");
   const k = lerChavePix(bruta);
   if (!k) throw new ErroFinanceiro(400, "Chave Pix não reconhecida (CPF, CNPJ, e-mail, celular com DDD ou chave aleatória).");
-  await db.update(contasPagar).set({ pixChaveTipo: k.tipo, pixChave: k.chave, atualizadaEm: new Date() }).where(eq(contasPagar.id, contaId));
-  await auditar(db, ator, "financeiro.chave_pix", { entidade: "conta", entidadeId: contaId, dados: { tipo: k.tipo } });
+  // Trocar a chave de uma conta aprovada desfaz a aprovação: a direção aprova para onde vai o dinheiro.
+  const perdeAprovacao = c.status === "aprovada" && c.pixChave !== k.chave;
+  await db
+    .update(contasPagar)
+    .set({ pixChaveTipo: k.tipo, pixChave: k.chave, atualizadaEm: new Date(), ...(perdeAprovacao ? { status: "a_pagar", aprovadaPor: null, aprovadaEm: null } : {}) })
+    .where(eq(contasPagar.id, contaId));
+  await auditar(db, ator, "financeiro.chave_pix", { entidade: "conta", entidadeId: contaId, dados: { tipo: k.tipo, aprovacaoDesfeita: perdeAprovacao } });
   return k;
 }
 

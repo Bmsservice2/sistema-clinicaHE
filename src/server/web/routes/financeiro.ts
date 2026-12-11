@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
+import { enviarAnexo, TIPO_ANEXO } from "../../lib/arquivos.js";
 import { IaRecusou, IaSemOrcamento } from "../../connectors/claude/cliente.js";
 import { lerLinhaDigitavel } from "../../lib/boleto.js";
 import { FILAS } from "../../queue/fila.js";
@@ -79,7 +80,7 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
   /** Boleto/fatura em PDF ou foto: a IA lê; sem IA, a conta entra para ser preenchida. */
   app.post("/api/financeiro/contas/arquivo", { ...ler, bodyLimit: 12 * 1024 * 1024 }, async (req, reply) => {
     const c = z
-      .object({ nome: z.string().max(200), tipo: z.string().regex(/^(application\/pdf|image\/(png|jpe?g))$/), base64: z.string().max(Math.ceil(ARQUIVO_MAX * 1.37)) })
+      .object({ nome: z.string().max(200), tipo: z.string().regex(TIPO_ANEXO), base64: z.string().max(Math.ceil(ARQUIVO_MAX * 1.37)) })
       .safeParse(req.body);
     if (!c.success) return reply.code(400).send({ erro: "Envie um PDF, PNG ou JPG de até 8 MB." });
     try {
@@ -143,7 +144,7 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
     }
   });
 
-  app.post("/api/financeiro/contas/:id/cancelar", ler, async (req, reply) => {
+  app.post("/api/financeiro/contas/:id/cancelar", aprova, async (req, reply) => {
     try {
       await cancelarConta(db, atorDe(req), id(req));
       return { ok: true };
@@ -160,11 +161,7 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
   app.get("/api/financeiro/contas/:id/arquivo", ler, async (req, reply) => {
     try {
       const a = await arquivoDaConta(db, id(req));
-      return reply
-        .type(a.tipo)
-        .header("content-disposition", `inline; filename="${encodeURIComponent(a.nome)}"`)
-        .header("cache-control", "private, no-store")
-        .send(a.conteudo);
+      return enviarAnexo(reply, a);
     } catch (e) {
       return tratar(reply, e);
     }
@@ -172,7 +169,7 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
 
   // ───────────── conciliação ─────────────
 
-  app.post("/api/financeiro/relatorio", { ...ler, bodyLimit: ARQUIVO_MAX }, async (req, reply) => {
+  app.post("/api/financeiro/relatorio", { ...aprova, bodyLimit: ARQUIVO_MAX }, async (req, reply) => {
     const c = z.object({ csv: z.string().min(10).max(ARQUIVO_MAX) }).safeParse(req.body);
     if (!c.success) return reply.code(400).send({ erro: "Envie o CSV do relatório do Mercado Pago." });
     const movs = lerRelatorioMp(c.data.csv);

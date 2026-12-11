@@ -284,6 +284,8 @@ export async function descartarRascunho(db: Db, u: Usuario, rascunhoId: string, 
 export async function moverFila(db: Db, u: Usuario, conversaId: string, nova: NomeFilaConversa, ip?: string) {
   const c = await carregarConversa(db, u, conversaId);
   if (!TODAS.includes(nova)) throw new ErroConversa(400, "Fila inválida.");
+  // Encaminhar ao Dr. João qualquer um pode; tirar da fila clínica só quem responde caso clínico.
+  if (c.fila === "clinico" && nova !== "clinico" && !podeResponder(u, "clinico")) throw new ErroConversa(403, "Caso clínico: só o Dr. João (ou quem a direção liberar) tira da fila clínica.");
   await db.update(conversas).set({ fila: nova }).where(eq(conversas.id, c.id));
   await auditar(db, { tipo: "usuario", usuarioId: u.id, ip }, "conversa.fila", { entidade: "conversa", entidadeId: c.id, dados: { de: c.fila, para: nova } });
 }

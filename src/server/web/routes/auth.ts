@@ -4,7 +4,7 @@ import { z } from "zod";
 import { auditar } from "../../auditoria.js";
 import { conferirSenha, hashSenha, senhaFraca } from "../../auth/credenciais.js";
 import { permissoesDoPerfil, TELAS, telasDoPerfil } from "../../auth/permissoes.js";
-import { COOKIE_SESSAO, criarSessao, encerrarSessao, encerrarSessoesDoUsuario, marcarMfa } from "../../auth/sessoes.js";
+import { COOKIE_SESSAO, criarSessao, encerrarOutrasSessoes, encerrarSessao, encerrarSessoesDoUsuario, marcarMfa } from "../../auth/sessoes.js";
 import { usuarios, type Usuario } from "../../db/schema.js";
 import { atorDe, type Contexto } from "../contexto.js";
 
@@ -57,7 +57,8 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
       await auditar(db, { tipo: "usuario", usuarioId: u.id, ip: req.ip }, "auth.senha_errada");
       return negar();
     }
-    await db.update(usuarios).set({ tentativasFalhas: 0, bloqueadoAte: null }).where(eq(usuarios.id, u.id));
+    // O contador de falhas só zera depois do 2FA: entrar de novo com a senha não renova as tentativas do código.
+    await db.update(usuarios).set({ bloqueadoAte: null }).where(eq(usuarios.id, u.id));
     const s = await criarSessao(db, u.id, env.SESSION_HOURS, { ip: req.ip, agente: req.headers["user-agent"] });
     reply.setCookie(COOKIE_SESSAO, s.token, cookie(s.expiraEm));
     return { etapa: u.totpAtivo ? "verificar_2fa" : "configurar_2fa" };
@@ -76,11 +77,32 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
   app.post("/api/auth/2fa/verificar", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
     const u = req.usuario;
     if (!u || !req.sessaoId) return reply.code(401).send({ erro: "Entre novamente." });
+    if (u.bloqueadoAte && u.bloqueadoAte > new Date()) {
+      await encerrarSessoesDoUsuario(db, u.id);
+      reply.clearCookie(COOKIE_SESSAO, { path: "/" });
+      return reply.code(423).send({ erro: "Acesso bloqueado por tentativas erradas. Tente mais tarde." });
+    }
     const codigo = z.object({ codigo: z.string() }).safeParse(req.body);
-    if (!codigo.success || !u.totpSegredoCifrado || !totp.conferir(u.totpSegredoCifrado, codigo.data.codigo)) {
-      await auditar(db, atorDe(req), "auth.2fa_errado");
+    const limpo = codigo.success ? codigo.data.codigo.replace(/\s/g, "") : "";
+    // O mesmo código não vale duas vezes dentro da janela de tolerância (2 min).
+    const repetido = !!u.totpUltimoCodigo && u.totpUltimoCodigo === limpo && !!u.totpUltimoEm && Date.now() - u.totpUltimoEm.getTime() < 120_000;
+    if (!codigo.success || !u.totpSegredoCifrado || repetido || !totp.conferir(u.totpSegredoCifrado, limpo)) {
+      // Falha no 2FA conta como falha de acesso: 5 seguidas bloqueiam a conta por 15 min e derrubam a sessão.
+      const falhas = u.tentativasFalhas + 1;
+      const bloquear = falhas >= MAX_FALHAS;
+      await db
+        .update(usuarios)
+        .set({ tentativasFalhas: bloquear ? 0 : falhas, bloqueadoAte: bloquear ? new Date(Date.now() + BLOQUEIO_MIN * 60_000) : null })
+        .where(eq(usuarios.id, u.id));
+      await auditar(db, atorDe(req), bloquear ? "auth.2fa_bloqueado" : "auth.2fa_errado");
+      if (bloquear) {
+        await encerrarSessoesDoUsuario(db, u.id);
+        reply.clearCookie(COOKIE_SESSAO, { path: "/" });
+        return reply.code(423).send({ erro: `Muitos códigos errados: acesso bloqueado por ${BLOQUEIO_MIN} minutos.` });
+      }
       return reply.code(401).send({ erro: "Código inválido. Confira o horário do celular e tente de novo." });
     }
+    await db.update(usuarios).set({ tentativasFalhas: 0, totpUltimoCodigo: limpo, totpUltimoEm: new Date() }).where(eq(usuarios.id, u.id));
     if (!u.totpAtivo) {
       await db.update(usuarios).set({ totpAtivo: true }).where(eq(usuarios.id, u.id));
       await auditar(db, atorDe(req), "auth.2fa_ativado");
@@ -108,6 +130,7 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
       .update(usuarios)
       .set({ senhaHash: await hashSenha(c.data.nova), trocarSenha: false, atualizadoEm: sql`now()` })
       .where(eq(usuarios.id, u.id));
+    if (req.sessaoId) await encerrarOutrasSessoes(db, u.id, req.sessaoId);
     await auditar(db, atorDe(req), "auth.senha_trocada");
     return { ok: true };
   });

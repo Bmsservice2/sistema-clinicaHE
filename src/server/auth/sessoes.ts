@@ -1,4 +1,4 @@
-import { and, eq, gt, lt } from "drizzle-orm";
+import { and, eq, gt, lt, ne } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { sessoes, usuarios, type Usuario } from "../db/schema.js";
 import { sha256, tokenAleatorio } from "../lib/crypto.js";
@@ -38,6 +38,11 @@ export async function encerrarSessao(db: Db, token: string) {
 
 export async function encerrarSessoesDoUsuario(db: Db, usuarioId: string) {
   await db.delete(sessoes).where(eq(sessoes.usuarioId, usuarioId));
+}
+
+/** Troca de senha: derruba as outras sessões e mantém a atual. */
+export async function encerrarOutrasSessoes(db: Db, usuarioId: string, manterSessaoId: string) {
+  await db.delete(sessoes).where(and(eq(sessoes.usuarioId, usuarioId), ne(sessoes.id, manterSessaoId)));
 }
 
 export async function limparSessoesVencidas(db: Db) {

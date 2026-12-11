@@ -11,6 +11,23 @@ Checklist do dia. Cada item tem quem faz e como provar. O resultado vai para o R
 - Prontuário nunca vai para a IA; campos bloqueados não entram na ficha mesmo se a regra for editada.
 - Travas de saída por variável do Coolify: gravação no MedX, WhatsApp, cobrança Pix e Pix a fornecedor.
 
+### Revisão de segurança do código (11/12)
+
+Achados e correções, cada um conferido com o app rodando (chamadas reais às rotas):
+
+| Achado | Correção |
+|---|---|
+| Anexo (receita do pedido, boleto) com tipo livre podia ser servido como HTML/JS do próprio domínio | Só PDF/PNG/JPEG entram; qualquer outro tipo sai como download em sandbox; receita não muda depois da aprovação |
+| Direção conseguia redefinir/desativar o admin BMS | Só admin mexe em admin |
+| Recepção conseguia tirar conversa da fila clínica e responder | Só quem responde caso clínico tira da fila clínica |
+| 2FA sem bloqueio por usuário; novo login zerava as tentativas; IP do `X-Forwarded-For` aceito de qualquer origem | 5 códigos errados bloqueiam 15 min e derrubam a sessão; contador só zera depois do 2FA; proxy confiável só na rede interna |
+| Mesmo código 2FA aceito de novo na janela | Código usado não vale outra vez |
+| Troca de senha mantinha as outras sessões | Derruba as outras sessões |
+| Conta aprovada podia mudar valor, boleto, Pix ou chave e ser paga | Qualquer mudança no que se paga desfaz a aprovação |
+| Algumas ações de escrita com permissão de leitura | Lote de lembretes, lista de espera, retornos, cancelar conta e importar relatório pedem a permissão de gravar/aprovar; pedido aprovado só a direção cancela |
+
+Conferido e sem problema: assinatura dos webhooks (Meta e Mercado Pago), injeção de SQL, XSS na interface, senha (argon2id), segredo do 2FA cifrado, logs sem dado pessoal, cabeçalhos (CSP, sem CORS).
+
 ## 2. Acessos (BMS, 10 min)
 
 - [ ] Integrações → "Acessos com 2FA": todos os usuários ativos com 2FA (hoje 1 de 2: o 2º ainda não entrou).

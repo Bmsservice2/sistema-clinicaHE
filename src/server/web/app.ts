@@ -31,7 +31,9 @@ declare module "fastify" {
 export async function criarApp(ctx: Contexto) {
   const app = Fastify({
     logger: { level: ctx.env.NODE_ENV === "production" ? "info" : "debug", redact: ["req.headers.cookie", "req.headers.authorization"] },
-    trustProxy: true, // atrás do proxy do Coolify (Traefik/Caddy)
+    // Só confia no X-Forwarded-For vindo da rede interna (proxy do Coolify). Um cabeçalho forjado
+    // pelo cliente não troca o IP usado no limite de tentativas nem o gravado na auditoria.
+    trustProxy: ["127.0.0.1", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"],
     bodyLimit: 2 * 1024 * 1024,
   });
 

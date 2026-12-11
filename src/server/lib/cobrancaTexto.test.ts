@@ -50,3 +50,15 @@ describe("leitura da cobrança pelo texto do e-mail (sem IA)", () => {
     expect(fornecedorDoRemetente("boletos@vivo.com.br")).toBe("Vivo");
   });
 });
+
+describe("anexos servidos com tipo seguro", async () => {
+  const { tipoParaServir } = await import("./arquivos.js");
+  it("só PDF, PNG e JPEG mantêm o tipo", () => {
+    expect(tipoParaServir("application/pdf")).toBe("application/pdf");
+    expect(tipoParaServir("image/jpg")).toBe("image/jpeg");
+    expect(tipoParaServir("text/html")).toBe("application/octet-stream");
+    expect(tipoParaServir("application/javascript")).toBe("application/octet-stream");
+    expect(tipoParaServir("text/html; x=application/pdf")).toBe("application/octet-stream");
+    expect(tipoParaServir(null)).toBe("application/octet-stream");
+  });
+});

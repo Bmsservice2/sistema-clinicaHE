@@ -1,3 +1,5 @@
+import { TIPO_ANEXO } from "../../lib/arquivos.js";
+
 /**
  * C1 · Leitura da caixa de cobranças pela Gmail API (Workspace ou @gmail.com), só leitura.
  * Autorização: OAuth com refresh token do escopo gmail.readonly (gerado uma vez; ver docs).
@@ -66,7 +68,7 @@ export class GmailCliente {
     const textos: { tipo: string; texto: string }[] = [];
     const anexos: EmailCobranca["anexos"] = [];
     const percorrer = async (p: Parte) => {
-      if (p.filename && p.body?.attachmentId && /pdf|image\/(png|jpe?g)/.test(p.mimeType ?? "") && (p.body.size ?? 0) <= ANEXO_MAX) {
+      if (p.filename && p.body?.attachmentId && TIPO_ANEXO.test((p.mimeType ?? "").toLowerCase()) && (p.body.size ?? 0) <= ANEXO_MAX) {
         const a = await this.get<{ data: string }>(`messages/${id}/attachments/${p.body.attachmentId}`);
         anexos.push({ nome: p.filename, tipo: p.mimeType!, base64: Buffer.from(a.data, "base64url").toString("base64") });
       } else if (p.body?.data && /^text\/(plain|html)/.test(p.mimeType ?? "")) {

@@ -295,20 +295,28 @@ export async function editarConta(db: Db, ator: Ator, id: string, d: Partial<Dad
     centro: d.centro ?? (atual.centro as "clinica" | "socia"),
   };
   const c = conferirLeitura(mesclado);
+  if (["enviado", "processando"].includes(atual.payoutStatus ?? "")) throw new ErroFinanceiro(409, "Pix em andamento: a conta não muda.");
+  // Mudou o que se paga (valor, boleto, Pix)? A aprovação dada valia para os dados antigos: volta para aprovar.
+  const mudouPagamento =
+    (c.valor != null ? c.valor.toFixed(2) : null) !== (atual.valor != null ? Number(atual.valor).toFixed(2) : null) ||
+    mesclado.linhaDigitavel !== atual.linhaDigitavel ||
+    (mesclado.pixCopiaECola ?? null) !== (atual.pixCopiaECola ?? null);
+  const perdeAprovacao = atual.status === "aprovada" && mudouPagamento;
   await db
     .update(contasPagar)
     .set({
       ...mesclado,
+      ...(perdeAprovacao ? { aprovadaPor: null, aprovadaEm: null } : {}),
       valor: c.valor != null ? c.valor.toFixed(2) : null,
       vencimento: c.vencimento,
       // Conferida pela pessoa: o que ela salvou passa a valer.
       leitura: c.leitura === "conferida" ? "conferida" : "manual",
       leituraDetalhe: c.detalhe,
-      status: atual.status === "duplicada" ? "a_pagar" : atual.status,
+      status: atual.status === "duplicada" || perdeAprovacao ? "a_pagar" : atual.status,
       atualizadaEm: new Date(),
     })
     .where(eq(contasPagar.id, id));
-  await auditar(db, ator, "financeiro.conta_editada", { entidade: "conta", entidadeId: id });
+  await auditar(db, ator, "financeiro.conta_editada", { entidade: "conta", entidadeId: id, dados: perdeAprovacao ? { aprovacaoDesfeita: true } : undefined });
 }
 
 /** C5 · A Dra. Renata aprova o pagamento (pagamento no app do Mercado Pago ou, depois, via Payouts). */
