@@ -110,7 +110,7 @@ function Painel({ eu }: { eu: Eu }) {
             </NavLink>
           ))}
         </div>
-        <div className={`lateral-cartao ${menu.data?.medx?.ok && minMedx != null && minMedx <= 30 ? "ok" : ""}`}>
+        <div className="lateral-cartao">
           <b>{menu.data?.medx ? (menu.data.medx.ok && minMedx != null && minMedx <= 30 ? "MedX sincronizado" : "MedX desatualizado") : "MedX aguardando"}</b>
           <span>{minMedx != null ? (minMedx < 1 ? "agora" : minMedx < 60 ? `há ${minMedx} min` : `há ${Math.round(minMedx / 60)} h`) : "1ª sincronização pendente"}</span>
           {eu.telas.some((t) => t.chave === "agenda") ? (

@@ -58,35 +58,37 @@ code { background: var(--bege); border-radius: 6px; padding: 1px 6px; font-size:
 
 /* ── estrutura ── */
 .app { display: grid; grid-template-columns: 264px 1fr; min-height: 100%; background: var(--creme); }
-/* Menu lateral: cabe na tela sem barra de rolagem (itens acompanham a altura da janela; se ainda faltar espaço, rola sem barra visível). */
-.lateral { background: linear-gradient(180deg, #1d140e 0%, #2a1d14 55%, #45301f 100%); color: #efe4d3; padding: 20px 14px 14px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; height: 100vh; overflow-y: auto; scrollbar-width: none; }
-.lateral::-webkit-scrollbar { display: none; }
-.marca { display: flex; align-items: center; gap: 11px; padding: 0 6px 14px; margin-bottom: 8px; border-bottom: 1px solid rgba(226, 191, 124, 0.14); flex: none; }
+.lateral { background: linear-gradient(180deg, #1d140e 0%, #2a1d14 55%, #4a3323 100%); color: #efe4d3; padding: 24px 16px 16px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(226, 191, 124, 0.28) transparent; }
+/* barra de rolagem do menu: fina, dourada e discreta (some até passar o mouse) */
+.lateral::-webkit-scrollbar { width: 6px; }
+.lateral::-webkit-scrollbar-track { background: transparent; }
+.lateral::-webkit-scrollbar-thumb { background: rgba(226, 191, 124, 0.18); border-radius: 99px; }
+.lateral:hover::-webkit-scrollbar-thumb { background: rgba(226, 191, 124, 0.38); }
+.lateral::-webkit-scrollbar-thumb:hover { background: rgba(226, 191, 124, 0.6); }
+.marca { display: flex; align-items: center; gap: 12px; padding: 0 6px 18px; margin-bottom: 12px; border-bottom: 1px solid rgba(226, 191, 124, 0.16); }
 .marca img { flex: none; display: block; }
 .marca span { display: flex; flex-direction: column; line-height: 1; min-width: 0; }
-.marca b { font-family: var(--fonte-marca); font-size: 22px; font-weight: 700; color: #e6cfa6; letter-spacing: 0.01em; }
-.marca small { font-size: 9.5px; line-height: 1.35; color: #bfa57c; margin-top: 4px; }
-.nav-lista { display: flex; flex-direction: column; gap: 1px; }
-.nav-item { display: flex; align-items: center; gap: 11px; padding: 0 8px 0 6px; min-height: clamp(29px, 3.95vh, 42px); border-radius: 11px; border: 1px solid transparent; color: #e9dcc7; font-size: 14px; font-weight: 400; flex: none; }
-.nav-item svg { color: #d9c6a5; flex: none; box-sizing: content-box; padding: 5px; border: 1px solid rgba(255, 240, 215, 0.12); border-radius: 9px; width: 16px; height: 16px; }
+.marca b { font-family: var(--fonte-marca); font-size: 25px; font-weight: 700; color: #e6cfa6; letter-spacing: 0.01em; }
+.marca small { font-style: normal; font-size: 10px; line-height: 1.35; letter-spacing: 0.01em; color: #c9ad80; margin-top: 5px; }
+.nav-lista { display: flex; flex-direction: column; gap: 3px; }
+.nav-item { display: flex; align-items: center; gap: 12px; padding: 5px 8px; border-radius: 13px; border: 1px solid transparent; color: #efe4d3; font-size: 15px; font-weight: 400; }
+.nav-item svg { color: #e9dcc7; flex: none; box-sizing: content-box; padding: 7px; border: 1px solid rgba(255, 240, 215, 0.16); border-radius: 10px; width: 18px; height: 18px; }
 .nav-item span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav-item:hover { background: rgba(255, 245, 225, 0.05); color: #fff; text-decoration: none; }
-.nav-item.ativo { background: rgba(255, 240, 215, 0.09); border-color: rgba(255, 240, 215, 0.13); color: #fff; font-weight: 500; }
-.nav-item.ativo svg { color: #fff; }
-.nav-contador { font-style: normal; min-width: 21px; height: 21px; padding: 0 6px; border-radius: 99px; background: #fff; color: #1d140e; font-size: 11.5px; font-weight: 700; display: grid; place-items: center; }
-.nav-sep { margin: clamp(6px, 1.2vh, 14px) 10px 2px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.16em; color: #a98f6c; flex: none; }
-.lateral-cartao { margin-top: auto; background: rgba(255, 240, 215, 0.04); border: 1px solid rgba(255, 240, 215, 0.12); border-radius: 14px; padding: 10px 12px; flex: none; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 8px; color: #f3e8d6; }
-.lateral-cartao b { white-space: nowrap; font-weight: 500; font-size: 13px; display: flex; align-items: center; gap: 7px; }
-.lateral-cartao b::before { content: ""; width: 7px; height: 7px; border-radius: 50%; flex: none; background: #c9853f; }
-.lateral-cartao.ok b::before { background: #9db35a; }
-.lateral-cartao span { grid-column: 1; font-size: 11.5px; color: #b9a585; margin-left: 14px; }
-.lateral-cartao .botao, .lateral-cartao .botao.primario { grid-column: 2; grid-row: 1 / span 2; min-height: 32px; padding: 4px 10px; font-size: 12.5px; background: rgba(255, 240, 215, 0.08); border: 1px solid rgba(255, 240, 215, 0.2); color: #fff; box-shadow: none; }
+.nav-item.ativo { background: rgba(255, 240, 215, 0.09); border-color: rgba(255, 240, 215, 0.14); color: #fff; font-weight: 500; }
+.nav-item.ativo svg { color: #fff; background: rgba(255, 240, 215, 0.06); }
+.nav-contador { font-style: normal; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 99px; background: #fff; color: #1d140e; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.nav-sep { margin: 14px 12px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.16em; color: #a98f6c; }
+.lateral-cartao { margin-top: auto; background: rgba(255, 240, 215, 0.05); border: 1px solid rgba(255, 240, 215, 0.14); border-radius: 18px; padding: 14px; flex: none; display: flex; flex-direction: column; gap: 2px; color: #f3e8d6; }
+.lateral-cartao b { font-weight: 500; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.lateral-cartao b::before { content: ""; width: 14px; height: 14px; border: 1.5px solid #e6d6bc; border-radius: 50%; flex: none; background: radial-gradient(circle, #e6d6bc 0 2px, transparent 2.5px); }
+.lateral-cartao span { font-size: 12.5px; color: #c7b499; margin: 0 0 10px 22px; }
+.lateral-cartao .botao, .lateral-cartao .botao.primario { width: 100%; background: rgba(255, 240, 215, 0.08); border: 1px solid rgba(255, 240, 215, 0.22); color: #fff; box-shadow: none; }
 .lateral-cartao .botao:hover { background: rgba(255, 240, 215, 0.14); }
-.lateral-usuario { display: flex; align-items: center; gap: 10px; padding: 10px 4px 0; color: #f1e6d2; flex: none; }
-.lateral-usuario .avatar { width: 34px; height: 34px; font-size: 12px; }
+.lateral-usuario { display: flex; align-items: center; gap: 10px; padding: 14px 4px 2px; color: #f1e6d2; }
 .lateral-usuario > span:nth-child(2) { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.2; }
-.lateral-usuario b { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lateral-usuario small { color: var(--ouro-claro); font-size: 11.5px; }
+.lateral-usuario b { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lateral-usuario small { color: var(--ouro-claro); }
 .botao-icone { background: none; border: 0; color: #d9c6a5; cursor: pointer; padding: 6px; border-radius: 8px; }
 .botao-icone:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 
@@ -428,7 +430,7 @@ h2 .botao, h3 .botao, h2 .aba, h3 .aba { font-size: 14px; font-weight: 600; }
   .kpi b { font-size: 32px; }
   .g2, .g3, .g-larga { grid-template-columns: 1fr; }
   .topo .acoes { margin-left: 0; width: 100%; flex-wrap: wrap; }
-  .nav-item { min-height: 44px; }
+  .nav-item { padding: 11px 12px; }
   .caixa { height: calc(100vh - 160px); grid-template-columns: 1fr; }
   .caixa.com-conversa .caixa-lista { display: none; }
   .caixa:not(.com-conversa) .caixa-vazia { display: none; }
@@ -476,18 +478,3 @@ button.link { background: none; border: 0; padding: 0; color: var(--ouro); curso
   .barra-lote > * { min-width: 0; max-width: 100%; }
   .barra-lote select, .barra-lote input { max-width: 100%; }
 }
-
-/* janelas baixas: o menu lateral fica mais enxuto para caber sem rolar */
-@media (max-height: 720px) and (min-width: 861px) {
-  .lateral { padding-top: 14px; }
-  .marca { padding-bottom: 10px; }
-  .marca small, .lateral-cartao span { display: none; }
-  .nav-item { min-height: 26px; }
-  .nav-item svg { padding: 3px; }
-  .nav-sep { margin-top: 6px; }
-  .lateral-usuario { padding-top: 6px; }
-}
-@media (max-height: 630px) and (min-width: 861px) {
-  .lateral-usuario { display: none; }
-}
-
