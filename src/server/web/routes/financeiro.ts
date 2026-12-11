@@ -8,6 +8,9 @@ import {
   arquivoDaConta,
   cancelarConta,
   contaDeArquivo,
+  emailParaConta,
+  ignorarEmail,
+  listarEmails,
   editarConta,
   ErroFinanceiro,
   ignorarMovimento,
@@ -186,6 +189,28 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
     if (!conectores.gmail) return reply.code(503).send({ erro: "Configure o acesso ao Gmail da caixa de cobranças (D7)." });
     await fila.send(FILAS.financeiroEmail, {}, { singletonKey: "email", singletonSeconds: 120 });
     return { ok: true };
+  });
+
+  /** Caixa de cobranças: todos os e-mails lidos (viraram conta, não eram cobrança, erro, ignorados). */
+  app.get("/api/financeiro/emails", ler, async () => ({ ...(await listarEmails(db)), conectado: !!conectores.gmail }));
+
+  app.post("/api/financeiro/emails/:id/conta", ler, async (req, reply) => {
+    if (!conectores.gmail) return reply.code(503).send({ erro: "Configure o acesso ao Gmail da caixa de cobranças (D7)." });
+    try {
+      const c = await emailParaConta(db, conectores.gmail, conectores.claude, atorDe(req), id(req));
+      return { id: c.id };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/financeiro/emails/:id/ignorar", ler, async (req, reply) => {
+    try {
+      await ignorarEmail(db, atorDe(req), id(req));
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
   });
 
   app.post("/api/financeiro/sincronizar-mp", ler, async (_req, reply) => {

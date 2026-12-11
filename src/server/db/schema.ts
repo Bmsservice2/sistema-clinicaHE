@@ -954,12 +954,19 @@ export const contasPagar = pgTable(
 );
 
 /** E-mails já lidos (cobrança ou não), para não processar duas vezes. */
+/**
+ * Cada e-mail da busca da caixa de cobranças (C1), lido uma vez. Aparece na lista do Financeiro:
+ * conta · nao_cobranca · erro · ignorado. leitura = ia | texto (sem IA, pelo texto do e-mail).
+ */
 export const emailsLidos = pgTable("emails_lidos", {
   emailId: text().primaryKey(),
   assunto: text(),
   remetente: text(),
+  recebidoEm: timestamp({ withTimezone: true }),
   ehCobranca: boolean(),
   contaId: uuid(),
+  situacao: text(),
+  leitura: text(),
   erro: text(),
   lidoEm: agora(),
 });

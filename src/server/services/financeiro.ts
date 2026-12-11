@@ -7,6 +7,7 @@ import type { EmailCobranca, GmailCliente } from "../connectors/gmail/cliente.js
 import { EscritaBloqueada, type EscritaMedx } from "../connectors/medx/escrita.js";
 import type { MercadoPagoCliente } from "../connectors/mercadopago/cliente.js";
 import { lerLinhaDigitavel } from "../lib/boleto.js";
+import { lerCobrancaDoTexto } from "../lib/cobrancaTexto.js";
 import { diaNaClinica } from "../lib/datas.js";
 import { lerRegra } from "./regras.js";
 
@@ -155,9 +156,32 @@ const paraDados = (r: ContaExtraida): DadosConta => ({
   centro: r.centro_sugerido,
 });
 
-/** C1 · Job: lê a caixa de cobranças e registra o que for conta. */
+/** Dados da conta lidos de um e-mail: pela IA quando houver (e couber no limite do dia), senão pelo texto. */
+async function lerEmail(db: Db, claude: ClaudeCliente | null, e: EmailCobranca): Promise<{ ehCobranca: boolean; dados: DadosConta; leitura: "ia" | "texto" }> {
+  if (claude) {
+    try {
+      const { resultado, uso } = await claude.extrairConta(e);
+      await registrarIa(db, "extrair_conta", uso);
+      return { ehCobranca: resultado.eh_cobranca, dados: paraDados(resultado), leitura: "ia" };
+    } catch (err) {
+      if (!(err instanceof IaSemOrcamento)) throw err; // limite do dia: segue pelo texto
+    }
+  }
+  const t = lerCobrancaDoTexto(e);
+  return {
+    ehCobranca: t.pareceCobranca,
+    dados: { fornecedor: t.fornecedor, descricao: e.assunto.slice(0, 300) || null, valor: t.valor, vencimento: t.vencimento, linhaDigitavel: t.linhaDigitavel, pixCopiaECola: t.pixCopiaECola },
+    leitura: "texto",
+  };
+}
+
+const cabecalho = (e: EmailCobranca) => ({ assunto: e.assunto.slice(0, 200), remetente: e.remetente.slice(0, 200), recebidoEm: e.recebidoEm });
+
+/**
+ * C1 · Job: lê a caixa de cobranças. Todo e-mail da busca fica registrado (aparece na lista do
+ * Financeiro); o que for cobrança vira conta. Sem a Claude API, lê pelo texto do e-mail.
+ */
 export async function lerCaixaDeCobrancas(db: Db, gmail: GmailCliente, claude: ClaudeCliente | null) {
-  if (!claude) throw new Error("A leitura das cobranças usa a Claude API para extrair os dados.");
   const busca = await lerRegra(db, "financeiro.email_busca");
   const ids = await gmail.buscar(busca, 50);
   let lidos = 0;
@@ -166,28 +190,79 @@ export async function lerCaixaDeCobrancas(db: Db, gmail: GmailCliente, claude: C
     const [ja] = await db.select({ id: emailsLidos.emailId }).from(emailsLidos).where(eq(emailsLidos.emailId, id));
     if (ja) continue;
     lidos++;
+    let e: EmailCobranca | null = null;
     try {
-      const e = await gmail.ler(id);
-      const { resultado, uso } = await claude.extrairConta(e);
-      await registrarIa(db, "extrair_conta", uso);
+      e = await gmail.ler(id);
+      const r = await lerEmail(db, claude, e);
       let contaId: string | null = null;
-      if (resultado.eh_cobranca) {
-        const c = await registrarConta(db, { tipo: "sistema" }, { ...paraDados(resultado), origem: "email", email: e, arquivo: e.anexos[0] ?? null });
+      if (r.ehCobranca) {
+        const c = await registrarConta(db, { tipo: "sistema" }, { ...r.dados, origem: "email", email: e, arquivo: e.anexos[0] ?? null });
         contaId = c?.id ?? null;
         if (c) contas++;
       }
-      await db.insert(emailsLidos).values({ emailId: id, assunto: e.assunto.slice(0, 200), remetente: e.remetente.slice(0, 200), ehCobranca: resultado.eh_cobranca, contaId });
+      await db.insert(emailsLidos).values({ emailId: id, ...cabecalho(e), ehCobranca: r.ehCobranca, contaId, situacao: r.ehCobranca ? "conta" : "nao_cobranca", leitura: r.leitura });
     } catch (err) {
-      if (err instanceof IaSemOrcamento) break; // o e-mail fica para a próxima leitura
-      await db.insert(emailsLidos).values({ emailId: id, erro: String(err).slice(0, 300) }).onConflictDoNothing();
+      await db
+        .insert(emailsLidos)
+        .values({ emailId: id, ...(e ? cabecalho(e) : {}), situacao: "erro", erro: String(err).slice(0, 300) })
+        .onConflictDoNothing();
     }
   }
-  const resumo = `${ids.length} e-mails na busca · ${lidos} novos · ${contas} contas`;
+  const resumo = `${ids.length} e-mails na busca · ${lidos} novos · ${contas} contas${claude ? "" : " · leitura pelo texto (sem IA)"}`;
   await db
     .insert(sincronizacoes)
     .values({ chave: "financeiro.email", executadaEm: new Date(), ok: true, resumo })
     .onConflictDoUpdate({ target: sincronizacoes.chave, set: { executadaEm: new Date(), ok: true, resumo } });
   return { encontrados: ids.length, lidos, contas };
+}
+
+/** Caixa de cobranças: os e-mails lidos nos últimos N dias, com a conta que geraram. */
+export async function listarEmails(db: Db, dias = 60) {
+  const desde = new Date(Date.now() - dias * DIA);
+  const linhas = await db
+    .select({
+      emailId: emailsLidos.emailId,
+      assunto: emailsLidos.assunto,
+      remetente: emailsLidos.remetente,
+      recebidoEm: emailsLidos.recebidoEm,
+      lidoEm: emailsLidos.lidoEm,
+      situacao: emailsLidos.situacao,
+      leitura: emailsLidos.leitura,
+      erro: emailsLidos.erro,
+      contaId: emailsLidos.contaId,
+      fornecedor: contasPagar.fornecedor,
+      valor: contasPagar.valor,
+      vencimento: contasPagar.vencimento,
+      statusConta: contasPagar.status,
+    })
+    .from(emailsLidos)
+    .leftJoin(contasPagar, eq(contasPagar.id, emailsLidos.contaId))
+    .where(gte(emailsLidos.lidoEm, desde))
+    .orderBy(desc(sql`coalesce(${emailsLidos.recebidoEm}, ${emailsLidos.lidoEm})`))
+    .limit(300);
+  const conta = (s: string) => linhas.filter((l) => (l.situacao ?? "nao_cobranca") === s).length;
+  return { emails: linhas, resumo: { total: linhas.length, contas: conta("conta"), naoCobranca: conta("nao_cobranca"), erros: conta("erro"), ignorados: conta("ignorado") } };
+}
+
+/** E-mail que a leitura achou que não era cobrança (ou deu erro) vira conta: relê e registra para revisar. */
+export async function emailParaConta(db: Db, gmail: GmailCliente, claude: ClaudeCliente | null, ator: Ator, emailId: string) {
+  const [l] = await db.select().from(emailsLidos).where(eq(emailsLidos.emailId, emailId));
+  if (!l) throw new ErroFinanceiro(404, "E-mail não encontrado.");
+  if (l.contaId) throw new ErroFinanceiro(409, "Este e-mail já virou conta.");
+  const e = await gmail.ler(emailId);
+  const r = await lerEmail(db, claude, e);
+  const c = await registrarConta(db, ator, { ...r.dados, origem: "email", email: e, arquivo: e.anexos[0] ?? null });
+  if (!c) throw new ErroFinanceiro(409, "Já existe conta deste e-mail.");
+  await db.update(emailsLidos).set({ ...cabecalho(e), contaId: c.id, ehCobranca: true, situacao: "conta", leitura: r.leitura, erro: null }).where(eq(emailsLidos.emailId, emailId));
+  return c;
+}
+
+export async function ignorarEmail(db: Db, ator: Ator, emailId: string) {
+  const [l] = await db.select().from(emailsLidos).where(eq(emailsLidos.emailId, emailId));
+  if (!l) throw new ErroFinanceiro(404, "E-mail não encontrado.");
+  if (l.contaId) throw new ErroFinanceiro(409, "Este e-mail já virou conta: cancele a conta se for o caso.");
+  await db.update(emailsLidos).set({ situacao: "ignorado" }).where(eq(emailsLidos.emailId, emailId));
+  await auditar(db, ator, "financeiro.email_ignorado", { entidade: "email", entidadeId: emailId });
 }
 
 /** C1 · Upload de um boleto/fatura (PDF ou foto): a IA lê; sem IA, a pessoa preenche. */

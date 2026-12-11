@@ -148,7 +148,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
       {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
       {!d.conectores.email && (
         <div className="aviso info" style={{ marginBottom: 12 }}>
-          A leitura automática do e-mail de cobranças liga quando o acesso ao Gmail for configurado (D7). Até lá, envie o boleto ou cadastre a conta.
+          A leitura automática do e-mail de cobranças liga quando o acesso ao Gmail for configurado (D7): todo e-mail de cobrança aparece na lista “Caixa de cobranças” e vira conta sozinho. Até lá, envie o boleto ou cadastre a conta.
         </div>
       )}
 
@@ -303,7 +303,145 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
           </div>
         </div>
       </div>
+      <CaixaCobrancas abrirConta={(id) => { setStatus("todas"); setAberta(id); window.scrollTo({ top: 0, behavior: "smooth" }); }} recarregarContas={recarregar} />
     </>
+  );
+}
+
+interface EmailLido {
+  emailId: string;
+  assunto: string | null;
+  remetente: string | null;
+  recebidoEm: string | null;
+  lidoEm: string;
+  situacao: "conta" | "nao_cobranca" | "erro" | "ignorado" | null;
+  leitura: "ia" | "texto" | null;
+  erro: string | null;
+  contaId: string | null;
+  fornecedor: string | null;
+  valor: string | null;
+  vencimento: string | null;
+  statusConta: string | null;
+}
+
+const SITUACAO_EMAIL: Record<string, [string, string]> = {
+  conta: ["virou conta", "p-verde"],
+  nao_cobranca: ["não é cobrança", "p-cinza"],
+  erro: ["erro na leitura", "p-vermelho"],
+  ignorado: ["ignorado", "p-cinza"],
+};
+
+/** C1 · Todos os e-mails lidos da caixa de cobranças, com o que a leitura decidiu. */
+function CaixaCobrancas({ abrirConta, recarregarContas }: { abrirConta: (id: string) => void; recarregarContas: () => void }) {
+  const qc = useQueryClient();
+  const [filtro, setFiltro] = useState<"todos" | "conta" | "outros">("todos");
+  const [erro, setErro] = useState<string | null>(null);
+  const q = useQuery({
+    queryKey: ["financeiro-emails"],
+    queryFn: () => api<{ emails: EmailLido[]; resumo: { total: number; contas: number; naoCobranca: number; erros: number; ignorados: number }; conectado: boolean }>("/api/financeiro/emails"),
+    refetchInterval: 60_000,
+  });
+  const acao = useMutation({
+    mutationFn: (rota: string) => api<{ id?: string }>(rota, { corpo: {} }),
+    onSuccess: (r) => {
+      setErro(null);
+      qc.invalidateQueries({ queryKey: ["financeiro-emails"] });
+      recarregarContas();
+      if (r.id) abrirConta(r.id);
+    },
+    onError: (e) => setErro((e as Error).message),
+  });
+  if (!q.data) return null;
+  const { emails, resumo, conectado } = q.data;
+  const lista = emails.filter((e) => filtro === "todos" || (filtro === "conta" ? e.situacao === "conta" : e.situacao !== "conta"));
+  return (
+    <div className="cartao" style={{ marginTop: 16 }}>
+      <h3>
+        Caixa de cobranças <span className="mudo" style={{ fontWeight: 400, fontSize: 13 }}>últimos 60 dias · lida a cada 30 min (7h–20h)</span>
+      </h3>
+      {!conectado && emails.length === 0 ? (
+        <div className="vazio">Os e-mails da caixa de cobranças aparecem aqui quando o acesso ao Gmail for configurado (D7).</div>
+      ) : (
+        <>
+          <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>
+            {resumo.total} e-mails · {resumo.contas} viraram conta · {resumo.naoCobranca} não eram cobrança{resumo.erros ? ` · ${resumo.erros} com erro` : ""}
+            {resumo.ignorados ? ` · ${resumo.ignorados} ignorados` : ""}. Se um e-mail de cobrança ficou de fora, use “Virar conta”.
+          </div>
+          <div className="abas" role="tablist" style={{ marginTop: 0 }}>
+            {(
+              [
+                ["todos", "Todos"],
+                ["conta", "Viraram conta"],
+                ["outros", "Não viraram conta"],
+              ] as const
+            ).map(([f, r]) => (
+              <button key={f} role="tab" aria-selected={filtro === f} className={`aba ${filtro === f ? "ativa" : ""}`} onClick={() => setFiltro(f)}>
+                {r}
+              </button>
+            ))}
+          </div>
+          {erro && <div className="aviso erro" style={{ marginBottom: 8 }}>{erro}</div>}
+          {lista.length === 0 ? (
+            <div className="vazio">Nenhum e-mail aqui.</div>
+          ) : (
+            <div className="rolagem">
+              <table className="tabela">
+                <thead>
+                  <tr>
+                    <th>Recebido</th>
+                    <th>E-mail</th>
+                    <th>Situação</th>
+                    <th>Conta</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {lista.map((e) => {
+                    const [rotulo, cor] = SITUACAO_EMAIL[e.situacao ?? "nao_cobranca"] ?? ["—", "p-cinza"];
+                    return (
+                      <tr key={e.emailId}>
+                        <td className="mudo" style={{ whiteSpace: "nowrap" }}>{dataHora(e.recebidoEm ?? e.lidoEm)}</td>
+                        <td style={{ maxWidth: 360 }}>
+                          <div className="duas-linhas">{e.assunto || "(sem assunto)"}</div>
+                          <div className="mudo" style={{ fontSize: 12 }}>{e.remetente ?? "—"}</div>
+                        </td>
+                        <td>
+                          <span className={`pilula ${cor}`}>{rotulo}</span>
+                          {e.leitura === "texto" && e.situacao === "conta" && <div className="mudo" style={{ fontSize: 11 }}>lida sem IA · confira</div>}
+                          {e.erro && <div className="mudo" style={{ fontSize: 11 }} title={e.erro}>{e.erro.slice(0, 60)}</div>}
+                        </td>
+                        <td>
+                          {e.contaId ? (
+                            <button className="link" onClick={() => abrirConta(e.contaId!)}>
+                              {e.fornecedor} · {reais(e.valor != null ? Number(e.valor) : null)}
+                              {e.vencimento ? ` · vence ${e.vencimento.split("-").reverse().join("/")}` : ""}
+                            </button>
+                          ) : (
+                            <span className="mudo">—</span>
+                          )}
+                        </td>
+                        <td style={{ whiteSpace: "nowrap" }}>
+                          {!e.contaId && conectado && (
+                            <button className="botao" disabled={acao.isPending} onClick={() => acao.mutate(`/api/financeiro/emails/${e.emailId}/conta`)}>
+                              Virar conta
+                            </button>
+                          )}
+                          {!e.contaId && e.situacao !== "ignorado" && (
+                            <button className="botao" style={{ marginLeft: 6 }} disabled={acao.isPending} onClick={() => acao.mutate(`/api/financeiro/emails/${e.emailId}/ignorar`)}>
+                              Ignorar
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
