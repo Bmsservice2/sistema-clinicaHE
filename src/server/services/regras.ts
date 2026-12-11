@@ -307,6 +307,12 @@ export async function gravarRegra(db: Db, chave: string, valor: unknown, usuario
   if (!(chave in DEFINICOES)) throw new Error("Regra desconhecida.");
   const def = DEFINICOES[chave as ChaveRegra];
   const v = def.schema.parse(valor);
+  // A coluna não aceita nulo: "vazio" é a ausência da regra, que volta ao padrão (null nas regras que aceitam vazio).
+  if (v === null) {
+    if (def.padrao !== null) throw new Error("Esta regra não aceita vazio.");
+    await db.delete(regras).where(eq(regras.chave, chave));
+    return v;
+  }
   await db
     .insert(regras)
     .values({ chave, valor: v as object, descricao: def.descricao, atualizadoPor: usuarioId })
