@@ -1,6 +1,9 @@
 
 // Ícones de traço (24×24), no estilo do design escolhido pela equipe.
 const P: Record<string, string> = {
+  novidades: "M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8L12 3zM19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8L19 15z",
+  atualizar: "M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4",
+  fechar: "M6 6l12 12M18 6L6 18",
   inicio: "M3 10.5 12 3l9 7.5M5 9v11h5v-6h4v6h5V9",
   conversas: "M4 5h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm16 4h1a1 1 0 0 1 1 1v8l-3-2h-6",
   agenda: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",

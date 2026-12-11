@@ -1,0 +1,154 @@
+/**
+ * Novidades do painel (botão ✦ no topo). A cada entrega, acrescente uma entrada NO INÍCIO da lista:
+ * id único, data, título curto, a tela (rota) e duas explicações em linguagem simples.
+ * Quem ainda não viu a entrada mais recente vê a bolinha no botão.
+ */
+export interface Novidade {
+  id: string;
+  data: string; // AAAA-MM-DD
+  titulo: string;
+  tela?: string; // rota para "Abrir a tela"
+  paraQue: string;
+  comoFunciona: string;
+}
+
+export const NOVIDADES: Novidade[] = [
+  {
+    id: "2026-12-11-novidades",
+    data: "2026-12-11",
+    titulo: "Novidades e aviso de atualização",
+    paraQue: "Mostrar o que mudou no sistema e garantir que todos usem a versão mais nova.",
+    comoFunciona:
+      "O botão ✦ no topo lista cada melhoria com a data, para que serve e como usar; a bolinha aparece quando há algo que você ainda não viu. Quando a equipe BMS publica uma atualização, aparece no topo o botão dourado \"Atualizar\": um clique recarrega a página já na versão nova (nada do que estava salvo se perde).",
+  },
+  {
+    id: "2026-12-11-sino",
+    data: "2026-12-11",
+    titulo: "Sino de avisos",
+    paraQue: "Ver de uma vez tudo o que está esperando por você, sem abrir tela por tela.",
+    comoFunciona:
+      "Clique no sino: ele lista o que pede ação (conversas sem resposta, sinais pendentes, respostas para aprovar, contas vencendo, itens para repor…) só das telas do seu perfil. Cada linha leva direto para a tela. O número no sino é a soma; ele se atualiza sozinho a cada 30 segundos.",
+  },
+  {
+    id: "2026-12-11-demo",
+    data: "2026-12-11",
+    titulo: "Dados de demonstração pelo painel",
+    tela: "/integracoes",
+    paraQue: "Apresentar e treinar a equipe com o sistema preenchido, sem usar dados de pacientes reais.",
+    comoFunciona:
+      "Em Integrações › Dados de demonstração, o administrador clica em \"Carregar demonstração\": entram pacientes, conversas, agenda, sinais, estoque, compras, contas, objeções e campanhas fictícios, marcados \"(demo)\". \"Remover demonstração\" apaga só o que tem essa marca.",
+  },
+  {
+    id: "2026-12-11-design",
+    data: "2026-12-11",
+    titulo: "Design novo e logo oficial",
+    paraQue: "Deixar o painel com a identidade da Clínica HE e mais fácil de ler.",
+    comoFunciona:
+      "Menu lateral compacto (cabe na tela sem rolar; Regras, Usuários, Auditoria e Sair ficam nos ícones do rodapé), títulos em serifa, cartões de números, tabelas com cabeçalho bege e etiquetas coloridas. Funciona do celular ao monitor grande.",
+  },
+  {
+    id: "2026-12-11-fixas",
+    data: "2026-12-11",
+    titulo: "Contas fixas do mês",
+    tela: "/financeiro",
+    paraQue: "Não esquecer aluguel, internet, contabilidade e outras contas que vêm todo mês.",
+    comoFunciona:
+      "Em Financeiro › Contas fixas, cadastre a conta uma vez (fornecedor, valor e dia do vencimento). Dez dias antes, o sistema cria sozinho a conta do mês em Contas a pagar. Quando o boleto chega por e-mail, ele completa essa mesma conta em vez de criar outra.",
+  },
+  {
+    id: "2026-12-11-categorias",
+    data: "2026-12-11",
+    titulo: "Categorias de despesa",
+    tela: "/financeiro",
+    paraQue: "Saber para onde vai o dinheiro do mês (pessoal, aluguel, insumos, marketing, impostos…).",
+    comoFunciona:
+      "Cada conta recebe uma categoria automática pelo fornecedor e pelo texto; dá para trocar na própria conta. Financeiro › Categorias do mês mostra o total de cada uma. Em Lançamento no MedX, cada categoria aponta para o subgrupo do plano de contas do MedX.",
+  },
+  {
+    id: "2026-12-11-previsao",
+    data: "2026-12-11",
+    titulo: "Previsão de caixa (60 dias)",
+    tela: "/financeiro",
+    paraQue: "Ver com antecedência se o dinheiro em conta cobre as contas das próximas semanas.",
+    comoFunciona:
+      "Em Financeiro › Previsão de caixa, informe o saldo de hoje. O sistema soma o que vai entrar (a receber no MedX e consultas agendadas) e tira o que vai sair (contas a pagar e fixas), semana a semana, e avisa o dia de menor saldo.",
+  },
+  {
+    id: "2026-12-11-fechamento",
+    data: "2026-12-11",
+    titulo: "Fechamento do mês e resumo para a direção",
+    tela: "/financeiro",
+    paraQue: "Mandar ao contador tudo do mês num arquivo só e manter a direção informada.",
+    comoFunciona:
+      "Financeiro › Fechamento e resumo baixa um ZIP com a planilha (contas pagas, resumo por categoria, em aberto) e os boletos e comprovantes. O resumo financeiro (prévia na mesma aba) vai por e-mail para a direção todo dia de manhã ou toda semana, conforme Regras, assim que o envio de e-mail estiver conectado.",
+  },
+  {
+    id: "2026-12-11-login",
+    data: "2026-12-11",
+    titulo: "Entrar mais rápido",
+    paraQue: "Evitar digitar o código do celular a cada acesso durante a fase de testes.",
+    comoFunciona:
+      "Por enquanto o login pede só e-mail e senha. Quando o código do celular (2FA) voltar, a opção \"Lembrar este navegador por 30 dias\" evita pedir o código de novo no mesmo computador.",
+  },
+  {
+    id: "2026-12-11-cobrancas",
+    data: "2026-12-11",
+    titulo: "Caixa de cobranças por e-mail",
+    tela: "/financeiro",
+    paraQue: "Transformar boletos e notas que chegam por e-mail em contas a pagar, sem digitar.",
+    comoFunciona:
+      "Com a caixa do financeiro conectada (Gmail ou Microsoft 365), a cada 30 minutos o sistema lê só os e-mails com palavras de cobrança. Ele tira fornecedor, valor, vencimento, linha digitável, Pix, nota e parcela; confere o código do boleto e marca \"revisar\" quando algo não bate. 2ª via não duplica a conta.",
+  },
+  {
+    id: "2026-12-09-aplicacoes",
+    data: "2026-12-09",
+    titulo: "Aplicações: remarcar sessão e faltas",
+    tela: "/aplicacoes",
+    paraQue: "Acompanhar as sessões dos protocolos sem perder nenhuma.",
+    comoFunciona:
+      "A enfermagem vê as sessões de hoje, marca aplicada, falta ou remarca. O sistema sugere o próximo horário livre em dia útil e lembra de dar a baixa da sessão no MedX.",
+  },
+  {
+    id: "2026-12-09-lgpd",
+    data: "2026-12-09",
+    titulo: "LGPD: direitos do paciente",
+    tela: "/integracoes",
+    paraQue: "Atender o paciente que pede os próprios dados, quer parar de receber mensagens ou ser esquecido.",
+    comoFunciona: "Em Integrações › Direitos do titular: localizar a pessoa, exportar os dados, parar o contato ou anonimizar.",
+  },
+  {
+    id: "2026-12-04-estoque",
+    data: "2026-12-04",
+    titulo: "Estoque e pedidos de compra",
+    tela: "/estoque",
+    paraQue: "Comprar antes de faltar, com aprovação da direção.",
+    comoFunciona:
+      "O saldo vem do MedX; o sistema calcula o consumo por dia e quantos dias o estoque cobre. Itens abaixo do mínimo viram sugestão de pedido; a direção aprova e o pedido vai ao fornecedor. Item controlado pede a receita anexada.",
+  },
+  {
+    id: "2026-12-04-confirmacoes",
+    data: "2026-12-04",
+    titulo: "Confirmações, vagas e lista de espera",
+    tela: "/confirmacoes",
+    paraQue: "Diminuir faltas e preencher horários que ficaram livres.",
+    comoFunciona:
+      "Dois dias antes, o sistema monta o lote de lembretes (com o Pix do sinal para quem ainda não pagou) para aprovar e enviar. Quando alguém desmarca, a vaga é oferecida para a lista de espera.",
+  },
+  {
+    id: "2026-12-04-direcao",
+    data: "2026-12-04",
+    titulo: "Painel da direção",
+    tela: "/direcao",
+    paraQue: "Acompanhar os resultados de cada etapa do projeto com números confiáveis.",
+    comoFunciona: "Cada número tem \"como foi calculado\": de onde vem, a conta e o período (7, 30 ou 90 dias).",
+  },
+  {
+    id: "2026-12-03-sinal",
+    data: "2026-12-03",
+    titulo: "Agenda e sinal pelo Pix",
+    tela: "/agenda",
+    paraQue: "Confirmar consultas novas só com o sinal pago, sem conferir Pix à mão.",
+    comoFunciona:
+      "A recepção faz a pré-reserva no horário livre do MedX e envia o Pix do sinal (50%). Quando o pagamento cai, a consulta é confirmada no MedX; sem pagamento em 24 h, o horário volta para a agenda.",
+  },
+];

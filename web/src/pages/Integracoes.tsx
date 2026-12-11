@@ -77,6 +77,43 @@ interface ItemProntidao {
   detalhe: string;
 }
 
+/** Dados de demonstração: fictícios, marcados "(demo)", para apresentar o sistema. Remover antes de usar de verdade. */
+function Demonstracao() {
+  const qc = useQueryClient();
+  const [msg, setMsg] = useState<string | null>(null);
+  const agir = useMutation({
+    mutationFn: (acao: "carregar" | "limpar") => api<{ resumo?: string }>(`/api/demo/${acao}`, { corpo: {} }),
+    onSuccess: (r, acao) => {
+      setMsg(acao === "carregar" ? (r.resumo ?? "Demonstração carregada.") : "Dados de demonstração removidos.");
+      qc.invalidateQueries();
+    },
+    onError: (e) => setMsg((e as Error).message),
+  });
+  return (
+    <div className="cartao" style={{ marginBottom: 14 }}>
+      <h3>
+        Dados de demonstração <span className="mudo">· para apresentar o sistema</span>
+      </h3>
+      <p className="mudo" style={{ marginTop: 0 }}>
+        Pacientes, conversas, agenda, sinais, estoque, compras, contas, objeções e campanhas fictícios, todos marcados "(demo)" e com telefones que não existem. Nada é enviado a ninguém nem gravado no MedX. "Remover" apaga só o que tem a marca de demonstração.
+      </p>
+      <div className="acoes-linha">
+        <button className="botao primario" disabled={agir.isPending} onClick={() => agir.mutate("carregar")}>
+          {agir.isPending && agir.variables === "carregar" ? "Carregando…" : "Carregar demonstração"}
+        </button>
+        <button
+          className="botao perigo"
+          disabled={agir.isPending}
+          onClick={() => confirm("Remover todos os dados de demonstração? Os dados reais não são tocados.") && agir.mutate("limpar")}
+        >
+          {agir.isPending && agir.variables === "limpar" ? "Removendo…" : "Remover demonstração"}
+        </button>
+      </div>
+      {msg && <div className="aviso info" style={{ marginTop: 10 }}>{msg}</div>}
+    </div>
+  );
+}
+
 /** Prontidão para a produção (22/12): o que ainda impede ligar a Fundação no número real. */
 function Prontidao() {
   const q = useQuery({ queryKey: ["prontidao"], queryFn: () => api<{ itens: ItemProntidao[]; faltas: number; avisos: number }>("/api/integracoes/prontidao"), refetchInterval: 60_000 });
@@ -151,6 +188,7 @@ export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
         </div>
       </div>
 
+      {pode("usuarios:gerir") && <Demonstracao />}
       <Prontidao />
 
       <div className="cartao" style={{ marginBottom: 14 }}>

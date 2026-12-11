@@ -3,7 +3,7 @@
 Roteiro para mostrar cada tela com os dados de demonstração e o que cada pessoa precisa aprovar. Antes de começar:
 
 ```bash
-DEMO_PERMITIDO=1 npm run demo -- carregar   # terminal do container web no Coolify (homologação)
+DEMO_PERMITIDO=1 npm run demo -- carregar   # ou, sem terminal: Integrações › Dados de demonstração › Carregar (admin)
 ```
 
 Cada pessoa entra com o próprio usuário (senha + 2FA). Nada sai para paciente: as travas de envio ficam em "desligado" ou "somente teste" (tela Integrações).

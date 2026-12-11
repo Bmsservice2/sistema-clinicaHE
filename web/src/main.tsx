@@ -5,6 +5,7 @@ import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, use
 import { api, ErroApi, NOMES_PERFIL, type Eu } from "./api";
 import "./estilo.css";
 import { Icone, Marca } from "./icones";
+import { Atualizar, Novidades, Sino } from "./topo";
 import { Agenda } from "./pages/Agenda";
 import { Aplicacoes } from "./pages/Aplicacoes";
 import { Auditoria } from "./pages/Auditoria";
@@ -70,7 +71,6 @@ function Painel({ eu }: { eu: Eu }) {
   const inicial = eu.telas[0] ? `/${eu.telas[0].chave}` : "/regras";
   const menu = useQuery({ queryKey: ["menu"], queryFn: () => api<Menu>("/api/menu"), refetchInterval: 30_000 });
   const cont = menu.data?.contadores ?? {};
-  const totalAvisos = Object.values(cont).reduce((a, b) => a + b, 0);
   const minMedx = menu.data?.medx?.em ? Math.round((Date.now() - new Date(menu.data.medx.em).getTime()) / 60_000) : null;
 
   const sair = async () => {
@@ -129,10 +129,9 @@ function Painel({ eu }: { eu: Eu }) {
               <Icone nome="busca" tamanho={18} />
             </button>
           </form>
-          <Link className="sino" to={inicial} aria-label={`${totalAvisos} itens pedindo ação`}>
-            <Icone nome="sino" />
-            {totalAvisos > 0 && <i>{totalAvisos > 99 ? "99+" : totalAvisos}</i>}
-          </Link>
+          <Atualizar />
+          <Novidades />
+          <Sino contadores={cont} />
           <div className="usuario-topo">
             <button onClick={() => setMenuUsuario(!menuUsuario)} aria-expanded={menuUsuario}>
               <span className="avatar">{iniciais(eu.nome)}</span>

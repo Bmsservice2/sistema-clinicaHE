@@ -18,6 +18,7 @@ import {
 import { tokenAleatorio } from "../../lib/crypto.js";
 import { FILAS } from "../../queue/fila.js";
 import { DEFINICOES, gravarRegra, listarRegras } from "../../services/regras.js";
+import { carregarDemo, limparDemo } from "../../services/demo.js";
 import { anonimizar, dadosDoTitular, ErroTitular, pararContato } from "../../services/titular.js";
 import { atorDe, exigir, type Contexto } from "../contexto.js";
 
@@ -120,6 +121,18 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
   });
 
   // ───────────── integrações e LGPD (S12) ─────────────
+
+  /** Dados de demonstração (fictícios, marcados "(demo)"): carregar para apresentar e remover depois. Só admin. */
+  app.post("/api/demo/carregar", { preHandler: exigir("usuarios:gerir") }, async (req) => {
+    const resumo = await carregarDemo(db);
+    await auditar(db, atorDe(req), "demo.carregada", { entidade: "demo", entidadeId: "demo", dados: { resumo } });
+    return { ok: true, resumo };
+  });
+  app.post("/api/demo/limpar", { preHandler: exigir("usuarios:gerir") }, async (req) => {
+    await limparDemo(db);
+    await auditar(db, atorDe(req), "demo.removida", { entidade: "demo", entidadeId: "demo" });
+    return { ok: true };
+  });
 
   /** Prontidão para a produção (22/12): o que falta para ligar a Fundação no número real. */
   app.get("/api/integracoes/prontidao", { preHandler: exigir("integracoes:ler") }, async () => prontidao(db, env));

@@ -85,7 +85,7 @@ export function avaliarProntidao(f: Fatos): ItemProntidao[] {
   }
 
   // Dados
-  add("Dados", "Sem dados de demonstração", f.demo.pacientes + f.demo.contas === 0, f.demo.pacientes + f.demo.contas ? `${f.demo.pacientes} pacientes e ${f.demo.contas} contas de demonstração: npm run demo -- limpar` : "limpo");
+  add("Dados", "Sem dados de demonstração", f.demo.pacientes + f.demo.contas === 0, f.demo.pacientes + f.demo.contas ? `${f.demo.pacientes} pacientes e ${f.demo.contas} contas de demonstração: Integrações › Dados de demonstração › Remover` : "limpo");
 
   // Aprovações da clínica (Fundação)
   const definida = (k: string) => f.regrasDefinidas.includes(k);
