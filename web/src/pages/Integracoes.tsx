@@ -167,7 +167,7 @@ function Prontidao() {
   );
 }
 
-export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
+export function Integracoes({ pode, souAdmin }: { pode: (p: string) => boolean; souAdmin: boolean }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["integracoes"], queryFn: () => api<Dados>("/api/integracoes"), refetchInterval: 30_000 });
   const verificar = useMutation({
@@ -205,7 +205,7 @@ export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
         </div>
       </div>
 
-      {pode("usuarios:gerir") && <Demonstracao />}
+      {souAdmin && <Demonstracao />}
       <Prontidao />
       <UsoIa />
 

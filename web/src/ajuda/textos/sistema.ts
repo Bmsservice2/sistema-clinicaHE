@@ -233,7 +233,7 @@ export const sistema = {
     titulo: "Dados de demonstração",
     paraQue: "Enche o painel com pacientes, conversas e contas inventados, para mostrar o sistema ou treinar a equipe sem usar dados reais.",
     comoUsar: ["Clique em \"Carregar demonstração\" para apresentar.", "Ao terminar, clique em \"Remover demonstração\"."],
-    dica: "Só administração e direção veem este quadro. Tudo é marcado \"(demo)\": nada é enviado a ninguém nem gravado no MedX.",
+    dica: "Só a conta admin BMS vê este quadro, para ninguém apagar sem querer. Tudo é marcado \"(demo)\": nada é enviado a ninguém nem gravado no MedX.",
   },
   "sistema.integracoes.demoCarregar": {
     titulo: "Carregar demonstração",
@@ -518,13 +518,13 @@ export const sistema = {
   "sistema.integracoes.usoIa": {
     titulo: "Uso da IA no mês",
     paraQue:
-      "Mostra quanto a inteligência artificial (Claude) já gastou neste mês e quanto falta para o limite, como a barra de uso do ChatGPT.",
+      "Mostra, em porcentagem, quanto do limite do mês a inteligência artificial (Claude) já usou, como a barra de uso do ChatGPT.",
     comoUsar: [
-      "A parte cheia da barra é o que já foi gasto de verdade: a soma de cada chamada feita à IA, pelo preço oficial dos tokens usados.",
-      "A parte listrada é a estimativa até o fim do mês: a média gasta por dia até agora multiplicada pelos dias do mês. É uma previsão, não um gasto.",
-      "Ao chegar no limite do mês (ou no do dia), a IA pausa sozinha e o painel continua funcionando sem ela. O limite do mês volta a zerar no dia 1º.",
-      "Os limites ficam na Base de regras: \"ia.limite_mensal_usd\" (mês) e \"ia.limite_diario_usd\" (dia).",
+      "A parte cheia da barra é o que já foi usado de verdade: a soma de cada chamada feita à IA, pelo preço oficial.",
+      "A parte listrada é a estimativa até o fim do mês, no ritmo de uso dos dias que já passaram. É uma previsão, não um gasto.",
+      "100% é o custo de IA previsto na cotação do projeto para um mês normal. Ao chegar nele (ou no limite do dia), a IA pausa sozinha e o painel continua funcionando sem ela. No dia 1º volta a zero.",
+      "A tabela mostra que parte do uso foi para cada tarefa da IA.",
     ],
-    dica: "O valor é em dólar, como a Anthropic cobra. A fatura pode ter impostos e a conversão do cartão, que não entram aqui.",
+    dica: "Os limites ficam na Base de regras: \"ia.limite_mensal_usd\" (mês) e \"ia.limite_diario_usd\" (dia).",
   },
 } satisfies Record<`sistema.${string}`, TextoAjuda>;

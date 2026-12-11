@@ -190,11 +190,11 @@ function Painel({ eu }: { eu: Eu }) {
           <Route path="/aplicacoes" element={<Aplicacoes pode={pode} />} />
           <Route path="/direcao" element={<Direcao />} />
           <Route path="/roteiro" element={<Roteiro eu={eu} pode={pode} />} />
-          <Route path="/integracoes" element={<Integracoes pode={pode} />} />
+          <Route path="/integracoes" element={<Integracoes pode={pode} souAdmin={eu.perfil === "admin"} />} />
           <Route path="/regras" element={<Regras pode={pode} />} />
           <Route path="/usuarios" element={<Usuarios eu={eu} />} />
           <Route path="/perfil" element={<Perfil eu={eu} />} />
-          <Route path="/auditoria" element={<Auditoria />} />
+          <Route path="/auditoria" element={<Auditoria eu={eu} />} />
           {eu.telas
             .filter((t) => !["integracoes", "inicio", "conversas", "objecoes", "reabordagem", "reativacao", "financeiro", "agenda", "confirmacoes", "estoque", "aplicacoes", "direcao"].includes(t.chave))
             .map((t) => (

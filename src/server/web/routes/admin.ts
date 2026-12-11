@@ -218,13 +218,15 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
 
   // ───────────── integrações e LGPD (S12) ─────────────
 
-  /** Dados de demonstração (fictícios, marcados "(demo)"): carregar para apresentar e remover depois. Só admin. */
-  app.post("/api/demo/carregar", { preHandler: exigir("usuarios:gerir") }, async (req) => {
+  /** Dados de demonstração (fictícios, marcados "(demo)"): carregar para apresentar e remover depois. Só a conta admin BMS (direção não). */
+  app.post("/api/demo/carregar", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
+    if (!ehAdmin(req)) return reply.code(403).send({ erro: "Só a conta admin BMS." });
     const resumo = await carregarDemo(db);
     await auditar(db, atorDe(req), "demo.carregada", { entidade: "demo", entidadeId: "demo", dados: { resumo } });
     return { ok: true, resumo };
   });
-  app.post("/api/demo/limpar", { preHandler: exigir("usuarios:gerir") }, async (req) => {
+  app.post("/api/demo/limpar", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
+    if (!ehAdmin(req)) return reply.code(403).send({ erro: "Só a conta admin BMS." });
     await limparDemo(db);
     await auditar(db, atorDe(req), "demo.removida", { entidade: "demo", entidadeId: "demo" });
     return { ok: true };
@@ -423,6 +425,31 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
       .orderBy(desc(auditoria.id))
       .limit(q.limite);
     return linhas.map((l) => ({ ...l, descricao: descreverAcao(l.acao) }));
+  });
+
+  /** Registros da própria conta admin BMS (ficam fora da tela de auditoria). Só admin, só os seus. */
+  const minhas = (req: { usuario?: { id: string } | null }) =>
+    and(eq(auditoria.usuarioId, req.usuario!.id), sql`${auditoria.usuarioPerfil} = 'admin'`);
+  app.get("/api/auditoria/minhas", { preHandler: exigir("auditoria:ler") }, async (req, reply) => {
+    if (!ehAdmin(req)) return reply.code(403).send({ erro: "Só a conta admin BMS." });
+    const q = z
+      .object({ limite: z.coerce.number().min(1).max(500).default(100), antesDe: z.coerce.number().int().positive().optional() })
+      .parse(req.query);
+    const linhas = await db
+      .select({ id: auditoria.id, em: auditoria.em, acao: auditoria.acao, dados: auditoria.dados, ip: auditoria.ip })
+      .from(auditoria)
+      .where(and(minhas(req), q.antesDe ? sql`${auditoria.id} < ${q.antesDe}` : undefined))
+      .orderBy(desc(auditoria.id))
+      .limit(q.limite);
+    return linhas.map((l) => ({ ...l, descricao: descreverAcao(l.acao) }));
+  });
+  /** Apaga um registro da própria conta admin (o banco só aceita apagar linhas de perfil admin). Não gera novo registro. */
+  app.delete("/api/auditoria/minhas/:id", { preHandler: exigir("auditoria:ler") }, async (req, reply) => {
+    if (!ehAdmin(req)) return reply.code(403).send({ erro: "Só a conta admin BMS." });
+    const id = z.coerce.number().int().positive().parse((req.params as { id: string }).id);
+    const apagadas = await db.delete(auditoria).where(and(eq(auditoria.id, id), minhas(req))).returning({ id: auditoria.id });
+    if (!apagadas.length) return reply.code(404).send({ erro: "Registro não encontrado entre os seus." });
+    return { ok: true };
   });
 
   /** Pessoas que aparecem na auditoria (inclusive contas já excluídas), sem os administradores. */

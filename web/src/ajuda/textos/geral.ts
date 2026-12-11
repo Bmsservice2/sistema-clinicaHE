@@ -286,4 +286,14 @@ export const geral = {
       "A lista filtra sozinha enquanto você digita. \"Limpar\" volta a mostrar tudo.",
     ],
   },
+  "geral.auditoria.meus": {
+    titulo: "Meus registros",
+    paraQue: "Mostra o que a sua conta admin BMS fez no painel, para você apagar o que quiser. Só a conta admin BMS vê este link.",
+    comoUsar: [
+      "Clique em \"Meus registros\", no pé da tela.",
+      "Na linha que quer apagar, clique em \"Remover\".",
+      "Clique em \"Fechar\" para esconder a lista de novo.",
+    ],
+    dica: "Aparecem só os registros da sua própria conta. Os registros das outras pessoas nunca podem ser apagados. Remover apaga de vez, sem volta.",
+  },
 } satisfies Record<`geral.${string}`, TextoAjuda>;

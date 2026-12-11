@@ -14,6 +14,15 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-11-uso-ia-porcentagem",
+    data: "2026-12-11",
+    titulo: "Barra da IA em porcentagem e demonstração só para a BMS",
+    tela: "/integracoes",
+    paraQue: "Ver de forma simples quanto do limite do mês a IA já usou, sem valores em dinheiro.",
+    comoFunciona:
+      "A barra de uso da IA agora mostra só porcentagens: quanto já foi usado, a estimativa até o fim do mês, o uso de hoje e a parte de cada tarefa. 100% é o custo de IA previsto na cotação do projeto para um mês normal. O quadro \"Dados de demonstração\" passou a aparecer só para a conta admin BMS, para ninguém apagar sem querer.",
+  },
+  {
     id: "2026-12-11-uso-ia",
     data: "2026-12-11",
     titulo: "Barra de uso da IA no mês",

@@ -24,9 +24,10 @@ const FINALIDADE: Record<string, string> = {
   sugerir_objecao: "Sugestão de resposta a objeção",
 };
 
-/** Dinheiro em dólar; abaixo de US$ 1 mostra até 4 casas, para o valor pequeno não ser arredondado. */
-const usd = (v: number) =>
-  "US$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: v > 0 && v < 1 ? 4 : 2 });
+/** Porcentagem de um gasto sobre um total. A tela não mostra valores em dinheiro, só a porcentagem. */
+const pctDe = (v: number, total: number) => (total > 0 ? (v / total) * 100 : v > 0 ? 100 : 0);
+const pctTxt = (p: number) =>
+  (p > 0 && p < 0.1 ? "menos de 0,1" : p.toLocaleString("pt-BR", { maximumFractionDigits: p < 10 ? 1 : 0 })) + "%";
 const num = (v: number) => v.toLocaleString("pt-BR");
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
@@ -49,7 +50,7 @@ export function UsoIa() {
   if (!q.data) return null;
   const d = q.data;
   const [ano, mes] = d.mes.split("-").map(Number);
-  const pct = d.limiteMensalUsd > 0 ? (d.gastoUsd / d.limiteMensalUsd) * 100 : 100;
+  const pct = d.limiteMensalUsd > 0 ? pctDe(d.gastoUsd, d.limiteMensalUsd) : 100;
   const porDia = d.diasCorridos >= 1 ? d.gastoUsd / d.diasCorridos : null;
   // Dia em que, no ritmo atual, o gasto chega no limite (só se for dentro deste mês).
   const diaLimite = porDia && porDia > 0 && d.projecaoUsd != null && d.projecaoUsd >= d.limiteMensalUsd ? Math.ceil(d.limiteMensalUsd / porDia) : null;
@@ -61,12 +62,8 @@ export function UsoIa() {
         Uso da IA em {MESES[(mes ?? 1) - 1]} de {ano} <Ajuda id="sistema.integracoes.usoIa" />
       </h3>
       <div className="uso-linha">
-        <b>
-          {usd(d.gastoUsd)} de {usd(d.limiteMensalUsd)}
-        </b>
-        <span className="mudo">
-          {pct > 0 && pct < 0.1 ? "menos de 0,1" : pct.toLocaleString("pt-BR", { maximumFractionDigits: pct < 10 ? 1 : 0 })}% do limite do mês
-        </span>
+        <b>{pctTxt(pct)} usado</b>
+        <span className="mudo">do limite do mês</span>
       </div>
       <Barra usado={d.gastoUsd} limite={d.limiteMensalUsd} previsto={d.projecaoUsd} />
       <div className="uso-legenda">
@@ -76,7 +73,7 @@ export function UsoIa() {
           <span>A estimativa do mês aparece a partir do 2º dia, quando já há um dia inteiro de uso para medir o ritmo.</span>
         ) : (
           <span>
-            Estimativa para o mês inteiro, no ritmo atual: <b>{usd(d.projecaoUsd)}</b>
+            Estimativa para o mês inteiro, no ritmo atual: <b>{pctTxt(pctDe(d.projecaoUsd, d.limiteMensalUsd))}</b> do limite
             {diaLimite != null && diaLimite <= d.diasNoMes ? (
               <span style={{ color: "var(--laranja)" }}> · nesse ritmo, o limite é atingido por volta do dia {diaLimite}</span>
             ) : (
@@ -88,7 +85,7 @@ export function UsoIa() {
 
       <div className="uso-linha" style={{ marginTop: 14 }}>
         <span>
-          Hoje: <b>{usd(d.gastoHojeUsd)}</b> de {usd(d.limiteDiarioUsd)} (limite do dia)
+          Hoje: <b>{pctTxt(d.limiteDiarioUsd > 0 ? pctDe(d.gastoHojeUsd, d.limiteDiarioUsd) : 100)}</b> do limite do dia
         </span>
       </div>
       <Barra usado={d.gastoHojeUsd} limite={d.limiteDiarioUsd} />
@@ -108,7 +105,7 @@ export function UsoIa() {
               <th>Para quê</th>
               <th style={{ textAlign: "right" }}>Chamadas</th>
               <th style={{ textAlign: "right" }}>Tokens</th>
-              <th style={{ textAlign: "right" }}>Custo</th>
+              <th style={{ textAlign: "right" }}>Parte do gasto</th>
             </tr>
           </thead>
           <tbody>
@@ -117,7 +114,7 @@ export function UsoIa() {
                 <td>{FINALIDADE[f.finalidade] ?? f.finalidade}</td>
                 <td style={{ textAlign: "right" }}>{num(f.chamadas)}</td>
                 <td style={{ textAlign: "right" }}>{num(f.tokens)}</td>
-                <td style={{ textAlign: "right" }}>{usd(f.custoUsd)}</td>
+                <td style={{ textAlign: "right" }}>{pctTxt(pctDe(f.custoUsd, d.gastoUsd))}</td>
               </tr>
             ))}
           </tbody>
