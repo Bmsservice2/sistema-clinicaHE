@@ -22,7 +22,9 @@ const ROTULOS: Record<string, string> = {
   "ia.ficha.campos": "Campos da ficha que a IA vê",
   "voz.dr_joao": "Voz do Dr. João",
   "atendimento.prazo_resposta_minutos": "Prazo para responder (minutos)",
-  "financeiro.email_busca": "Financeiro: busca dos e-mails de cobrança",
+  "financeiro.email_caixa": "Financeiro: e-mail da caixa de cobranças",
+  "financeiro.email_palavras": "Financeiro: palavras que marcam um e-mail de cobrança",
+  "financeiro.email_dias": "Financeiro: dias de e-mail lidos para trás",
   "financeiro.medx_subgrupo_id": "Financeiro: subgrupo do MedX (despesas)",
   "financeiro.medx_conta_id": "Financeiro: conta corrente do MedX",
   "financeiro.lancar_medx_automatico": "Financeiro: lançar no MedX ao pagar",
@@ -92,6 +94,9 @@ function Editor({ r, podeEditar }: { r: Regra; podeEditar: boolean }) {
         <input id={id} type="checkbox" disabled={!podeEditar} checked={!!valor} onChange={(e) => setValor(e.target.checked)} /> Ativo
       </label>
     );
+  } else if (Array.isArray(r.padrao) && typeof r.padrao[0] === "string") {
+    // Lista de textos (palavras, datas "MM-DD"): separada por vírgula.
+    campo = <ListaTexto id={id} desabilitado={!podeEditar} valor={valor as string[]} mudar={setValor} />;
   } else if (Array.isArray(r.padrao)) {
     campo = (
       <input
@@ -108,6 +113,8 @@ function Editor({ r, podeEditar }: { r: Regra; podeEditar: boolean }) {
         }
       />
     );
+  } else if (r.chave === "financeiro.email_caixa") {
+    campo = <input id={id} type="email" disabled={!podeEditar} value={String(valor ?? "")} onChange={(e) => setValor(e.target.value.trim())} />;
   } else if (typeof r.padrao === "string") {
     campo = <textarea id={id} disabled={!podeEditar} value={String(valor ?? "")} onChange={(e) => setValor(e.target.value)} />;
   } else {
@@ -161,5 +168,21 @@ export function Regras({ pode }: { pode: (p: string) => boolean }) {
         ))}
       </div>
     </>
+  );
+}
+
+/** Texto livre enquanto digita; vira lista (sem vazios) a cada mudança. */
+function ListaTexto({ id, desabilitado, valor, mudar }: { id: string; desabilitado: boolean; valor: string[]; mudar: (v: string[]) => void }) {
+  const [texto, setTexto] = useState(valor.join(", "));
+  return (
+    <input
+      id={id}
+      disabled={desabilitado}
+      value={texto}
+      onChange={(e) => {
+        setTexto(e.target.value);
+        mudar(e.target.value.split(",").map((x) => x.trim()).filter(Boolean));
+      }}
+    />
   );
 }

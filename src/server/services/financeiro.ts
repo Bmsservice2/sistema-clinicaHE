@@ -3,7 +3,9 @@ import { auditar, type Ator } from "../auditoria.js";
 import type { Db } from "../db/client.js";
 import { cobrancas, contasPagar, emailsLidos, iaChamadas, mpMovimentos, sincronizacoes } from "../db/schema.js";
 import { IaSemOrcamento, type ClaudeCliente, type ContaExtraida, type UsoIa } from "../connectors/claude/cliente.js";
-import type { EmailCobranca, GmailCliente } from "../connectors/gmail/cliente.js";
+import type { EmailCobranca } from "../connectors/gmail/cliente.js";
+import { escolherCaixa, type CaixaCobrancas } from "../connectors/email/caixa.js";
+import type { Conectores } from "./conectores.js";
 import { EscritaBloqueada, type EscritaMedx } from "../connectors/medx/escrita.js";
 import type { MercadoPagoCliente } from "../connectors/mercadopago/cliente.js";
 import { lerLinhaDigitavel } from "../lib/boleto.js";
@@ -55,6 +57,9 @@ export interface DadosConta {
   linhaDigitavel?: string | null;
   pixCopiaECola?: string | null;
   centro?: "clinica" | "socia" | null;
+  tipoDocumento?: string | null;
+  numeroDocumento?: string | null;
+  parcela?: string | null;
 }
 
 /** Confere a linha digitável contra o que foi lido (IA ou pessoa). Puro. */
@@ -77,7 +82,23 @@ export function conferirLeitura(d: DadosConta, agora = new Date()) {
   return { valor, vencimento, leitura: conferida ? "conferida" : "revisar", detalhe: { avisos, linha: linha ? { valido: linha.valido, valor: linha.valor, vencimento: linha.vencimento, tipo: linha.tipo } : null } };
 }
 
-async function duplicada(db: Db, d: { linhaDigitavel: string | null; fornecedor: string; valor: number | null; vencimento: string | null }) {
+async function duplicada(db: Db, d: { linhaDigitavel: string | null; fornecedor: string; valor: number | null; vencimento: string | null; numeroDocumento?: string | null; parcela?: string | null }) {
+  // 2ª via da mesma nota/parcela do mesmo fornecedor.
+  if (d.numeroDocumento) {
+    const [x] = await db
+      .select({ id: contasPagar.id })
+      .from(contasPagar)
+      .where(
+        and(
+          sql`lower(${contasPagar.fornecedor}) = lower(${d.fornecedor})`,
+          eq(contasPagar.numeroDocumento, d.numeroDocumento),
+          sql`${contasPagar.parcela} is not distinct from ${d.parcela ?? null}`,
+          ne(contasPagar.status, "cancelada"),
+        ),
+      )
+      .limit(1);
+    if (x) return x.id;
+  }
   if (d.linhaDigitavel) {
     const [x] = await db
       .select({ id: contasPagar.id })
@@ -104,6 +125,17 @@ async function duplicada(db: Db, d: { linhaDigitavel: string | null; fornecedor:
   return null;
 }
 
+/** Centro da última conta do mesmo fornecedor (memória da decisão clínica × sócia). */
+async function centroDoFornecedor(db: Db, fornecedor: string): Promise<"clinica" | "socia" | null> {
+  const [c] = await db
+    .select({ centro: contasPagar.centro })
+    .from(contasPagar)
+    .where(and(sql`lower(${contasPagar.fornecedor}) = lower(${fornecedor})`, ne(contasPagar.status, "cancelada")))
+    .orderBy(desc(contasPagar.atualizadaEm))
+    .limit(1);
+  return (c?.centro as "clinica" | "socia" | undefined) ?? null;
+}
+
 export async function registrarConta(
   db: Db,
   ator: Ator,
@@ -116,7 +148,10 @@ export async function registrarConta(
   const linha = d.linhaDigitavel?.replace(/\D/g, "") || null;
   const c = conferirLeitura({ ...d, linhaDigitavel: linha });
   const fornecedor = d.fornecedor.trim().slice(0, 120) || "Fornecedor";
-  const dup = await duplicada(db, { linhaDigitavel: linha, fornecedor, valor: c.valor, vencimento: c.vencimento });
+  // Clínica × sócia: vale o que a equipe já decidiu para o mesmo fornecedor (a última conta dele);
+  // a sugestão da IA só vale para fornecedor novo. Cadastro manual mantém o que a pessoa escolheu.
+  const centro = d.origem === "manual" ? (d.centro ?? "clinica") : ((await centroDoFornecedor(db, fornecedor)) ?? d.centro ?? "clinica");
+  const dup = await duplicada(db, { linhaDigitavel: linha, fornecedor, valor: c.valor, vencimento: c.vencimento, numeroDocumento: d.numeroDocumento, parcela: d.parcela });
   const [conta] = await db
     .insert(contasPagar)
     .values({
@@ -131,7 +166,10 @@ export async function registrarConta(
       vencimento: c.vencimento,
       linhaDigitavel: linha,
       pixCopiaECola: d.pixCopiaECola ?? null,
-      centro: d.centro ?? "clinica",
+      tipoDocumento: d.tipoDocumento ?? null,
+      numeroDocumento: d.numeroDocumento ?? null,
+      parcela: d.parcela ?? null,
+      centro,
       leitura: d.origem === "manual" && c.leitura !== "conferida" ? "manual" : c.leitura,
       leituraDetalhe: { ...c.detalhe, ...(dup ? { duplicadaDe: dup } : {}) },
       arquivoNome: d.arquivo?.nome ?? null,
@@ -154,15 +192,19 @@ const paraDados = (r: ContaExtraida): DadosConta => ({
   linhaDigitavel: r.linha_digitavel,
   pixCopiaECola: r.pix_copia_e_cola,
   centro: r.centro_sugerido,
+  tipoDocumento: r.tipo_documento,
+  numeroDocumento: r.numero_documento?.slice(0, 40) ?? null,
+  parcela: r.parcela && /^\d{1,3}\/\d{1,3}$/.test(r.parcela.trim()) ? r.parcela.trim() : null,
 });
 
 /** Dados da conta lidos de um e-mail: pela IA quando houver (e couber no limite do dia), senão pelo texto. */
-async function lerEmail(db: Db, claude: ClaudeCliente | null, e: EmailCobranca): Promise<{ ehCobranca: boolean; dados: DadosConta; leitura: "ia" | "texto" }> {
+async function lerEmail(db: Db, claude: ClaudeCliente | null, e: EmailCobranca): Promise<{ ehCobranca: boolean; comprovante: boolean; dados: DadosConta; leitura: "ia" | "texto" }> {
   if (claude) {
     try {
       const { resultado, uso } = await claude.extrairConta(e);
       await registrarIa(db, "extrair_conta", uso);
-      return { ehCobranca: resultado.eh_cobranca, dados: paraDados(resultado), leitura: "ia" };
+      const comprovante = resultado.tipo_documento === "comprovante";
+      return { ehCobranca: resultado.eh_cobranca && !comprovante, comprovante, dados: paraDados(resultado), leitura: "ia" };
     } catch (err) {
       if (!(err instanceof IaSemOrcamento)) throw err; // limite do dia: segue pelo texto
     }
@@ -170,7 +212,18 @@ async function lerEmail(db: Db, claude: ClaudeCliente | null, e: EmailCobranca):
   const t = lerCobrancaDoTexto(e);
   return {
     ehCobranca: t.pareceCobranca,
-    dados: { fornecedor: t.fornecedor, descricao: e.assunto.slice(0, 300) || null, valor: t.valor, vencimento: t.vencimento, linhaDigitavel: t.linhaDigitavel, pixCopiaECola: t.pixCopiaECola },
+    comprovante: t.comprovante,
+    dados: {
+      fornecedor: t.fornecedor,
+      descricao: e.assunto.slice(0, 300) || null,
+      valor: t.valor,
+      vencimento: t.vencimento,
+      linhaDigitavel: t.linhaDigitavel,
+      pixCopiaECola: t.pixCopiaECola,
+      tipoDocumento: t.linhaDigitavel ? "boleto" : t.numeroDocumento ? "nota_fiscal" : null,
+      numeroDocumento: t.numeroDocumento,
+      parcela: t.parcela,
+    },
     leitura: "texto",
   };
 }
@@ -181,9 +234,18 @@ const cabecalho = (e: EmailCobranca) => ({ assunto: e.assunto.slice(0, 200), rem
  * C1 · Job: lê a caixa de cobranças. Todo e-mail da busca fica registrado (aparece na lista do
  * Financeiro); o que for cobrança vira conta. Sem a Claude API, lê pelo texto do e-mail.
  */
-export async function lerCaixaDeCobrancas(db: Db, gmail: GmailCliente, claude: ClaudeCliente | null) {
-  const busca = await lerRegra(db, "financeiro.email_busca");
-  const ids = await gmail.buscar(busca, 50);
+/** A caixa da regra financeiro.email_caixa, com o provedor que tiver credencial (Microsoft 365 ou Gmail). */
+export async function caixaDeCobrancas(db: Db, c: Pick<Conectores, "gmail" | "microsoft">): Promise<CaixaCobrancas> {
+  const endereco = await lerRegra(db, "financeiro.email_caixa");
+  const caixa = escolherCaixa(c, endereco);
+  if (!caixa) throw new ErroFinanceiro(503, `Sem acesso configurado para ler ${endereco}: Microsoft 365 (MS_*) ou Gmail (GMAIL_*) no Coolify.`);
+  return caixa;
+}
+
+export async function lerCaixaDeCobrancas(db: Db, caixa: CaixaCobrancas, claude: ClaudeCliente | null) {
+  const [palavras, dias] = await Promise.all([lerRegra(db, "financeiro.email_palavras"), lerRegra(db, "financeiro.email_dias")]);
+  await caixa.perfil(); // confere o acesso à caixa (e, no Gmail, que é a conta da regra) antes de ler
+  const ids = await caixa.buscar(palavras, dias, 50);
   let lidos = 0;
   let contas = 0;
   for (const id of ids) {
@@ -192,7 +254,7 @@ export async function lerCaixaDeCobrancas(db: Db, gmail: GmailCliente, claude: C
     lidos++;
     let e: EmailCobranca | null = null;
     try {
-      e = await gmail.ler(id);
+      e = await caixa.ler(id);
       const r = await lerEmail(db, claude, e);
       let contaId: string | null = null;
       if (r.ehCobranca) {
@@ -200,7 +262,7 @@ export async function lerCaixaDeCobrancas(db: Db, gmail: GmailCliente, claude: C
         contaId = c?.id ?? null;
         if (c) contas++;
       }
-      await db.insert(emailsLidos).values({ emailId: id, ...cabecalho(e), ehCobranca: r.ehCobranca, contaId, situacao: r.ehCobranca ? "conta" : "nao_cobranca", leitura: r.leitura });
+      await db.insert(emailsLidos).values({ emailId: id, ...cabecalho(e), ehCobranca: r.ehCobranca, contaId, situacao: r.ehCobranca ? "conta" : r.comprovante ? "comprovante" : "nao_cobranca", leitura: r.leitura });
     } catch (err) {
       await db
         .insert(emailsLidos)
@@ -208,7 +270,7 @@ export async function lerCaixaDeCobrancas(db: Db, gmail: GmailCliente, claude: C
         .onConflictDoNothing();
     }
   }
-  const resumo = `${ids.length} e-mails na busca · ${lidos} novos · ${contas} contas${claude ? "" : " · leitura pelo texto (sem IA)"}`;
+  const resumo = `${caixa.endereco} · ${ids.length} e-mails de cobrança · ${lidos} novos · ${contas} contas${claude ? "" : " · leitura pelo texto (sem IA)"}`;
   await db
     .insert(sincronizacoes)
     .values({ chave: "financeiro.email", executadaEm: new Date(), ok: true, resumo })
@@ -245,11 +307,11 @@ export async function listarEmails(db: Db, dias = 60) {
 }
 
 /** E-mail que a leitura achou que não era cobrança (ou deu erro) vira conta: relê e registra para revisar. */
-export async function emailParaConta(db: Db, gmail: GmailCliente, claude: ClaudeCliente | null, ator: Ator, emailId: string) {
+export async function emailParaConta(db: Db, caixa: CaixaCobrancas, claude: ClaudeCliente | null, ator: Ator, emailId: string) {
   const [l] = await db.select().from(emailsLidos).where(eq(emailsLidos.emailId, emailId));
   if (!l) throw new ErroFinanceiro(404, "E-mail não encontrado.");
   if (l.contaId) throw new ErroFinanceiro(409, "Este e-mail já virou conta.");
-  const e = await gmail.ler(emailId);
+  const e = await caixa.ler(emailId);
   const r = await lerEmail(db, claude, e);
   const c = await registrarConta(db, ator, { ...r.dados, origem: "email", email: e, arquivo: e.anexos[0] ?? null });
   if (!c) throw new ErroFinanceiro(409, "Já existe conta deste e-mail.");
@@ -292,6 +354,8 @@ export async function editarConta(db: Db, ator: Ator, id: string, d: Partial<Dad
     vencimento: d.vencimento !== undefined ? d.vencimento : atual.vencimento,
     linhaDigitavel: d.linhaDigitavel !== undefined ? d.linhaDigitavel?.replace(/\D/g, "") || null : atual.linhaDigitavel,
     pixCopiaECola: d.pixCopiaECola !== undefined ? d.pixCopiaECola : atual.pixCopiaECola,
+    numeroDocumento: d.numeroDocumento !== undefined ? d.numeroDocumento : atual.numeroDocumento,
+    parcela: d.parcela !== undefined ? d.parcela : atual.parcela,
     centro: d.centro ?? (atual.centro as "clinica" | "socia"),
   };
   const c = conferirLeitura(mesclado);
@@ -608,6 +672,9 @@ export async function painelFinanceiro(db: Db, f: { status?: string; centro?: st
         vencimento: contasPagar.vencimento,
         linhaDigitavel: contasPagar.linhaDigitavel,
         pixCopiaECola: contasPagar.pixCopiaECola,
+        tipoDocumento: contasPagar.tipoDocumento,
+        numeroDocumento: contasPagar.numeroDocumento,
+        parcela: contasPagar.parcela,
         centro: contasPagar.centro,
         leitura: contasPagar.leitura,
         leituraDetalhe: contasPagar.leituraDetalhe,

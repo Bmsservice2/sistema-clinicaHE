@@ -49,6 +49,10 @@ const schema = z.object({
   GMAIL_CLIENT_ID: z.string().optional(),
   GMAIL_CLIENT_SECRET: z.string().optional(),
   GMAIL_REFRESH_TOKEN: z.string().optional(),
+  // Microsoft 365 (Graph) para a caixa de cobranças em Outlook/Exchange: app com Mail.Read (aplicativo).
+  MS_TENANT_ID: z.string().optional(),
+  MS_CLIENT_ID: z.string().optional(),
+  MS_CLIENT_SECRET: z.string().optional(),
 
   // Mercado Pago
   // B11 · conferência do backup diário que o Coolify grava no S3 (só leitura/listagem).

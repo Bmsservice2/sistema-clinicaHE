@@ -19,7 +19,7 @@ import { rotinaRetornos } from "../services/retornos.js";
 import { rotinaVagas } from "../services/vagas.js";
 import { rotinaReabordagem } from "../services/reabordagem.js";
 import { montarBaseReativacao, rotinaReativacao } from "../services/reativacao.js";
-import { lancarNoMedx, lerCaixaDeCobrancas, sincronizarRelatorioMp } from "../services/financeiro.js";
+import { lancarNoMedx, caixaDeCobrancas, lerCaixaDeCobrancas, sincronizarRelatorioMp } from "../services/financeiro.js";
 import { sincronizarAgenda, sincronizarContatos } from "../services/sincronizacao.js";
 import type { Contexto } from "../web/contexto.js";
 
@@ -152,8 +152,8 @@ export async function iniciarWorker(ctx: Contexto) {
     console.log("[reativacao] base", await montarBaseReativacao(db, c.medx));
   });
   await trabalhar(FILAS.financeiroEmail, async () => {
-    if (!c.gmail) return;
-    console.log("[financeiro] e-mail", await lerCaixaDeCobrancas(db, c.gmail, c.claude));
+    if (!c.gmail && !c.microsoft) return;
+    console.log("[financeiro] e-mail", await lerCaixaDeCobrancas(db, await caixaDeCobrancas(db, c), c.claude));
   });
   await trabalhar<{ contaId: string }>(FILAS.financeiroMedx, async ({ contaId }) => {
     await lancarNoMedx(db, c.medxEscrita, { tipo: "sistema" }, contaId);
@@ -201,7 +201,7 @@ export async function iniciarWorker(ctx: Contexto) {
   if (c.medx) await fila.schedule(FILAS.reativacaoBase, "30 2 * * *", {}, { tz });
   // Contatos: recarga toda madrugada (6 mil contatos ≈ 1–2 min no ritmo do MedX).
   if (c.medx) await fila.schedule(FILAS.medxSincContatos, "40 1 * * *", {}, { tz });
-  if (c.gmail) await fila.schedule(FILAS.financeiroEmail, "*/30 7-20 * * *", {}, { tz });
+  if (c.gmail || c.microsoft) await fila.schedule(FILAS.financeiroEmail, "*/30 7-20 * * *", {}, { tz });
   if (c.mercadopago) await fila.schedule(FILAS.financeiroPayouts, "*/10 * * * *", {}, { tz });
   if (c.mercadopago) await fila.schedule(FILAS.financeiroRelatorioMp, "0 7,13,19 * * *", {}, { tz });
   await fila.send(FILAS.saudeConectores, {}, { singletonKey: "saude", singletonSeconds: 30 });

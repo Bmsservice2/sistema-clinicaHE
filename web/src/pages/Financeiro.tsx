@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { Fragment, useRef, useState } from "react";
 import { api, dataHora } from "../api";
 
@@ -11,6 +12,9 @@ interface Conta {
   vencimento: string | null;
   linhaDigitavel: string | null;
   pixCopiaECola: string | null;
+  tipoDocumento: string | null;
+  numeroDocumento: string | null;
+  parcela: string | null;
   centro: "clinica" | "socia";
   leitura: "conferida" | "revisar" | "manual";
   leituraDetalhe: { avisos?: string[]; duplicadaDe?: string } | null;
@@ -222,7 +226,11 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
                         <tr className={`clicavel ${aberta === c.id ? "sel" : ""}`} onClick={() => setAberta(aberta === c.id ? null : c.id)}>
                           <td>
                             <b>{c.fornecedor}</b> {c.centro === "socia" && <span className="pilula p-roxo">sócia</span>}
-                            <div className="mudo" style={{ fontSize: 12 }}>{c.descricao ?? (c.origem === "email" ? c.assunto : c.origem === "upload" ? "enviada em arquivo" : "cadastro manual")}</div>
+                            <div className="mudo" style={{ fontSize: 12 }}>
+                              {[c.numeroDocumento && `NF ${c.numeroDocumento}`, c.parcela && `parcela ${c.parcela}`].filter(Boolean).join(" · ")}
+                              {(c.numeroDocumento || c.parcela) && " · "}
+                              {c.descricao ?? (c.origem === "email" ? c.assunto : c.origem === "upload" ? "enviada em arquivo" : "cadastro manual")}
+                            </div>
                           </td>
                           <td className={vencida ? "texto-vermelho" : ""}>{dataBr(c.vencimento)}{vencida ? " · vencida" : ""}</td>
                           <td className="num">{reais(c.valor)}</td>
@@ -314,7 +322,7 @@ interface EmailLido {
   remetente: string | null;
   recebidoEm: string | null;
   lidoEm: string;
-  situacao: "conta" | "nao_cobranca" | "erro" | "ignorado" | null;
+  situacao: "conta" | "nao_cobranca" | "comprovante" | "erro" | "ignorado" | null;
   leitura: "ia" | "texto" | null;
   erro: string | null;
   contaId: string | null;
@@ -327,6 +335,7 @@ interface EmailLido {
 const SITUACAO_EMAIL: Record<string, [string, string]> = {
   conta: ["virou conta", "p-verde"],
   nao_cobranca: ["não é cobrança", "p-cinza"],
+  comprovante: ["comprovante (já pago)", "p-azul"],
   erro: ["erro na leitura", "p-vermelho"],
   ignorado: ["ignorado", "p-cinza"],
 };
@@ -338,7 +347,7 @@ function CaixaCobrancas({ abrirConta, recarregarContas }: { abrirConta: (id: str
   const [erro, setErro] = useState<string | null>(null);
   const q = useQuery({
     queryKey: ["financeiro-emails"],
-    queryFn: () => api<{ emails: EmailLido[]; resumo: { total: number; contas: number; naoCobranca: number; erros: number; ignorados: number }; conectado: boolean }>("/api/financeiro/emails"),
+    queryFn: () => api<{ emails: EmailLido[]; resumo: { total: number; contas: number; naoCobranca: number; erros: number; ignorados: number }; conectado: boolean; caixa: string }>("/api/financeiro/emails"),
     refetchInterval: 60_000,
   });
   const acao = useMutation({
@@ -352,15 +361,19 @@ function CaixaCobrancas({ abrirConta, recarregarContas }: { abrirConta: (id: str
     onError: (e) => setErro((e as Error).message),
   });
   if (!q.data) return null;
-  const { emails, resumo, conectado } = q.data;
+  const { emails, resumo, conectado, caixa } = q.data;
   const lista = emails.filter((e) => filtro === "todos" || (filtro === "conta" ? e.situacao === "conta" : e.situacao !== "conta"));
   return (
     <div className="cartao" style={{ marginTop: 16 }}>
       <h3>
         Caixa de cobranças <span className="mudo" style={{ fontWeight: 400, fontSize: 13 }}>últimos 60 dias · lida a cada 30 min (7h–20h)</span>
       </h3>
+      <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>
+        Lendo <b>{caixa}</b>
+        {!conectado && " (acesso ainda não configurado)"} · muda em <Link to="/regras">Regras → e-mail da caixa de cobranças</Link>.
+      </div>
       {!conectado && emails.length === 0 ? (
-        <div className="vazio">Os e-mails da caixa de cobranças aparecem aqui quando o acesso ao Gmail for configurado (D7).</div>
+        <div className="vazio">Os e-mails de cobrança aparecem aqui quando o acesso à caixa (Microsoft 365 ou Gmail) for configurado.</div>
       ) : (
         <>
           <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>
@@ -422,12 +435,12 @@ function CaixaCobrancas({ abrirConta, recarregarContas }: { abrirConta: (id: str
                         </td>
                         <td style={{ whiteSpace: "nowrap" }}>
                           {!e.contaId && conectado && (
-                            <button className="botao" disabled={acao.isPending} onClick={() => acao.mutate(`/api/financeiro/emails/${e.emailId}/conta`)}>
+                            <button className="botao" disabled={acao.isPending} onClick={() => acao.mutate(`/api/financeiro/emails/${encodeURIComponent(e.emailId)}/conta`)}>
                               Virar conta
                             </button>
                           )}
                           {!e.contaId && e.situacao !== "ignorado" && (
-                            <button className="botao" style={{ marginLeft: 6 }} disabled={acao.isPending} onClick={() => acao.mutate(`/api/financeiro/emails/${e.emailId}/ignorar`)}>
+                            <button className="botao" style={{ marginLeft: 6 }} disabled={acao.isPending} onClick={() => acao.mutate(`/api/financeiro/emails/${encodeURIComponent(e.emailId)}/ignorar`)}>
                               Ignorar
                             </button>
                           )}
@@ -516,6 +529,14 @@ function CamposConta({ v, set }: { v: Record<string, string>; set: (k: string, v
         <input type="date" value={v.vencimento ?? ""} onChange={(e) => set("vencimento", e.target.value)} />
       </div>
       <div className="campo">
+        <label>Nº da nota / documento</label>
+        <input value={v.numeroDocumento ?? ""} onChange={(e) => set("numeroDocumento", e.target.value)} />
+      </div>
+      <div className="campo">
+        <label>Parcela</label>
+        <input value={v.parcela ?? ""} placeholder="1/3" onChange={(e) => set("parcela", e.target.value)} />
+      </div>
+      <div className="campo">
         <label>Centro</label>
         <select value={v.centro ?? "clinica"} onChange={(e) => set("centro", e.target.value)}>
           <option value="clinica">Clínica</option>
@@ -542,6 +563,8 @@ const corpoConta = (v: Record<string, string>) => ({
   vencimento: v.vencimento || null,
   linhaDigitavel: v.linhaDigitavel?.trim() || null,
   pixCopiaECola: v.pixCopiaECola?.trim() || null,
+  numeroDocumento: v.numeroDocumento?.trim() || null,
+  parcela: v.parcela?.replace(/\s*de\s*/i, "/").replace(/\s/g, "") || null,
   centro: (v.centro as "clinica" | "socia") || "clinica",
 });
 
@@ -582,6 +605,8 @@ function EditorConta({ conta: c, pode, hoje, recarregar, modoPayout }: { conta: 
     vencimento: c.vencimento ?? "",
     linhaDigitavel: c.linhaDigitavel ?? "",
     pixCopiaECola: c.pixCopiaECola ?? "",
+    numeroDocumento: c.numeroDocumento ?? "",
+    parcela: c.parcela ?? "",
     centro: c.centro,
   });
   const [pagaEm, setPagaEm] = useState(hoje);

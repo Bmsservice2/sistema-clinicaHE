@@ -4,7 +4,7 @@
 
 | Entrega | Como funciona | Depende de |
 |---|---|---|
-| C1 · contas do e-mail | A cada 30 min (7h–20h) o worker busca na caixa de cobranças os e-mails da regra `financeiro.email_busca`. Todo e-mail lido aparece em **Financeiro › Caixa de cobranças** (virou conta · não é cobrança · erro · ignorado), com "Virar conta" e "Ignorar". Com a Claude API, a IA extrai fornecedor, valor, vencimento, linha digitável e Pix (inclusive de PDF anexo); **sem a IA** (ou com o limite diário atingido) o painel lê do texto do e-mail a linha digitável, o Pix copia e cola, o valor e o vencimento escritos, e o fornecedor pelo remetente. Nos dois casos o servidor confere a linha digitável (dígitos, valor e vencimento): bate tudo = "conferida"; qualquer diferença = "revisar". | Gmail (D7); Claude opcional |
+| C1 · contas do e-mail | A cada 30 min (7h–20h) o worker lê a caixa da regra **`financeiro.email_caixa`** (tela Regras; em teste `suporte02@bmsservice.com.br`). O provedor sai do endereço: Microsoft 365/Outlook (Graph) ou Gmail. Só os e-mails com uma palavra de **`financeiro.email_palavras`** no assunto ou no início do texto são lidos — os outros (ex.: chamados de suporte) nem são gravados nem vão para a IA. A IA (Claude Haiku 4.5) extrai fornecedor, valor, vencimento, linha digitável, Pix, **tipo (boleto, nota fiscal, fatura, comprovante), nº da nota e parcela ("1/3")** e sugere clínica × sócia, inclusive de PDF anexo. **Comprovante** de pagamento não vira conta. **2ª via** da mesma nota/parcela (ou mesma linha digitável) vira "duplicada". **Clínica × sócia**: vale o que a equipe decidiu na última conta do mesmo fornecedor; a sugestão da IA só vale para fornecedor novo. Sem a IA (ou com o limite diário atingido) o painel lê do texto a linha digitável, o Pix, valor, vencimento, NF e parcela. O servidor confere a linha digitável (dígitos, valor e vencimento): bate tudo = "conferida"; qualquer diferença = "revisar". Todo e-mail lido aparece em **Financeiro › Caixa de cobranças**. | Microsoft 365 ou Gmail; Claude opcional |
 | C1 · sem e-mail | "Enviar boleto (PDF ou foto)" ou "+ Conta" na tela. Colar a linha digitável preenche valor e vencimento. | — |
 | C2 · fila e calendário | Contas abertas por vencimento, separadas clínica × sócia; próximos 30 dias; contas vencendo aparecem no Início de quem cuida do financeiro. | — |
 | C3 · conciliação | Relatório de liberações do Mercado Pago (CSV): importado 3× ao dia pela API ou enviado à mão. Pix com a referência de uma cobrança do painel = sinal conciliado; cartão = Point; saída com o mesmo valor de uma conta aberta (vencimento −5/+10 dias) = conta paga; tarifa e saque são ignorados; o resto vira divergência. | Token do Mercado Pago (conta PJ) |
@@ -18,6 +18,25 @@
 - `liberado`: **bloqueado até a habilitação**. Em produção o Mercado Pago exige o cabeçalho `X-signature` (corpo assinado com o par de chaves entregue na habilitação dos Payouts); a documentação pública não descreve o algoritmo. Com a especificação em mãos, falta só implementar a função `assinar` no conector (`criarPayout`) e tirar o bloqueio em `pagarViaPix`.
 - Pré-requisitos: conta PJ com Payouts habilitado e saldo na conta. Referência: [Payouts · Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/payouts/overview).
 
+## Caixa de cobranças no Microsoft 365 / Outlook (teste: suporte02@bmsservice.com.br)
+
+O painel só **lê** (permissão `Mail.Read`) e só os e-mails que parecem cobrança. Quem faz é o administrador do Microsoft 365 da BMS (ou da clínica):
+
+1. [Entra ID](https://entra.microsoft.com) › **Registros de aplicativo** › Novo registro: "Painel Clínica HE – cobranças", conta deste diretório. Anote o **ID do diretório (tenant)** e o **ID do aplicativo (client)**.
+2. **Permissões de API** › Microsoft Graph › **Permissões de aplicativo** › `Mail.Read` › **Conceder consentimento do administrador**.
+3. **Certificados e segredos** › Novo segredo do cliente (validade de 12 ou 24 meses; anotar quando vence). Copie o **valor** na hora.
+4. **Restringir o app à caixa de cobranças** (recomendado — sem isso o app pode ler qualquer caixa do domínio). No PowerShell do Exchange Online:
+   ```powershell
+   New-DistributionGroup -Name "Painel-Cobrancas" -Type Security -Members suporte02@bmsservice.com.br
+   New-ApplicationAccessPolicy -AppId <client-id> -PolicyScopeGroupId Painel-Cobrancas -AccessRight RestrictAccess -Description "Painel Clínica HE só lê a caixa de cobranças"
+   Test-ApplicationAccessPolicy -Identity suporte02@bmsservice.com.br -AppId <client-id>
+   ```
+   Para trocar a caixa depois (ex.: o e-mail da clínica), inclua a nova caixa no grupo e mude a regra.
+5. No Coolify (web e worker): `MS_TENANT_ID`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`. Redeploy.
+6. No painel: **Regras › Financeiro: e-mail da caixa de cobranças** = `suporte02@bmsservice.com.br` (já é o padrão). Integrações › "Gmail · cobranças"/e-mail fica verde; Financeiro › "Ler e-mail agora".
+
+Para testar: mande para a suporte02 um e-mail com "boleto" ou "fatura" no assunto e o PDF de um boleto anexo.
+
 ## Gmail da caixa de cobranças (D7)
 
 Funciona com Google Workspace ou @gmail.com. O painel só **lê** (escopo `gmail.readonly`) e só os e-mails da busca.
@@ -26,7 +45,7 @@ Funciona com Google Workspace ou @gmail.com. O painel só **lê** (escopo `gmail
 2. Na tela de consentimento OAuth, deixe o app como **interno** (Workspace) ou adicione a caixa de cobranças como usuária de teste (@gmail.com) e publique quando for para produção.
 3. No [OAuth Playground](https://developers.google.com/oauthplayground): engrenagem › *Use your own OAuth credentials* (cole client ID e secret) › escopo `https://www.googleapis.com/auth/gmail.readonly` › *Authorize APIs* entrando **com a conta da caixa de cobranças** › *Exchange authorization code for tokens* › copie o **refresh token**.
 4. No Coolify: `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`. Reinicie. O status aparece em Integrações e LGPD (Gmail · cobranças).
-5. Ajuste a regra `financeiro.email_busca` se precisar (ex.: `from:(light.com.br OR distribuidora.com) newer_than:45d`).
+5. Na tela Regras: `financeiro.email_caixa` = o mesmo endereço que autorizou (o painel confere); palavras e dias em `financeiro.email_palavras` e `financeiro.email_dias`.
 
 ## Mercado Pago
 

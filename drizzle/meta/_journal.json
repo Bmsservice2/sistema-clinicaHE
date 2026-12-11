@@ -141,6 +141,13 @@
       "when": 1797001007196,
       "tag": "0019_seguranca_2fa",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797008180427,
+      "tag": "0020_documento_conta",
+      "breakpoints": true
     }
   ]
 }

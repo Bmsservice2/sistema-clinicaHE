@@ -7,6 +7,9 @@ import { garantirOrcamentoIa } from "./iaOrcamento.js";
 import { MedxCliente } from "../connectors/medx/cliente.js";
 import { EscritaMedx } from "../connectors/medx/escrita.js";
 import { GmailCliente } from "../connectors/gmail/cliente.js";
+import { escolherCaixa } from "../connectors/email/caixa.js";
+import { MicrosoftCaixa } from "../connectors/email/microsoft.js";
+import { lerRegra } from "./regras.js";
 import { MercadoPagoCliente } from "../connectors/mercadopago/cliente.js";
 import { WhatsappCliente } from "../connectors/whatsapp/cliente.js";
 
@@ -41,6 +44,10 @@ export function criarConectores(env: Env, db: Db) {
         )
       : null,
     mercadopago: env.MP_ACCESS_TOKEN ? new MercadoPagoCliente({ accessToken: env.MP_ACCESS_TOKEN, baseUrl: env.MP_BASE_URL }) : null,
+    microsoft:
+      env.MS_TENANT_ID && env.MS_CLIENT_ID && env.MS_CLIENT_SECRET
+        ? new MicrosoftCaixa({ tenantId: env.MS_TENANT_ID, clientId: env.MS_CLIENT_ID, clientSecret: env.MS_CLIENT_SECRET })
+        : null,
     gmail:
       env.GMAIL_CLIENT_ID && env.GMAIL_CLIENT_SECRET && env.GMAIL_REFRESH_TOKEN
         ? new GmailCliente({ clientId: env.GMAIL_CLIENT_ID, clientSecret: env.GMAIL_CLIENT_SECRET, refreshToken: env.GMAIL_REFRESH_TOKEN })
@@ -95,9 +102,12 @@ export async function verificarConectores(db: Db, env: Env, c: Conectores) {
       const u = await c.mercadopago!.conta();
       return { conta: u.nickname ?? u.id, cobranca: env.MP_COBRANCA };
     }),
-    checar("email", !!c.gmail, async () => {
-      const p = await c.gmail!.perfil();
-      return { caixa: p.emailAddress };
+    checar("email", !!(c.gmail || c.microsoft), async () => {
+      const endereco = await lerRegra(db, "financeiro.email_caixa");
+      const caixa = escolherCaixa(c, endereco);
+      if (!caixa) throw new Error(`Sem credencial para ler ${endereco} (Gmail ou Microsoft 365).`);
+      const p = await caixa.perfil();
+      return { caixa: p.emailAddress, provedor: caixa.provedor };
     }),
     // B11: o backup do Coolify chegou no bucket nas últimas N horas e não está vazio?
     checar("backup", !!(env.BACKUP_S3_ENDPOINT && env.BACKUP_S3_BUCKET && env.BACKUP_S3_CHAVE && env.BACKUP_S3_SEGREDO), async () => {

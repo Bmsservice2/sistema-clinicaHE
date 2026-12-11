@@ -62,3 +62,14 @@ describe("anexos servidos com tipo seguro", async () => {
     expect(tipoParaServir(null)).toBe("application/octet-stream");
   });
 });
+
+describe("comprovante, nota e parcela pelo texto", () => {
+  it("comprovante de pagamento não é cobrança", () => {
+    const r = lerCobrancaDoTexto({ assunto: "Comprovante de pagamento - Boleto", remetente: "banco@bradesco.com.br", texto: "Valor R$ 300,00 vencimento 10/12/2026" });
+    expect(r).toMatchObject({ comprovante: true, pareceCobranca: false });
+  });
+  it("NF e parcela da medicação parcelada", () => {
+    const r = lerCobrancaDoTexto({ assunto: "Boleto NF 12345 - parcela 2 de 3", remetente: "Distribuidora <fin@dist.com.br>", texto: "Nota Fiscal nº 12.345" });
+    expect(r).toMatchObject({ numeroDocumento: "12345", parcela: "2/3", comprovante: false, pareceCobranca: true });
+  });
+});

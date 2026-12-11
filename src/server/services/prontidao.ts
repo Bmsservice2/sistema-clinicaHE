@@ -3,6 +3,7 @@ import { and, eq, gte, isNotNull, like, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { contasPagar, integracoesStatus, objecoes, pacientes, protocolos, regras, templatesWhatsapp, usuarios } from "../db/schema.js";
 import type { Env } from "../env.js";
+import { lerRegra } from "./regras.js";
 
 /**
  * Prontidão para a produção (22/12): o que ainda impede ligar a Fundação no número real.
@@ -24,7 +25,7 @@ const ID_DEMO = 9_900_000;
 export interface Fatos {
   env: Pick<
     Env,
-    "PUBLIC_URL" | "APP_SECRET" | "MEDX_INTEGRATION_TOKEN" | "MEDX_ESCRITA" | "WA_PHONE_NUMBER_ID" | "WA_ACCESS_TOKEN" | "WA_APP_SECRET" | "WA_VERIFY_TOKEN" | "WA_ENVIO" | "WA_NUMEROS_TESTE" | "ANTHROPIC_API_KEY" | "MP_ACCESS_TOKEN" | "MP_WEBHOOK_SECRET" | "MP_COBRANCA" | "MP_PAYOUT" | "GMAIL_REFRESH_TOKEN" | "BACKUP_S3_BUCKET"
+    "PUBLIC_URL" | "APP_SECRET" | "MEDX_INTEGRATION_TOKEN" | "MEDX_ESCRITA" | "WA_PHONE_NUMBER_ID" | "WA_ACCESS_TOKEN" | "WA_APP_SECRET" | "WA_VERIFY_TOKEN" | "WA_ENVIO" | "WA_NUMEROS_TESTE" | "ANTHROPIC_API_KEY" | "MP_ACCESS_TOKEN" | "MP_WEBHOOK_SECRET" | "MP_COBRANCA" | "MP_PAYOUT" | "GMAIL_REFRESH_TOKEN" | "MS_CLIENT_SECRET" | "BACKUP_S3_BUCKET"
   >;
   conectores: Record<string, boolean | null>; // último status: true ok, false erro, null não configurado
   usuarios: { perfil: string; com2fa: boolean }[];
@@ -33,6 +34,7 @@ export interface Fatos {
   modelos: { uso: string; prontos: number }[];
   objecoesAprovadas: number;
   protocolos: number;
+  caixaCobrancas?: string;
 }
 
 const tem = (v: unknown) => typeof v === "string" ? v.trim().length > 0 : v != null && (!Array.isArray(v) || v.length > 0);
@@ -60,7 +62,8 @@ export function avaliarProntidao(f: Fatos): ItemProntidao[] {
   con("claude", "Claude API (rascunhos e classificação)", tem(e.ANTHROPIC_API_KEY));
   con("backup", "Backup diário no bucket", tem(e.BACKUP_S3_BUCKET));
   con("mercadopago", "Mercado Pago (etapa 2 · 19/01)", tem(e.MP_ACCESS_TOKEN) && tem(e.MP_WEBHOOK_SECRET), "aviso");
-  con("email", "Gmail de cobranças (financeiro)", tem(e.GMAIL_REFRESH_TOKEN), "aviso");
+  con("email", "Caixa de cobranças (financeiro)", tem(e.GMAIL_REFRESH_TOKEN) || tem(e.MS_CLIENT_SECRET), "aviso");
+  add("Aprovações", "Caixa de cobranças é a da clínica", !/@bmsservice\.com\.br$/i.test(f.caixaCobrancas ?? ""), f.caixaCobrancas ? `lendo ${f.caixaCobrancas}` : "—", "aviso");
 
   // Travas na virada de 22/12: Fundação no número real; agenda/sinal e Pix ficam para as etapas.
   add("Travas", "WhatsApp liberado no dia 22/12", e.WA_ENVIO === "liberado", `WA_ENVIO=${e.WA_ENVIO} (na virada: liberado)`, "aviso");
@@ -117,6 +120,7 @@ export async function coletarFatos(db: Db, env: Env): Promise<Fatos> {
     modelos: mods,
     objecoesAprovadas: obj[0]?.n ?? 0,
     protocolos: prot[0]?.n ?? 0,
+    caixaCobrancas: await lerRegra(db, "financeiro.email_caixa"),
   };
 }
 

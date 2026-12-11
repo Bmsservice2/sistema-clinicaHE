@@ -40,8 +40,13 @@ export const Rascunho = z.object({
 });
 export type Rascunho = z.infer<typeof Rascunho>;
 
+export const TIPOS_DOCUMENTO = ["boleto", "nota_fiscal", "fatura", "comprovante", "outro"] as const;
+
 export const ContaExtraida = z.object({
   eh_cobranca: z.boolean(),
+  tipo_documento: z.enum(TIPOS_DOCUMENTO),
+  numero_documento: z.string().nullable(),
+  parcela: z.string().nullable(), // "1/3"
   fornecedor: z.string().nullable(),
   descricao: z.string().nullable(),
   valor: z.number().nullable(),
@@ -354,6 +359,9 @@ Devolva o mesmo "ref" recebido em cada item.`;
 
 const SISTEMA_CONTA = `Você lê e-mails da caixa de cobranças da Clínica HE Performance e extrai a conta a pagar.
 - eh_cobranca = true só para boleto, fatura, nota com valor a pagar ou aviso de vencimento de algo que a clínica (ou a sócia, Dra. Renata) paga. Newsletter, propaganda, comprovante de algo já pago, nota de venda da própria clínica = false.
+- tipo_documento: "boleto", "nota_fiscal" (NF/NF-e/nota de serviço), "fatura" (telefone, energia, cartão, aluguel…), "comprovante" (pagamento já feito, recibo — nunca é cobrança) ou "outro".
+- numero_documento: número da nota fiscal ou do documento/fatura, se houver (só os números e letras do número, sem "NF" nem "nº").
+- parcela: quando a conta é uma parcela, no formato "1/3" (ex.: "parcela 2 de 3" → "2/3"); senão null.
 - fornecedor: nome curto de quem cobra (ex.: "Light", "Distribuidora X", "Aluguel – Imobiliária Y").
 - valor em reais (número com ponto decimal). vencimento em yyyy-MM-dd.
 - linha_digitavel: copie exatamente os números da linha digitável do boleto, se houver (47 ou 48 dígitos).

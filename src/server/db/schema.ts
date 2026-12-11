@@ -921,6 +921,11 @@ export const contasPagar = pgTable(
     vencimento: date(),
     linhaDigitavel: text(),
     pixCopiaECola: text(),
+    /** boleto · nota_fiscal · fatura · outro (o que a Dra. Renata hoje digita no Excel: NF, parcela, empresa). */
+    tipoDocumento: text(),
+    numeroDocumento: text(),
+    /** "1/3" — parcela desta conta (NF de medicação parcelada). */
+    parcela: text(),
     /** clinica | socia (C2: contas da sócia não vão para o MedX da clínica). */
     centro: text().notNull().default("clinica"),
     /** conferida (IA e linha digitável batem) · revisar · manual */

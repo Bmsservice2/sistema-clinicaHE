@@ -36,13 +36,14 @@ const pronto: Fatos = {
   ],
   objecoesAprovadas: 5,
   protocolos: 4,
+  caixaCobrancas: "contas@clinicahe.com.br",
 };
 
 describe("prontidão para a produção", () => {
-  it("tudo pronto: nenhuma falta; Mercado Pago e Gmail ficam como aviso (etapas seguintes)", () => {
+  it("tudo pronto: nenhuma falta; Mercado Pago e caixa de cobranças ficam como aviso (etapas seguintes)", () => {
     const r = avaliarProntidao(pronto);
     expect(r.filter((i) => i.situacao === "falta")).toEqual([]);
-    expect(r.filter((i) => i.situacao === "aviso").map((i) => i.item)).toEqual(["Mercado Pago (etapa 2 · 19/01)", "Gmail de cobranças (financeiro)"]);
+    expect(r.filter((i) => i.situacao === "aviso").map((i) => i.item)).toEqual(["Mercado Pago (etapa 2 · 19/01)", "Caixa de cobranças (financeiro)"]);
   });
 
   it("segredo de exemplo, demo carregada e usuário sem 2FA impedem a virada", () => {
@@ -54,6 +55,11 @@ describe("prontidão para a produção", () => {
     });
     const faltas = r.filter((i) => i.situacao === "falta").map((i) => i.item);
     expect(faltas).toEqual(["APP_SECRET próprio da produção", "Todos com 2FA", "Sem dados de demonstração"]);
+  });
+
+  it("caixa de teste da BMS fica como aviso", () => {
+    const r = avaliarProntidao({ ...pronto, caixaCobrancas: "suporte02@bmsservice.com.br" });
+    expect(r.find((i) => i.item === "Caixa de cobranças é a da clínica")?.situacao).toBe("aviso");
   });
 
   it("Pix a fornecedor liberado é falta; gravação no MedX liberada antes da etapa é aviso", () => {

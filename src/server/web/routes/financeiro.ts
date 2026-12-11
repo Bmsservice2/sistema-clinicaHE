@@ -9,6 +9,7 @@ import {
   arquivoDaConta,
   cancelarConta,
   contaDeArquivo,
+  caixaDeCobrancas,
   emailParaConta,
   ignorarEmail,
   listarEmails,
@@ -33,6 +34,8 @@ const Dados = z.object({
   linhaDigitavel: z.string().max(80).nullish(),
   pixCopiaECola: z.string().max(600).nullish(),
   centro: z.enum(["clinica", "socia"]).nullish(),
+  numeroDocumento: z.string().max(40).nullish(),
+  parcela: z.string().regex(/^\d{1,3}\/\d{1,3}$/, "Parcela no formato 1/3").nullish(),
 });
 
 const ARQUIVO_MAX = 8 * 1024 * 1024;
@@ -56,7 +59,7 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
     const q = z.object({ status: z.string().optional(), centro: z.string().optional() }).parse(req.query);
     return {
       ...(await painelFinanceiro(db, q)),
-      conectores: { email: !!conectores.gmail, ia: !!conectores.claude, mercadoPago: !!conectores.mercadopago, medx: !!conectores.medx },
+      conectores: { email: !!(conectores.gmail || conectores.microsoft), ia: !!conectores.claude, mercadoPago: !!conectores.mercadopago, medx: !!conectores.medx },
       modoPayout: ctx.env.MP_PAYOUT,
     };
   });
@@ -183,18 +186,21 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
   });
 
   app.post("/api/financeiro/ler-email", ler, async (_req, reply) => {
-    if (!conectores.gmail) return reply.code(503).send({ erro: "Configure o acesso ao Gmail da caixa de cobranças (D7)." });
+    if (!conectores.gmail && !conectores.microsoft) return reply.code(503).send({ erro: "Configure o acesso à caixa de cobranças (Microsoft 365 ou Gmail)." });
     await fila.send(FILAS.financeiroEmail, {}, { singletonKey: "email", singletonSeconds: 120 });
     return { ok: true };
   });
 
   /** Caixa de cobranças: todos os e-mails lidos (viraram conta, não eram cobrança, erro, ignorados). */
-  app.get("/api/financeiro/emails", ler, async () => ({ ...(await listarEmails(db)), conectado: !!conectores.gmail }));
+  app.get("/api/financeiro/emails", ler, async () => ({
+    ...(await listarEmails(db)),
+    conectado: !!(conectores.gmail || conectores.microsoft),
+    caixa: await lerRegra(db, "financeiro.email_caixa"),
+  }));
 
   app.post("/api/financeiro/emails/:id/conta", ler, async (req, reply) => {
-    if (!conectores.gmail) return reply.code(503).send({ erro: "Configure o acesso ao Gmail da caixa de cobranças (D7)." });
     try {
-      const c = await emailParaConta(db, conectores.gmail, conectores.claude, atorDe(req), id(req));
+      const c = await emailParaConta(db, await caixaDeCobrancas(db, conectores), conectores.claude, atorDe(req), id(req));
       return { id: c.id };
     } catch (e) {
       return tratar(reply, e);

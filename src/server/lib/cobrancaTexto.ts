@@ -9,6 +9,10 @@ import { lerLinhaDigitavel } from "./boleto.js";
 
 export interface LeituraTexto {
   pareceCobranca: boolean;
+  /** Pagamento já feito (comprovante, recibo): não vira conta a pagar. */
+  comprovante: boolean;
+  numeroDocumento: string | null;
+  parcela: string | null; // "1/3"
   fornecedor: string;
   linhaDigitavel: string | null;
   pixCopiaECola: string | null;
@@ -61,6 +65,10 @@ export function lerCobrancaDoTexto(e: { assunto: string; remetente: string; text
   const escritoVenc = v ? `${v[3]!.length === 2 ? `20${v[3]}` : v[3]}-${v[2]}-${v[1]}` : null;
   const vencimento = daLinha?.vencimento ?? (escritoVenc && !Number.isNaN(Date.parse(escritoVenc)) ? escritoVenc : null);
 
-  const pareceCobranca = !!linhaDigitavel || !!pixCopiaECola || (valor != null && !!vencimento) || PALAVRAS.test(e.assunto);
-  return { pareceCobranca, fornecedor: fornecedorDoRemetente(e.remetente), linhaDigitavel, pixCopiaECola, valor, vencimento };
+  const comprovante = /comprovante|recibo de pagamento|pagamento (realizado|efetuado|confirmado|aprovado)|pagamento recebido/i.test(e.assunto);
+  const pareceCobranca = !comprovante && (!!linhaDigitavel || !!pixCopiaECola || (valor != null && !!vencimento) || PALAVRAS.test(e.assunto));
+  const p = texto.match(/parcela\s*(\d{1,3})\s*(?:de|\/)\s*(\d{1,3})/i);
+  const parcela = p ? `${Number(p[1])}/${Number(p[2])}` : null;
+  const numeroDocumento = texto.match(/(?:nota fiscal|nf-?e?|nfs-?e)\s*(?:n[º°o.]*\s*|n[uú]mero\s*)?:?\s*(\d[\d.]{2,14})/i)?.[1]?.replace(/\./g, "") ?? null;
+  return { pareceCobranca, comprovante, numeroDocumento, parcela, fornecedor: fornecedorDoRemetente(e.remetente), linhaDigitavel, pixCopiaECola, valor, vencimento };
 }

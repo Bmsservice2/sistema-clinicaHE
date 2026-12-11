@@ -177,10 +177,21 @@ export const DEFINICOES = {
     schema: z.number().int().min(1).max(60),
     padrao: 5,
   },
-  "financeiro.email_busca": {
-    descricao: "Busca do Gmail que separa os e-mails de cobrança (mesma sintaxe da busca do Gmail).",
-    schema: z.string().min(3).max(500),
-    padrao: 'newer_than:45d (boleto OR fatura OR cobrança OR cobranca OR vencimento OR "segunda via" OR "linha digitável")',
+  "financeiro.email_caixa": {
+    descricao:
+      "E-mail da caixa de cobranças que o painel lê a cada 30 min (a IA extrai as contas). Microsoft 365/Outlook ou Gmail — o provedor sai do endereço. Em teste: suporte02@bmsservice.com.br; na produção, o e-mail de cobranças da clínica (D7).",
+    schema: z.string().trim().toLowerCase().email().max(200),
+    padrao: "suporte02@bmsservice.com.br",
+  },
+  "financeiro.email_palavras": {
+    descricao: "Só os e-mails com alguma destas palavras no assunto ou no início do texto são lidos (os outros nem são gravados). Separe por vírgula.",
+    schema: z.array(z.string().trim().min(2).max(40)).min(1).max(30),
+    padrao: ["boleto", "fatura", "cobrança", "vencimento", "segunda via", "2ª via", "linha digitável", "nota fiscal", "NF-e", "pagamento", "pix", "conta de"],
+  },
+  "financeiro.email_dias": {
+    descricao: "Quantos dias para trás a leitura da caixa de cobranças olha (e-mails já lidos não são lidos de novo).",
+    schema: z.number().int().min(1).max(90),
+    padrao: 45,
   },
   "financeiro.medx_subgrupo_id": {
     descricao: "Subgrupo financeiro do MedX usado no lançamento das despesas pagas (C4). Vazio = sem subgrupo.",
