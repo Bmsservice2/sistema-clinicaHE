@@ -19,7 +19,8 @@
     "roteiro:md": "tsx scripts/roteiro-md.ts",
     "demo": "node dist/server/scripts/demo.js",
     "ia:teste": "node dist/server/scripts/ia-teste.js",
-    "backup:conferir": "node dist/server/scripts/backup-conferir.js"
+    "backup:conferir": "node dist/server/scripts/backup-conferir.js",
+    "producao:conferir": "node dist/server/scripts/producao-conferir.js"
   },
   "repository": {
     "type": "git",

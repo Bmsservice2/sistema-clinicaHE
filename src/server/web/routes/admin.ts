@@ -1,3 +1,4 @@
+import { prontidao } from "../../services/prontidao.js";
 import { and, count, desc, eq, gte, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
@@ -119,6 +120,9 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
   });
 
   // ───────────── integrações e LGPD (S12) ─────────────
+
+  /** Prontidão para a produção (22/12): o que falta para ligar a Fundação no número real. */
+  app.get("/api/integracoes/prontidao", { preHandler: exigir("integracoes:ler") }, async () => prontidao(db, env));
 
   app.get("/api/integracoes", { preHandler: exigir("integracoes:ler") }, async () => {
     const desde = new Date(Date.now() - 30 * 86400_000);

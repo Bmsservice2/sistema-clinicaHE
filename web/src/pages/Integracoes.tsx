@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Titular } from "./Titular";
 import { api, dataHora } from "../api";
 
@@ -69,6 +70,52 @@ function situacao(c?: Conector): [string, string, string] {
   return ["Aguardando checagem", "p-cinza", "#b9a98f"];
 }
 
+interface ItemProntidao {
+  grupo: string;
+  item: string;
+  situacao: "ok" | "falta" | "aviso";
+  detalhe: string;
+}
+
+/** Prontidão para a produção (22/12): o que ainda impede ligar a Fundação no número real. */
+function Prontidao() {
+  const q = useQuery({ queryKey: ["prontidao"], queryFn: () => api<{ itens: ItemProntidao[]; faltas: number; avisos: number }>("/api/integracoes/prontidao"), refetchInterval: 60_000 });
+  const [aberto, setAberto] = useState(false);
+  if (!q.data) return null;
+  const { itens, faltas, avisos } = q.data;
+  const pendentes = itens.filter((i) => i.situacao !== "ok");
+  const mostrar = aberto ? itens : pendentes.filter((i) => i.situacao === "falta");
+  const cor = { ok: "p-verde", falta: "p-vermelho", aviso: "p-amarelo" } as const;
+  const rotulo = { ok: "ok", falta: "falta", aviso: "aviso" } as const;
+  return (
+    <div className="cartao" style={{ marginBottom: 14 }}>
+      <h3 style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        Prontidão para a produção (22/12)
+        <span className={`pilula ${faltas ? "p-vermelho" : "p-verde"}`}>{faltas ? `${faltas} impedem a virada` : "pronto para a virada"}</span>
+        {avisos > 0 && <span className="pilula p-amarelo">{avisos} avisos</span>}
+      </h3>
+      {mostrar.length === 0 ? (
+        <div className="mudo">Nada impede a virada.</div>
+      ) : (
+        mostrar.map((i) => (
+          <div className="linha-kv" key={i.grupo + i.item}>
+            <span>
+              {i.item}
+              <div className="mudo" style={{ fontSize: 12 }}>
+                {i.grupo} · {i.detalhe}
+              </div>
+            </span>
+            <span className={`pilula ${cor[i.situacao]}`}>{rotulo[i.situacao]}</span>
+          </div>
+        ))
+      )}
+      <button className="link" style={{ fontSize: 12, marginTop: 8 }} aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
+        {aberto ? "Mostrar só o que falta" : `Ver todos os ${itens.length} itens`}
+      </button>
+    </div>
+  );
+}
+
 export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["integracoes"], queryFn: () => api<Dados>("/api/integracoes"), refetchInterval: 30_000 });
@@ -103,6 +150,8 @@ export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
           </button>
         </div>
       </div>
+
+      <Prontidao />
 
       <div className="cartao" style={{ marginBottom: 14 }}>
         <h3>Travas de saída deste ambiente</h3>
