@@ -44,7 +44,7 @@ export const NOVIDADES: Novidade[] = [
     titulo: "Design novo e logo oficial",
     paraQue: "Deixar o painel com a identidade da Clínica HE e mais fácil de ler.",
     comoFunciona:
-      "Menu lateral compacto (cabe na tela sem rolar; Regras, Usuários, Auditoria e Sair ficam nos ícones do rodapé), títulos em serifa, cartões de números, tabelas com cabeçalho bege e etiquetas coloridas. Funciona do celular ao monitor grande.",
+      "Menu lateral enxuto que cabe na tela sem barra de rolagem, logo oficial, títulos em serifa, cartões de números, tabelas com cabeçalho bege e etiquetas coloridas. Funciona do celular ao monitor grande.",
   },
   {
     id: "2026-12-11-fixas",

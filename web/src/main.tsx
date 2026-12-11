@@ -102,23 +102,36 @@ function Painel({ eu }: { eu: Eu }) {
               {cont[t.chave] ? <i className="nav-contador">{cont[t.chave]}</i> : null}
             </NavLink>
           ))}
+          {CONFIG.some((c) => pode(c.perm)) && <div className="nav-sep">Configuração</div>}
+          {CONFIG.filter((c) => pode(c.perm)).map((c) => (
+            <NavLink key={c.chave} to={`/${c.chave}`} className={({ isActive }) => `nav-item ${isActive ? "ativo" : ""}`}>
+              <Icone nome={c.icone} />
+              <span>{c.titulo}</span>
+            </NavLink>
+          ))}
         </div>
-        <div className="lateral-rodape">
-          <div className="nav-config" aria-label="Configuração e sair">
-            {CONFIG.filter((c) => pode(c.perm)).map((c) => (
-              <NavLink key={c.chave} to={`/${c.chave}`} className={({ isActive }) => `nav-icone ${isActive ? "ativo" : ""}`} title={c.titulo} aria-label={c.titulo}>
-                <Icone nome={c.icone} tamanho={18} />
-              </NavLink>
-            ))}
-            <button className="nav-icone sair" onClick={sair} title="Sair" aria-label="Sair">
-              <Icone nome="sair" tamanho={18} />
-            </button>
-          </div>
-          <div className={`lateral-medx ${menu.data?.medx?.ok && minMedx != null && minMedx <= 30 ? "ok" : ""}`} title="Última leitura do MedX">
-            <i />
-            {menu.data?.medx ? (menu.data.medx.ok && minMedx != null && minMedx <= 30 ? "MedX sincronizado" : "MedX desatualizado") : "MedX aguardando"}
-            {minMedx != null && <span>{minMedx < 1 ? "agora" : minMedx < 60 ? `${minMedx} min` : `${Math.round(minMedx / 60)} h`}</span>}
-          </div>
+        <div className={`lateral-cartao ${menu.data?.medx?.ok && minMedx != null && minMedx <= 30 ? "ok" : ""}`}>
+          <b>{menu.data?.medx ? (menu.data.medx.ok && minMedx != null && minMedx <= 30 ? "MedX sincronizado" : "MedX desatualizado") : "MedX aguardando"}</b>
+          <span>{minMedx != null ? (minMedx < 1 ? "agora" : minMedx < 60 ? `há ${minMedx} min` : `há ${Math.round(minMedx / 60)} h`) : "1ª sincronização pendente"}</span>
+          {eu.telas.some((t) => t.chave === "agenda") ? (
+            <Link className="botao primario" to="/agenda">
+              Ver agenda
+            </Link>
+          ) : (
+            <Link className="botao primario" to={inicial}>
+              Ver fila
+            </Link>
+          )}
+        </div>
+        <div className="lateral-usuario">
+          <span className="avatar">{iniciais(eu.nome)}</span>
+          <span>
+            <b>{eu.nome}</b>
+            <small>{NOMES_PERFIL[eu.perfil]}</small>
+          </span>
+          <button className="botao-icone" onClick={sair} aria-label="Sair" title="Sair">
+            <Icone nome="sair" tamanho={18} />
+          </button>
         </div>
       </nav>
       <main className="conteudo" key={loc.pathname}>

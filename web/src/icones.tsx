@@ -39,11 +39,11 @@ export function Marca({ compacta = false }: { compacta?: boolean }) {
   // Logo oficial da Clínica HE (símbolo em espiral com o rosto), em public/.
   return (
     <div className="marca">
-      <img src="/simbolo-clinica-he.png" alt={compacta ? "Clínica HE" : ""} width={compacta ? 30 : 40} height={compacta ? 30 : 40} />
+      <img src="/simbolo-clinica-he.png" alt={compacta ? "Clínica HE" : ""} width={compacta ? 30 : 46} height={compacta ? 30 : 46} />
       {!compacta && (
-        <span title="Instituto de metabologia, performance humana e medicina integrativa">
+        <span>
           <b>CLÍNICA HE</b>
-          <small>PERFORMANCE</small>
+          <small>Instituto de metabologia, performance humana e medicina integrativa</small>
         </span>
       )}
     </div>
