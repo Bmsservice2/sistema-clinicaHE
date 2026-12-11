@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-11-vidro",
+    data: "2026-12-11",
+    titulo: "Visual mais leve: blocos em vidro",
+    paraQue: "Deixar as telas mais claras e destacar o que pede ação.",
+    comoFunciona:
+      "O fundo das telas ganhou um degradê bege suave. Os blocos (indicadores, listas, colunas da agenda) ficaram em branco translúcido, e os cartões de dentro deles, como os itens da fila e os pacientes do quadro do sinal, em branco vivo com sombra leve. A marca no menu passou a \"Clínica HE · Performance humana\".",
+  },
+  {
     id: "2026-12-11-perfil",
     data: "2026-12-11",
     titulo: "Meu perfil e foto",
