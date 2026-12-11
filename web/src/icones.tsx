@@ -42,8 +42,8 @@ export function Marca({ compacta = false }: { compacta?: boolean }) {
       <img src="/simbolo-clinica-he.png" alt={compacta ? "Clínica HE" : ""} width={compacta ? 30 : 54} height={compacta ? 30 : 54} />
       {!compacta && (
         <span>
-          <b>CLÍNICA HE</b>
-          <small>Instituto de metabologia, performance humana e medicina integrativa</small>
+          <b>Clínica HE</b>
+          <small>Performance humana</small>
         </span>
       )}
     </div>

@@ -77,8 +77,8 @@ code { background: var(--bege); border-radius: 6px; padding: 1px 6px; font-size:
 .marca { display: flex; align-items: center; gap: 12px; padding: 0 6px 18px; margin-bottom: 12px; border-bottom: 1px solid rgba(226, 191, 124, 0.16); }
 .marca img { flex: none; display: block; }
 .marca span { display: flex; flex-direction: column; line-height: 1; min-width: 0; }
-.marca b { font-family: var(--fonte-marca); font-size: 25px; font-weight: 700; color: #e6cfa6; letter-spacing: 0.01em; }
-.marca small { font-style: normal; font-size: 10px; line-height: 1.35; letter-spacing: 0.01em; color: #c9ad80; margin-top: 5px; }
+.marca b { font-family: var(--fonte-titulo); font-size: 25px; font-weight: 600; color: #ecd6ad; letter-spacing: 0.02em; white-space: nowrap; }
+.marca small { font-style: normal; font-size: 9.5px; line-height: 1.2; letter-spacing: 0.26em; text-transform: uppercase; color: #bfa27a; margin-top: 7px; white-space: nowrap; }
 .nav-lista { display: flex; flex-direction: column; gap: 3px; }
 .nav-item { display: flex; align-items: center; gap: 12px; padding: 5px 8px; border-radius: 13px; border: 1px solid transparent; color: #efe4d3; font-size: 15px; font-weight: 400; }
 .nav-item svg { color: #e9dcc7; flex: none; box-sizing: content-box; padding: 7px; border: 1px solid rgba(255, 240, 215, 0.16); border-radius: 10px; width: 18px; height: 18px; }

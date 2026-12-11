@@ -19,3 +19,32 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=high
+
+  # Deploy automático na VPS (Coolify): só depois que a verificação passa, e só em push na main.
+  # Segredos do repositório (Settings › Secrets and variables › Actions), colados direto no GitHub:
+  #   COOLIFY_TOKEN   — token de API do Coolify com permissão "deploy" (Keys & Tokens › API tokens)
+  #   COOLIFY_WEBHOOK — o "Deploy Webhook" de cada recurso (web e worker), um por linha
+  #                     (recurso › Webhooks no Coolify)
+  # Sem os segredos, o passo só avisa e não falha.
+  deploy:
+    needs: verificar
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy-producao
+    steps:
+      - name: Publicar no Coolify
+        env:
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
+        run: |
+          if [ -z "$COOLIFY_TOKEN" ] || [ -z "$COOLIFY_WEBHOOK" ]; then
+            echo "::warning::Deploy automático desligado: faltam os segredos COOLIFY_TOKEN e COOLIFY_WEBHOOK."
+            exit 0
+          fi
+          printf '%s\n' "$COOLIFY_WEBHOOK" | while IFS= read -r url; do
+            url=$(printf '%s' "$url" | tr -d '[:space:]')
+            [ -z "$url" ] && continue
+            echo "Pedindo deploy de um recurso…"
+            curl -fsS --retry 3 --retry-delay 5 -H "Authorization: Bearer $COOLIFY_TOKEN" "$url" > /dev/null
+          done
+          echo "Deploy pedido. O Coolify publica em alguns minutos."
