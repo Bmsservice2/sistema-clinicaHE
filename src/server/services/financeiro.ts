@@ -42,6 +42,8 @@ async function registrarIa(db: Db, finalidade: string, u: UsoIa | null, erro?: s
     modelo: u?.modelo ?? "?",
     tokensEntrada: u?.tokensEntrada,
     tokensSaida: u?.tokensSaida,
+    tokensCacheLidos: u?.tokensCacheLidos,
+    tokensCacheGravados: u?.tokensCacheGravados,
     custoUsd: u ? String(u.custoUsd) : null,
     duracaoMs: u?.duracaoMs,
     stopReason: u?.stopReason,

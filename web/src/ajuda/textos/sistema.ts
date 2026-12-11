@@ -515,4 +515,16 @@ export const sistema = {
     paraQue: "Lista dos ensaios já feitos, com data, tempo total, quem registrou e o que travou.",
     comoUsar: ["Compare os tempos para ver se a equipe está ficando mais rápida."],
   },
+  "sistema.integracoes.usoIa": {
+    titulo: "Uso da IA no mês",
+    paraQue:
+      "Mostra quanto a inteligência artificial (Claude) já gastou neste mês e quanto falta para o limite, como a barra de uso do ChatGPT.",
+    comoUsar: [
+      "A parte cheia da barra é o que já foi gasto de verdade: a soma de cada chamada feita à IA, pelo preço oficial dos tokens usados.",
+      "A parte listrada é a estimativa até o fim do mês: a média gasta por dia até agora multiplicada pelos dias do mês. É uma previsão, não um gasto.",
+      "Ao chegar no limite do mês (ou no do dia), a IA pausa sozinha e o painel continua funcionando sem ela. O limite do mês volta a zerar no dia 1º.",
+      "Os limites ficam na Base de regras: \"ia.limite_mensal_usd\" (mês) e \"ia.limite_diario_usd\" (dia).",
+    ],
+    dica: "O valor é em dólar, como a Anthropic cobra. A fatura pode ter impostos e a conversão do cartão, que não entram aqui.",
+  },
 } satisfies Record<`sistema.${string}`, TextoAjuda>;

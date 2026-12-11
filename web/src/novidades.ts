@@ -14,6 +14,15 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-11-uso-ia",
+    data: "2026-12-11",
+    titulo: "Barra de uso da IA no mês",
+    tela: "/integracoes",
+    paraQue: "Acompanhar quanto a IA já gastou no mês e quanto falta para o limite, como a barra de uso do ChatGPT.",
+    comoFunciona:
+      "Em Integrações, a barra mostra o gasto real do mês (a soma de cada chamada, pelo preço oficial dos tokens), o limite mensal e, listrada, a estimativa até o fim do mês no ritmo atual. Mostra também o gasto de hoje, os tokens usados e para que a IA foi usada. Ao chegar no limite, a IA pausa sozinha até o dia 1º e o painel segue funcionando. O limite mensal fica na Base de regras (ia.limite_mensal_usd), começando em US$ 100.",
+  },
+  {
     id: "2026-12-11-contas-admin",
     data: "2026-12-11",
     titulo: "Contas de administrador iguais, 2FA por conta e lista em ordem",

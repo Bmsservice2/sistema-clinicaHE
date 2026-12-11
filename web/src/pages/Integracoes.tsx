@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Titular } from "./Titular";
 import { api, dataHora } from "../api";
 import { Ajuda } from "../ajuda/Ajuda";
+import { UsoIa } from "../usoIa";
 
 interface Conector {
   conector: string;
@@ -206,6 +207,7 @@ export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
 
       {pode("usuarios:gerir") && <Demonstracao />}
       <Prontidao />
+      <UsoIa />
 
       <div className="cartao" style={{ marginBottom: 14 }}>
         <h3>

@@ -68,19 +68,21 @@ export interface UsoIa {
   stopReason: string | null;
 }
 
-// US$ por milhão de tokens (tabela oficial conferida em 09/12/2026). Cache: gravar 1,25×, ler 0,1×.
-const PRECOS: Record<string, { entrada: number; saida: number }> = {
-  "claude-sonnet-5-5": { entrada: 2, saida: 10 },
-  "claude-haiku-4-5": { entrada: 1, saida: 5 },
-  "claude-opus-5-5": { entrada: 4, saida: 20 },
+// US$ por milhão de tokens: tabela oficial da Anthropic (conferida em 11/12/2026).
+// Gravar no cache custa 1,25× a entrada (cache de 5 min); ler do cache tem preço próprio por modelo.
+const PRECOS: Record<string, { entrada: number; saida: number; cacheLido: number }> = {
+  "claude-sonnet-5-5": { entrada: 2, saida: 10, cacheLido: 0.1 },
+  "claude-haiku-4-5": { entrada: 1, saida: 5, cacheLido: 0.1 },
+  "claude-opus-5-5": { entrada: 4, saida: 20, cacheLido: 0.2 },
+  "claude-fable-5-2": { entrada: 8, saida: 40, cacheLido: 0.2 },
 };
 
-/** Custo em US$ de uma chamada (pura). Modelo fora da tabela conta pelo preço do Opus, para não subestimar. */
+/** Custo em US$ de uma chamada (pura). Modelo fora da tabela conta pelo preço do Fable 5.2 (o mais caro), para não subestimar. */
 export function custoUsd(modelo: string, u: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }) {
-  const p = PRECOS[modelo] ?? PRECOS["claude-opus-5-5"]!;
+  const p = PRECOS[modelo] ?? PRECOS["claude-fable-5-2"]!;
   const lidos = u.cache_read_input_tokens ?? 0;
   const gravados = u.cache_creation_input_tokens ?? 0;
-  return Number(((u.input_tokens * p.entrada + gravados * p.entrada * 1.25 + lidos * p.entrada * 0.1 + u.output_tokens * p.saida) / 1e6).toFixed(6));
+  return Number(((u.input_tokens * p.entrada + gravados * p.entrada * 1.25 + lidos * p.cacheLido + u.output_tokens * p.saida) / 1e6).toFixed(6));
 }
 
 function uso(modelo: string, u: Anthropic.Messages.Usage | Anthropic.Beta.Messages.BetaUsage, inicio: number, stop: string | null): UsoIa {
@@ -105,13 +107,18 @@ export class IaRecusou extends Error {
   }
 }
 
-/** O gasto do dia já chegou no limite da regra ia.limite_diario_usd: a chamada nem sai. */
+/** O gasto do dia (ia.limite_diario_usd) ou do mês (ia.limite_mensal_usd) já chegou no limite: a chamada nem sai. */
 export class IaSemOrcamento extends Error {
   constructor(
     public gastoUsd: number,
     public limiteUsd: number,
+    public periodo: "dia" | "mes" = "dia",
   ) {
-    super(`Limite diário da IA atingido (US$ ${gastoUsd.toFixed(2)} de US$ ${limiteUsd.toFixed(2)}). Volta amanhã ou a direção aumenta a regra ia.limite_diario_usd.`);
+    super(
+      periodo === "mes"
+        ? `Limite mensal da IA atingido (US$ ${gastoUsd.toFixed(2)} de US$ ${limiteUsd.toFixed(2)}). Volta no dia 1º ou a direção aumenta a regra ia.limite_mensal_usd.`
+        : `Limite diário da IA atingido (US$ ${gastoUsd.toFixed(2)} de US$ ${limiteUsd.toFixed(2)}). Volta amanhã ou a direção aumenta a regra ia.limite_diario_usd.`,
+    );
     this.name = "IaSemOrcamento";
   }
 }

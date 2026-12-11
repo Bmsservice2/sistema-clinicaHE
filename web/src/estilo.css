@@ -570,3 +570,11 @@ button.link { background: none; border: 0; padding: 0; color: var(--ouro); curso
 }
 .barra-topo > .ajuda-botao:hover, .barra-topo > .ajuda-botao.aberta,
 .topo .acoes > .botao + .ajuda-botao:hover, .topo .acoes > .botao + .ajuda-botao.aberta { background: var(--ouro); }
+/* Barra de uso da IA (Integrações) */
+.uso-linha { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.uso-linha b { font-size: 17px; }
+.uso-barra { position: relative; height: 12px; border-radius: 999px; background: rgba(168, 122, 53, 0.12); overflow: hidden; }
+.uso-cheio { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; transition: width 0.4s ease; }
+.uso-previsto { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, rgba(168, 122, 53, 0.28) 0 6px, rgba(168, 122, 53, 0.1) 6px 12px); }
+.uso-legenda { font-size: 13.5px; color: var(--mudo); margin-top: 6px; }
+.uso-detalhe { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13.5px; color: var(--mudo); margin-top: 14px; }

@@ -19,6 +19,7 @@ import { tokenAleatorio } from "../../lib/crypto.js";
 import { FILAS } from "../../queue/fila.js";
 import { acoesPorPalavras, descreverAcao } from "../../auditoria-descricoes.js";
 import { DEFINICOES, gravarRegra, listarRegras } from "../../services/regras.js";
+import { gastoIaHoje, usoIaMes } from "../../services/iaOrcamento.js";
 import { carregarDemo, limparDemo } from "../../services/demo.js";
 import { anonimizar, dadosDoTitular, ErroTitular, pararContato } from "../../services/titular.js";
 import { atorDe, exigir, type Contexto } from "../contexto.js";
@@ -232,6 +233,9 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
   /** Prontidão para a produção (22/12): o que falta para ligar a Fundação no número real. */
   app.get("/api/integracoes/prontidao", { preHandler: exigir("integracoes:ler") }, async () => prontidao(db, env));
 
+  /** Barra de uso da IA: gasto real do mês (somado das chamadas), limite mensal e estimativa. */
+  app.get("/api/ia/uso", { preHandler: exigir("integracoes:ler") }, async () => usoIaMes(db));
+
   app.get("/api/integracoes", { preHandler: exigir("integracoes:ler") }, async () => {
     const desde = new Date(Date.now() - 30 * 86400_000);
     const hoje = new Date(new Date().toLocaleDateString("en-CA", { timeZone: env.TZ_CLINICA }) + "T00:00:00-03:00");
@@ -259,7 +263,7 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
       excecoes: abertas,
       lgpd: {
         chamadasIaHoje: iaHoje[0]?.chamadas ?? 0,
-        custoIaHojeUsd: Number(iaHoje[0]?.custo ?? 0),
+        custoIaHojeUsd: await gastoIaHoje(db),
         optOuts30d: optOuts[0]?.n ?? 0,
         usuariosAtivos: usuariosAtivos[0]?.total ?? 0,
         usuariosCom2fa: usuariosAtivos[0]?.com2fa ?? 0,

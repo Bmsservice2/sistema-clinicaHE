@@ -157,6 +157,11 @@ export const DEFINICOES = {
     schema: z.number().min(0).max(1000),
     padrao: 5,
   },
+  "ia.limite_mensal_usd": {
+    descricao: "Teto de gasto com a Claude API no mês (US$, somado em ia_chamadas, mês de São Paulo). É o limite da barra de uso da IA. Ao chegar nele as chamadas param até o dia 1º do mês seguinte e o painel segue sem IA. 0 = IA pausada.",
+    schema: z.number().min(0).max(10000),
+    padrao: 100,
+  },
   "voz.dr_joao": {
     descricao: "Como a clínica fala: tom, acolhimento, o que dizer na 1ª conversa. Aprovado pelo Dr. João (03/12).",
     schema: z.string().max(20_000),
