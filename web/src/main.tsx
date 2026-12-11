@@ -7,6 +7,7 @@ import "./estilo.css";
 import { Icone, Marca } from "./icones";
 import { Atualizar, Novidades, Sino } from "./topo";
 import { Avatar } from "./avatar";
+import { Ajuda } from "./ajuda/Ajuda";
 import { Agenda } from "./pages/Agenda";
 import { Aplicacoes } from "./pages/Aplicacoes";
 import { Auditoria } from "./pages/Auditoria";
@@ -106,7 +107,9 @@ function Painel({ eu }: { eu: Eu }) {
           ))}
         </div>
         <div className="lateral-cartao">
-          <b>{menu.data?.medx ? (menu.data.medx.ok && minMedx != null && minMedx <= 30 ? "MedX sincronizado" : "MedX desatualizado") : "MedX aguardando"}</b>
+          <b>{menu.data?.medx ? (menu.data.medx.ok && minMedx != null && minMedx <= 30 ? "MedX sincronizado" : "MedX desatualizado") : "MedX aguardando"}
+            <Ajuda id="geral.medx" claro />
+          </b>
           <span>{minMedx != null ? (minMedx < 1 ? "agora" : minMedx < 60 ? `há ${minMedx} min` : `há ${Math.round(minMedx / 60)} h`) : "1ª sincronização pendente"}</span>
           {eu.telas.some((t) => t.chave === "agenda") ? (
             <button type="button" className="botao primario" onClick={() => navegar("/agenda")}>
@@ -139,9 +142,12 @@ function Painel({ eu }: { eu: Eu }) {
               <Icone nome="busca" tamanho={18} />
             </button>
           </form>
+          <Ajuda id="geral.busca" />
           <Atualizar rota={loc.pathname} />
-          <Novidades />
+          <Novidades key={eu.id} vistaDaConta={eu.novidadeVista} />
+          <Ajuda id="geral.novidades" />
           <Sino contadores={cont} />
+          <Ajuda id="geral.avisos" />
           <div className="usuario-topo">
             <button onClick={() => setMenuUsuario(!menuUsuario)} aria-expanded={menuUsuario}>
               <Avatar eu={eu} />

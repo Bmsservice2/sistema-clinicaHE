@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
 
 interface ItemLista {
@@ -177,6 +178,7 @@ export function Conversas({ pode }: { pode: (p: string) => boolean }) {
                 {r}
               </button>
             ))}
+            <Ajuda id="atendimento.conversas.filtros" />
           </div>
         </div>
         <div className="caixa-itens">
@@ -214,7 +216,9 @@ export function Conversas({ pode }: { pode: (p: string) => boolean }) {
         <ConversaAberta key={selecionada} id={selecionada} pode={pode} voltar={() => abrir(null)} />
       ) : (
         <section className="caixa-vazia">
-          <div className="vazio">Escolha uma conversa à esquerda.</div>
+          <div className="vazio">
+            Escolha uma conversa à esquerda. <Ajuda id="atendimento.conversas" />
+          </div>
         </section>
       )}
     </div>
@@ -312,6 +316,7 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
           </div>
           <div className="conversa-topo-acoes">
             <Janela ate={c.janelaAte} />
+            <Ajuda id="atendimento.conversas.janela" />
             {c.optOut && <span className="pilula p-cinza">Pediu para não receber mensagens</span>}
             <button className="botao so-estreito" onClick={() => setLateral(!lateral)}>
               Ficha
@@ -336,6 +341,7 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
                   IA classificou: <b>{cl[0].toLowerCase()}</b>
                   {c.classificacaoDetalhe?.objecao && ` · ${OBJECOES[c.classificacaoDetalhe.objecao] ?? c.classificacaoDetalhe.objecao}`}
                   {c.classificacaoDetalhe?.urgente && <b style={{ color: "var(--vermelho)" }}> · urgente</b>}
+                  <Ajuda id="atendimento.conversas.classificacao" />
                 </div>
               )}
             </div>
@@ -366,6 +372,7 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
                       {t}
                     </span>
                   ))}
+                  <Ajuda id="atendimento.conversas.rascunho" />
                 </div>
               )}
               {comRascunho && d.rascunho!.baseUsada?.encaminharDrJoao && (
@@ -374,6 +381,7 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
                   <button className="botao" onClick={() => acao.mutate({ rota: "fila", corpo: { fila: "clinico" } })}>
                     Encaminhar
                   </button>
+                  <Ajuda id="atendimento.conversas.sugereEncaminhar" />
                 </div>
               )}
               <textarea
@@ -406,19 +414,25 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
                 <button className="botao primario" disabled={!texto.trim() || enviar.isPending} onClick={() => enviar.mutate()}>
                   {enviar.isPending ? "Enviando…" : comRascunho ? (editado ? "Enviar editado" : "Enviar como está") : "Enviar"}
                 </button>
+                <Ajuda id="atendimento.conversas.enviar" />
                 {comRascunho ? (
                   <>
                     <button className="botao" disabled={gerar.isPending} onClick={() => setInstrucao("")}>
                       {gerar.isPending ? "Gerando…" : "Outra versão"}
                     </button>
+                    <Ajuda id="atendimento.conversas.outraVersao" />
                     <button className="botao perigo" onClick={() => descartar.mutate(d.rascunho!.id)}>
                       Descartar
                     </button>
+                    <Ajuda id="atendimento.conversas.descartar" />
                   </>
                 ) : (
-                  <button className="botao" disabled={gerar.isPending} onClick={() => gerar.mutate(null)}>
-                    {gerar.isPending ? "A IA está escrevendo…" : "✦ Gerar rascunho"}
-                  </button>
+                  <>
+                    <button className="botao" disabled={gerar.isPending} onClick={() => gerar.mutate(null)}>
+                      {gerar.isPending ? "A IA está escrevendo…" : "✦ Gerar rascunho"}
+                    </button>
+                    <Ajuda id="atendimento.conversas.gerarRascunho" />
+                  </>
                 )}
                 <span className="mudo" style={{ fontSize: 12, marginLeft: "auto" }}>
                   Nada sai sem o seu clique.
@@ -434,7 +448,9 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
           Fechar ficha
         </button>
         <div className="lateral-bloco">
-          <h3>Paciente</h3>
+          <h3>
+            Paciente <Ajuda id="atendimento.conversas.paciente" />
+          </h3>
           {d.paciente ? (
             <>
               <div className="linha-kv">
@@ -460,13 +476,17 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
         </div>
 
         <div className="lateral-bloco">
-          <h3>Primeiro contato</h3>
+          <h3>
+            Primeiro contato <Ajuda id="atendimento.conversas.primeiroContato" />
+          </h3>
           <div className="linha-kv">
             <span>Desde</span>
             <b>{c.primeiroContatoEm ? dataHora(c.primeiroContatoEm) : "—"}</b>
           </div>
           <div className="linha-kv" style={{ alignItems: "center" }}>
-            <span>Origem</span>
+            <span>
+              Origem <Ajuda id="atendimento.conversas.origem" />
+            </span>
             {pode("conversas:responder") ? (
               <select
                 aria-label="Origem do contato"
@@ -499,7 +519,9 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
         </div>
 
         <div className="lateral-bloco">
-          <h3>Consultas</h3>
+          <h3>
+            Consultas <Ajuda id="atendimento.conversas.consultas" />
+          </h3>
           <div className="linha-kv">
             <span>Próxima</span>
             <b>{d.lateral.proximaConsulta ? dataHora(d.lateral.proximaConsulta.inicio) : "—"}</b>
@@ -525,6 +547,7 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
                   Remarcar
                 </Link>
               )}
+              {d.lateral.proximaConsulta && pode("agenda:gravar") && <Ajuda id="atendimento.conversas.remarcar" />}
               {pode("agenda:ler") && (
                 <button
                   className="botao"
@@ -538,12 +561,15 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
                   Lista de espera
                 </button>
               )}
+              {pode("agenda:ler") && <Ajuda id="atendimento.conversas.espera" />}
             </div>
           )}
         </div>
 
         <div className="lateral-bloco">
-          <h3>Sinal</h3>
+          <h3>
+            Sinal <Ajuda id="atendimento.conversas.sinal" />
+          </h3>
           {pode("cobranca:criar") && !d.lateral.cobrancas.some((s) => s.status === "aguardando" || s.status === "criada") && (
             <Link className="botao" style={{ width: "100%", marginBottom: 6 }} to={`/agenda?c=${c.id}`}>
               Agendar e cobrar sinal
@@ -564,7 +590,9 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
         </div>
 
         <div className="lateral-bloco">
-          <h3>Consentimento</h3>
+          <h3>
+            Consentimento <Ajuda id="atendimento.conversas.consentimento" />
+          </h3>
           {d.lateral.consentimentos.length === 0 ? (
             <div className="mudo">Nada registrado.</div>
           ) : (
@@ -587,7 +615,9 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
         </div>
 
         <div className="lateral-bloco">
-          <h3>Reabordagem e aplicações</h3>
+          <h3>
+            Reabordagem e aplicações <Ajuda id="atendimento.conversas.reabordagem" />
+          </h3>
           <div className="linha-kv">
             <span>Reabordagem</span>
             <b>{d.lateral.reabordagem ? `${d.lateral.reabordagem.passo + 1} de ${d.lateral.reabordagem.totalPassos}` : "—"}</b>
@@ -613,7 +643,9 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
 
         {pode("conversas:responder") && (
           <div className="lateral-bloco">
-            <h3>Encaminhar</h3>
+            <h3>
+              Encaminhar <Ajuda id="atendimento.conversas.encaminhar" />
+            </h3>
             <select
               aria-label="Mover para a fila"
               value={c.fila}

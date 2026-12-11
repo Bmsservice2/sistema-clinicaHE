@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, dataHora } from "../api";
+import { Ajuda } from "../ajuda/Ajuda";
 
 interface Regra {
   chave: string;
@@ -177,7 +178,9 @@ export function Regras({ pode }: { pode: (p: string) => boolean }) {
     <>
       <div className="topo">
         <div>
-          <h1>Base de regras</h1>
+          <h1>
+            Base de regras <Ajuda id="sistema.regras" />
+          </h1>
           <div className="sub">Sinal, lembretes, vaga, voz do Dr. João e o que a IA pode ver. Toda alteração fica na auditoria.</div>
         </div>
       </div>

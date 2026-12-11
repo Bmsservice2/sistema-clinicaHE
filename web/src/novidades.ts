@@ -14,6 +14,32 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-11-senhas",
+    data: "2026-12-11",
+    titulo: "Senha inicial, redefinir e ver senha (administrador)",
+    tela: "/usuarios",
+    paraQue: "Facilitar a criação de contas e o atendimento a quem esqueceu a senha.",
+    comoFunciona:
+      "Ao criar uma conta, o administrador escolhe a senha inicial (o sistema sugere senhainicial123). No 1º acesso, o sistema pede para a pessoa criar a senha dela. Em cada conta, o administrador pode redefinir a senha (escolhendo uma ou gerando uma aleatória) e ver a senha atual. A senha de um administrador só é vista ou trocada por outro administrador. Por enquanto, novas contas entram só com e-mail e senha, sem o código de 2 etapas.",
+  },
+  {
+    id: "2026-12-11-novidades-conta",
+    data: "2026-12-11",
+    titulo: "Novidades vistas por conta",
+    paraQue: "Cada pessoa vê as suas novidades: o que uma conta já leu não some para as outras.",
+    comoFunciona:
+      "A marcação de \"já vi\" das Novidades agora fica gravada na conta, e não no navegador. Vale em qualquer computador ou celular em que a pessoa entrar.",
+  },
+  {
+    id: "2026-12-11-ajuda",
+    data: "2026-12-11",
+    titulo: "Ajuda \"?\" em todas as telas",
+    tela: "/inicio",
+    paraQue: "Qualquer pessoa, mesmo sem nunca ter usado o sistema, entende o que cada botão faz e como usar.",
+    comoFunciona:
+      "Ao lado de cada botão, aba e funcionalidade há um pequeno \"?\". Clique nele e abre um balão explicando o que é, para que serve e o passo a passo para usar. Para fechar, clique fora do balão ou aperte Esc. Toda funcionalidade nova ou alterada vem com o seu \"?\" já atualizado.",
+  },
+  {
     id: "2026-12-11-auditoria",
     data: "2026-12-11",
     titulo: "Auditoria com busca e registro permanente",

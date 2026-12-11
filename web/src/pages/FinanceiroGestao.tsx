@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
 
 /** Categorias das despesas (as mesmas chaves do servidor: services/categorias.ts). */
@@ -66,7 +67,7 @@ export function GastosPorCategoria() {
   return (
     <div className="cartao">
       <h2 style={{ flexWrap: "wrap" }}>
-        Para onde vai o dinheiro
+        Para onde vai o dinheiro <Ajuda id="financeiro.categorias" />
         <select aria-label="Mês" value={mes} onChange={(e) => setMes(e.target.value)} style={{ marginLeft: "auto", width: "auto" }}>
           {mesesRecentes(12).map((m) => (
             <option key={m} value={m}>
@@ -159,19 +160,19 @@ function FormularioFixa({ inicial, salvar, cancelar }: { inicial: FormFixa; salv
         <label htmlFor="fx-valor">{f.valorVariavel ? "Valor estimado (R$)" : "Valor (R$)"}</label>
         <input id="fx-valor" type="number" step="0.01" min="0" value={f.valor} onChange={(e) => set("valor", e.target.value)} />
         <label style={{ display: "flex", gap: 6, alignItems: "center", fontWeight: 400, fontSize: 13, marginTop: 4 }}>
-          <input type="checkbox" checked={f.valorVariavel} onChange={(e) => set("valorVariavel", e.target.checked)} /> Valor muda todo mês (energia, água…)
+          <input type="checkbox" checked={f.valorVariavel} onChange={(e) => set("valorVariavel", e.target.checked)} /> Valor muda todo mês (energia, água…) <Ajuda id="financeiro.fixas.variavel" />
         </label>
       </div>
       <div className="campo">
-        <label htmlFor="fx-dia">Vence todo dia</label>
+        <label htmlFor="fx-dia">Vence todo dia <Ajuda id="financeiro.fixas.dia" /></label>
         <input id="fx-dia" type="number" min="1" max="31" value={f.diaVencimento} onChange={(e) => set("diaVencimento", e.target.value)} />
       </div>
       <div className="campo">
-        <label htmlFor="fx-cat">Categoria</label>
+        <label htmlFor="fx-cat">Categoria <Ajuda id="financeiro.campo.categoria" /></label>
         <SeletorCategoria id="fx-cat" valor={f.categoria} mudar={(v) => set("categoria", v)} vazio="Escolha…" />
       </div>
       <div className="campo">
-        <label htmlFor="fx-centro">Centro</label>
+        <label htmlFor="fx-centro">Centro <Ajuda id="financeiro.campo.centro" /></label>
         <select id="fx-centro" value={f.centro} onChange={(e) => set("centro", e.target.value)}>
           <option value="clinica">Clínica</option>
           <option value="socia">Sócia</option>
@@ -234,12 +235,13 @@ export function ContasFixas({ pode, recarregarContas }: { pode: (p: string) => b
   return (
     <div className="cartao">
       <h2 style={{ flexWrap: "wrap" }}>
-        Contas fixas do mês
+        Contas fixas do mês <Ajuda id="financeiro.fixas" />
         {podeEditar && editando !== "nova" && (
           <button className="botao primario" style={{ marginLeft: "auto" }} onClick={() => setEditando("nova")}>
             + Conta fixa
           </button>
         )}
+        {podeEditar && editando !== "nova" && <Ajuda id="financeiro.fixas.nova" />}
       </h2>
       <div className="mudo" style={{ fontSize: 12, marginBottom: 8 }}>
         Entram sozinhas em Contas a pagar {d?.antecedencia ?? 10} dias antes do vencimento (regra ajustável em Regras). Conta de valor variável entra com o valor estimado para revisar; quando o boleto do mês chega pelo e-mail ou é enviado, ele completa essa mesma conta.
@@ -257,8 +259,8 @@ export function ContasFixas({ pode, recarregarContas }: { pode: (p: string) => b
                 <th>Conta</th>
                 <th>Vence</th>
                 <th className="num">Valor</th>
-                <th>Este mês</th>
-                <th />
+                <th>Este mês <Ajuda id="financeiro.fixas.esteMes" /></th>
+                <th>{podeEditar && <Ajuda id="financeiro.fixas.acoes" />}</th>
               </tr>
             </thead>
             <tbody>
@@ -381,9 +383,9 @@ export function PrevisaoCaixa({ pode }: { pode: (p: string) => boolean }) {
   const negativo = d.saldoAtual && d.menorSaldo.saldo < 0;
   return (
     <div className="cartao">
-      <h2>Previsão de caixa · próximos 60 dias</h2>
+      <h2>Previsão de caixa · próximos 60 dias <Ajuda id="financeiro.previsao" /></h2>
       <div className="linha-instrucao" style={{ marginBottom: 10, flexWrap: "wrap" }}>
-        <label htmlFor="saldo-atual" style={{ fontWeight: 600 }}>Saldo em conta hoje (R$)</label>
+        <label htmlFor="saldo-atual" style={{ fontWeight: 600 }}>Saldo em conta hoje (R$) <Ajuda id="financeiro.previsao.saldo" /></label>
         <input id="saldo-atual" type="number" step="0.01" value={saldo} onChange={(e) => setSaldo(e.target.value)} disabled={!pode("financeiro:aprovar")} style={{ flex: "0 0 160px" }} />
         {pode("financeiro:aprovar") && (
           <button className="botao" disabled={saldo === "" || Number(saldo) === d.saldoAtual?.valor} onClick={salvarSaldo}>
@@ -395,23 +397,23 @@ export function PrevisaoCaixa({ pode }: { pode: (p: string) => boolean }) {
       <div className="kpis">
         <div className="kpi">
           <b style={{ whiteSpace: "nowrap" }}>{reais(d.em30.entradas)}</b>
-          <span>entradas previstas em 30 dias</span>
+          <span>entradas previstas em 30 dias <Ajuda id="financeiro.previsao.entradas" /></span>
         </div>
         <div className="kpi">
           <b style={{ whiteSpace: "nowrap" }}>{reais(d.em30.saidas)}</b>
-          <span>saídas previstas em 30 dias</span>
+          <span>saídas previstas em 30 dias <Ajuda id="financeiro.previsao.saidas" /></span>
         </div>
         <div className="kpi">
           <b style={{ whiteSpace: "nowrap" }}>{d.saldoAtual ? reais(d.em30.saldoFinal) : reais(d.em30.entradas - d.em30.saidas)}</b>
-          <span>{d.saldoAtual ? "saldo previsto em 30 dias" : "resultado dos 30 dias"}</span>
+          <span>{d.saldoAtual ? "saldo previsto em 30 dias" : "resultado dos 30 dias"} <Ajuda id="financeiro.previsao.saldoFuturo" /></span>
         </div>
         <div className="kpi">
           <b style={{ whiteSpace: "nowrap" }}>{d.saldoAtual ? reais(d.em60.saldoFinal) : reais(d.em60.entradas - d.em60.saidas)}</b>
-          <span>{d.saldoAtual ? "saldo previsto em 60 dias" : "resultado dos 60 dias"}</span>
+          <span>{d.saldoAtual ? "saldo previsto em 60 dias" : "resultado dos 60 dias"} <Ajuda id="financeiro.previsao.saldoFuturo" /></span>
         </div>
         <div className={`kpi ${negativo ? "destaque" : ""}`}>
           <b style={{ whiteSpace: "nowrap" }}>{d.saldoAtual ? reais(d.menorSaldo.saldo) : "—"}</b>
-          <span>menor saldo · {dataBr(d.menorSaldo.dia)}</span>
+          <span>menor saldo · {dataBr(d.menorSaldo.dia)} <Ajuda id="financeiro.previsao.menor" /></span>
         </div>
       </div>
       {negativo && <div className="aviso erro" style={{ marginBottom: 8 }}>O saldo previsto fica negativo em {dataBr(d.menorSaldo.dia)}. Antecipe recebimentos ou adie pagamentos.</div>}
@@ -419,7 +421,7 @@ export function PrevisaoCaixa({ pode }: { pode: (p: string) => boolean }) {
         <table className="tabela">
           <thead>
             <tr>
-              <th>Semana</th>
+              <th>Semana <Ajuda id="financeiro.previsao.tabela" /></th>
               <th className="num">A receber no MedX</th>
               <th className="num">Consultas agendadas</th>
               <th className="num">Contas a pagar</th>
@@ -494,7 +496,7 @@ export function FechamentoEResumo({ pode }: { pode: (p: string) => boolean }) {
   return (
     <div className="grade g-objecoes">
       <div className="cartao">
-        <h2>Fechamento do mês para o contador</h2>
+        <h2>Fechamento do mês para o contador <Ajuda id="financeiro.fechamento" /></h2>
         <p className="mudo" style={{ fontSize: 13 }}>
           Um arquivo ZIP com a planilha do mês (contas pagas com categoria, nota, parcela e como foram pagas; resumo por categoria; o que ficou em aberto) e os documentos: o boleto ou a nota de cada conta e o comprovante do pagamento. Anexe o comprovante na própria conta (botão “Anexar comprovante”).
         </p>
@@ -509,10 +511,11 @@ export function FechamentoEResumo({ pode }: { pode: (p: string) => boolean }) {
           <a className="botao primario" href={`/api/financeiro/fechamento?mes=${mes}`} download>
             Baixar fechamento de {mesBr(mes)}
           </a>
+          <Ajuda id="financeiro.fechamento.baixar" />
         </div>
       </div>
       <div className="cartao">
-        <h2>Resumo por e-mail para a direção</h2>
+        <h2>Resumo por e-mail para a direção <Ajuda id="financeiro.resumo" /></h2>
         {!r ? (
           <div className="vazio">Carregando…</div>
         ) : (
@@ -546,11 +549,13 @@ export function FechamentoEResumo({ pode }: { pode: (p: string) => boolean }) {
               <button className="botao" onClick={() => setVerPrevia(!verPrevia)}>
                 {verPrevia ? "Esconder prévia" : "Ver prévia do e-mail"}
               </button>
+              <Ajuda id="financeiro.resumo.previa" />
               {pode("financeiro:aprovar") && r.podeEnviar && (
                 <button className="botao primario" disabled={enviar.isPending} onClick={() => enviar.mutate()}>
                   Enviar agora
                 </button>
               )}
+              {pode("financeiro:aprovar") && r.podeEnviar && <Ajuda id="financeiro.resumo.enviar" />}
             </div>
             {verPrevia && (
               <div style={{ marginTop: 10, border: "1px solid #e6dcc8", borderRadius: 8, padding: 12, background: "#fff" }}>
@@ -628,10 +633,11 @@ export function LancamentoMedx({ pode }: { pode: (p: string) => boolean }) {
   return (
     <div className="cartao">
       <h2 style={{ flexWrap: "wrap" }}>
-        Lançamento das contas pagas no MedX
+        Lançamento das contas pagas no MedX <Ajuda id="financeiro.medx" />
         <button className="botao" style={{ marginLeft: "auto" }} onClick={() => setRecarregar(true)}>
           Ler o MedX de novo
         </button>
+        <Ajuda id="financeiro.medx.reler" />
       </h2>
       <p className="mudo" style={{ fontSize: 13 }}>
         Quando uma conta da clínica é paga, o painel cria a despesa no MedX com a data do pagamento: sai da <b>conta corrente</b> escolhida e entra no <b>subgrupo</b> do plano de contas da categoria (ou no subgrupo padrão). Listas lidas do MedX {d.lidoEm ? `em ${dataHora(d.lidoEm)}` : ""}: {d.contas?.length ?? 0} contas, {d.subgrupos?.length ?? 0} subgrupos; sugestão feita com {d.despesasLidas ?? 0} despesas pagas no MedX nos últimos 90 dias.
@@ -644,11 +650,12 @@ export function LancamentoMedx({ pode }: { pode: (p: string) => boolean }) {
               Usar a sugestão
             </button>
           )}
+          {podeEditar && <Ajuda id="financeiro.medx.sugestao" />}
         </div>
       )}
       <div className="form-conta" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
         <div className="campo">
-          <label htmlFor="mx-conta">Conta corrente (de onde sai o pagamento)</label>
+          <label htmlFor="mx-conta">Conta corrente (de onde sai o pagamento) <Ajuda id="financeiro.medx.conta" /></label>
           <select id="mx-conta" value={conta} disabled={!podeEditar} onChange={(e) => setConta(e.target.value)}>
             <option value="">Padrão do MedX</option>
             {d.contas?.map((c) => (
@@ -661,7 +668,7 @@ export function LancamentoMedx({ pode }: { pode: (p: string) => boolean }) {
           </select>
         </div>
         <div className="campo">
-          <label htmlFor="mx-sub">Subgrupo padrão (categoria sem subgrupo)</label>
+          <label htmlFor="mx-sub">Subgrupo padrão (categoria sem subgrupo) <Ajuda id="financeiro.medx.subgrupo" /></label>
           <select id="mx-sub" value={subgrupo} disabled={!podeEditar} onChange={(e) => setSubgrupo(e.target.value)}>
             <option value="">Sem subgrupo</option>
             {d.subgrupos?.map((s) => (
@@ -673,7 +680,7 @@ export function LancamentoMedx({ pode }: { pode: (p: string) => boolean }) {
           </select>
         </div>
       </div>
-      <div className="rotulo-pequeno" style={{ marginTop: 12 }}>Categoria do painel → subgrupo do MedX</div>
+      <div className="rotulo-pequeno" style={{ marginTop: 12 }}>Categoria do painel → subgrupo do MedX <Ajuda id="financeiro.medx.depara" /></div>
       <table className="tabela">
         <tbody>
           {d.categorias.map((c) => (
@@ -698,6 +705,7 @@ export function LancamentoMedx({ pode }: { pode: (p: string) => boolean }) {
           <button className="botao primario" onClick={salvar}>
             Salvar
           </button>
+          <Ajuda id="financeiro.medx.salvar" />
         </div>
       )}
       <Mensagem msg={msg} />

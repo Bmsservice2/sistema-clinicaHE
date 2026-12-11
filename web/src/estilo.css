@@ -526,3 +526,47 @@ button.link { background: none; border: 0; padding: 0; color: var(--ouro); curso
   border-color: rgba(255, 255, 255, 0.95);
   box-shadow: 0 6px 16px rgba(70, 45, 15, 0.1), 0 1px 2px rgba(70, 45, 15, 0.06);
 }
+
+/* ── Ajuda (?) ── */
+.ajuda-botao {
+  display: inline-grid; place-items: center; flex: none; vertical-align: middle;
+  width: 18px; height: 18px; min-height: 0; margin: 0 0 0 6px; padding: 0;
+  border-radius: 50%; border: 1px solid #cfb68c; background: rgba(255, 255, 255, 0.7);
+  color: var(--ouro-forte); font: 700 11px/1 var(--fonte); letter-spacing: 0; text-transform: none;
+  cursor: pointer; transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.ajuda-botao:hover, .ajuda-botao.aberta { background: var(--ouro); border-color: var(--ouro); color: #fff; }
+.ajuda-botao:focus-visible { outline: 2px solid var(--ouro); outline-offset: 2px; }
+.ajuda-botao.claro { background: transparent; border-color: rgba(226, 191, 124, 0.55); color: var(--ouro-claro); }
+.ajuda-botao.claro:hover, .ajuda-botao.claro.aberta { background: var(--ouro-claro); color: #1d140e; }
+.ajuda-balao {
+  position: fixed; z-index: 90; width: min(340px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto;
+  background: #fff; color: var(--tinta); border: 1px solid var(--linha); border-radius: 16px;
+  box-shadow: 0 18px 44px rgba(40, 25, 10, 0.22); padding: 14px 16px 16px;
+  font: 400 14px/1.5 var(--fonte); text-align: left; letter-spacing: 0; text-transform: none; white-space: normal;
+}
+.ajuda-cabeca { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.ajuda-cabeca b { font-family: var(--fonte-titulo); font-size: 18px; font-weight: 600; line-height: 1.25; }
+.ajuda-fechar { border: 0; background: none; font-size: 22px; line-height: 1; color: var(--mudo); cursor: pointer; padding: 0 2px; }
+.ajuda-fechar:hover { color: var(--tinta); }
+.ajuda-rotulo { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ouro-forte); margin: 10px 0 3px; }
+.ajuda-balao p { margin: 0; }
+.ajuda-balao ol { margin: 0; padding-left: 20px; }
+.ajuda-balao li { margin: 2px 0; }
+.ajuda-dica { margin-top: 12px; padding: 9px 12px; border-radius: 10px; background: #fbf4e8; border: 1px solid #f0e1c6; font-size: 13px; }
+@media (max-width: 640px) {
+  .ajuda-balao { left: 12px !important; right: 12px; bottom: 12px; top: auto !important; width: auto; max-height: 70vh; }
+}
+.abas > .ajuda-botao, .acoes > .ajuda-botao, .topo .acoes .ajuda-botao { align-self: center; }
+/* "?" colado a um botão do cabeçalho: vira um selo no canto do botão e não ocupa espaço,
+   para o topo e as ações de cada tela ficarem com o mesmo tamanho e posição de antes. */
+.barra-topo > .ajuda-botao {
+  position: relative; z-index: 2; align-self: flex-end; background: #fff;
+  margin: 0 -7px -5px -25px; /* gap 14 + sobreposição 11 */
+}
+.topo .acoes > .botao + .ajuda-botao {
+  position: relative; z-index: 2; align-self: flex-start; background: #fff;
+  margin: -6px -7px 0 -19px; /* gap 8 + sobreposição 11 */
+}
+.barra-topo > .ajuda-botao:hover, .barra-topo > .ajuda-botao.aberta,
+.topo .acoes > .botao + .ajuda-botao:hover, .topo .acoes > .botao + .ajuda-botao.aberta { background: var(--ouro); }

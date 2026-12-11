@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { Posvenda } from "./Posvenda";
 import { Link } from "react-router-dom";
+import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
 
 interface Linha {
@@ -71,7 +72,7 @@ export function Reabordagem({ pode }: { pode: (p: string) => boolean }) {
     <>
       <div className="topo">
         <div>
-          <h1>S6 · Reabordagem</h1>
+          <h1>S6 · Reabordagem <Ajuda id="retorno.reabordagem" /></h1>
           <div className="sub">Quem não fechou entra numa cadência. Cada envio passa pela sua aprovação; se o paciente responder, a cadência para.</div>
         </div>
         <div className="acoes">
@@ -81,6 +82,7 @@ export function Reabordagem({ pode }: { pode: (p: string) => boolean }) {
           <button className={`chip ${aba === "posvenda" ? "ativo" : ""}`} onClick={() => setAba("posvenda")}>
             Pós-venda de protocolo
           </button>
+          <Ajuda id="retorno.reabordagem.abas" />
         </div>
       </div>
 
@@ -92,27 +94,27 @@ export function Reabordagem({ pode }: { pode: (p: string) => boolean }) {
       <div className="kpis">
         <div className="kpi">
           <b>{c.emReabordagem ?? 0}</b>
-          <span>em reabordagem</span>
+          <span>em reabordagem <Ajuda id="retorno.reabordagem.kpi.emReabordagem" /></span>
         </div>
         <div className={`kpi ${c.aguardando ? "destaque" : ""}`}>
           <b>{c.aguardando ?? 0}</b>
-          <span>envios aguardando aprovação</span>
+          <span>envios aguardando aprovação <Ajuda id="retorno.reabordagem.kpi.aguardando" /></span>
         </div>
         <div className="kpi">
           <b>{c.responderam ?? 0}</b>
-          <span>responderam · atender na conversa</span>
+          <span>responderam · atender na conversa <Ajuda id="retorno.reabordagem.kpi.responderam" /></span>
         </div>
         <div className="kpi">
           <b>{c.voltaramMes ?? 0}</b>
-          <span>voltaram este mês (sinal ou consulta)</span>
+          <span>voltaram este mês (sinal ou consulta) <Ajuda id="retorno.reabordagem.kpi.voltaram" /></span>
         </div>
         <div className="kpi">
           <b>{c.semRespostaMes ?? 0}</b>
-          <span>sem resposta este mês</span>
+          <span>sem resposta este mês <Ajuda id="retorno.reabordagem.kpi.semResposta" /></span>
         </div>
         <div className="kpi">
           <b>{c.optOutMes ?? 0}</b>
-          <span>pediram para sair este mês</span>
+          <span>pediram para sair este mês <Ajuda id="retorno.reabordagem.kpi.optOut" /></span>
         </div>
       </div>
 
@@ -134,6 +136,7 @@ export function Reabordagem({ pode }: { pode: (p: string) => boolean }) {
             <button className={`chip ${origem === "protocolo" ? "ativo" : ""}`} onClick={() => setOrigem("protocolo")}>
               Protocolo não fechado · {c.protocolo ?? 0}
             </button>
+            <Ajuda id="retorno.reabordagem.filtroOrigem" />
           </div>
           <div className="segmentos" style={{ marginLeft: "auto", width: 230, gridTemplateColumns: "1fr 1fr" }}>
             <button className={situacao === "ativas" ? "ativo" : ""} onClick={() => setSituacao("ativas")}>
@@ -143,6 +146,7 @@ export function Reabordagem({ pode }: { pode: (p: string) => boolean }) {
               Encerradas
             </button>
           </div>
+          <Ajuda id="retorno.reabordagem.filtroSituacao" />
         </div>
         <div className="rolagem">
           {q.isLoading ? (
@@ -157,13 +161,13 @@ export function Reabordagem({ pode }: { pode: (p: string) => boolean }) {
             <table className="tabela">
               <thead>
                 <tr>
-                  <th>Paciente</th>
+                  <th>Paciente <Ajuda id="retorno.reabordagem.lista" /></th>
                   <th>Origem</th>
                   <th>Objeção</th>
-                  <th>Resposta usada</th>
-                  <th>Cadência</th>
+                  <th>Resposta usada <Ajuda id="retorno.reabordagem.respostaUsada" /></th>
+                  <th>Cadência <Ajuda id="retorno.reabordagem.cadencia" /></th>
                   <th>Próximo envio</th>
-                  <th>Situação</th>
+                  <th>Situação <Ajuda id="retorno.reabordagem.situacao" /></th>
                 </tr>
               </thead>
               <tbody>
@@ -236,11 +240,11 @@ function Painel({ linha, modelos, fechar }: { linha: Linha; modelos: Dados["mode
       <div>
         {linha.status === "aguarda_aprovacao" ? (
           <>
-            <div className="rotulo-pequeno">Envio {linha.passo + 1} de {linha.totalPassos} · confira e aprove</div>
+            <div className="rotulo-pequeno">Envio {linha.passo + 1} de {linha.totalPassos} · confira e aprove <Ajuda id="retorno.reabordagem.painel" /></div>
             {linha.janelaAberta && (
               <label style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
                 <input type="checkbox" checked={livre} onChange={(e) => setLivre(e.target.checked)} />
-                Janela de 24 h aberta: escrever texto livre em vez do modelo
+                Janela de 24 h aberta: escrever texto livre em vez do modelo <Ajuda id="retorno.reabordagem.textoLivre" />
               </label>
             )}
             {livre ? (
@@ -250,7 +254,7 @@ function Painel({ linha, modelos, fechar }: { linha: Linha; modelos: Dados["mode
             ) : (
               <>
                 <div className="campo" style={{ marginBottom: 8 }}>
-                  <label htmlFor={`tpl-${linha.id}`}>Modelo</label>
+                  <label htmlFor={`tpl-${linha.id}`}>Modelo <Ajuda id="retorno.reabordagem.modeloEnvio" /></label>
                   <select id={`tpl-${linha.id}`} value={template} onChange={(e) => setTemplate(e.target.value)}>
                     {modelos.map((m) => (
                       <option key={m.nome} value={m.nome}>
@@ -277,15 +281,19 @@ function Painel({ linha, modelos, fechar }: { linha: Linha; modelos: Dados["mode
               >
                 Aprovar envio
               </button>
+              <Ajuda id="retorno.reabordagem.aprovar" />
               <button className="botao" onClick={() => agir.mutate({ rota: "pular" })}>
                 Pular este envio
               </button>
+              <Ajuda id="retorno.reabordagem.pular" />
               <button className="botao" onClick={() => agir.mutate({ rota: "adiar", corpo: { dias: 3 } })}>
                 Adiar 3 dias
               </button>
+              <Ajuda id="retorno.reabordagem.adiar3" />
               <button className="botao perigo" onClick={() => agir.mutate({ rota: "encerrar", corpo: { motivo: "desistiu" } })}>
                 Encerrar
               </button>
+              <Ajuda id="retorno.reabordagem.encerrar" />
             </div>
           </>
         ) : linha.status === "ativa" ? (
@@ -295,12 +303,15 @@ function Painel({ linha, modelos, fechar }: { linha: Linha; modelos: Dados["mode
               <button className="botao" onClick={() => agir.mutate({ rota: "adiar", corpo: { dias: 7 } })}>
                 Adiar 7 dias
               </button>
+              <Ajuda id="retorno.reabordagem.adiar7" />
               <button className="botao" onClick={() => agir.mutate({ rota: "encerrar", corpo: { motivo: "voltou" } })}>
                 Marcar que voltou
               </button>
+              <Ajuda id="retorno.reabordagem.voltou" />
               <button className="botao perigo" onClick={() => agir.mutate({ rota: "encerrar", corpo: { motivo: "desistiu" } })}>
                 Encerrar
               </button>
+              <Ajuda id="retorno.reabordagem.encerrar" />
             </div>
           </>
         ) : linha.status === "respondeu" ? (
@@ -310,22 +321,27 @@ function Painel({ linha, modelos, fechar }: { linha: Linha; modelos: Dados["mode
               <button className="botao" onClick={() => agir.mutate({ rota: "encerrar", corpo: { motivo: "voltou" } })}>
                 Marcar que voltou
               </button>
+              <Ajuda id="retorno.reabordagem.voltou" />
               <button className="botao" onClick={() => agir.mutate({ rota: "encerrar", corpo: { motivo: "desistiu" } })}>
                 Encerrar
               </button>
+              <Ajuda id="retorno.reabordagem.encerrar" />
             </div>
           </>
         ) : (
           <div className="mudo">Reabordagem encerrada{linha.encerradaMotivo ? ` (${MOTIVOS[linha.encerradaMotivo] ?? linha.encerradaMotivo})` : ""}.</div>
         )}
         {linha.conversaId && (
-          <Link className="botao" style={{ marginTop: 10 }} to={`/conversas?c=${linha.conversaId}`}>
-            Abrir conversa
-          </Link>
+          <>
+            <Link className="botao" style={{ marginTop: 10 }} to={`/conversas?c=${linha.conversaId}`}>
+              Abrir conversa
+            </Link>{" "}
+            <Ajuda id="retorno.reabordagem.abrirConversa" />
+          </>
         )}
       </div>
       <div>
-        <div className="rotulo-pequeno">Envios anteriores</div>
+        <div className="rotulo-pequeno">Envios anteriores <Ajuda id="retorno.reabordagem.enviosAnteriores" /></div>
         {envios.data?.length ? (
           envios.data.map((e) => (
             <div key={e.passo} className="versao">
@@ -379,15 +395,18 @@ function Modelos({ podeEditar, podeAprovar }: { podeEditar: boolean; podeAprovar
     <div className="cartao">
       <h2 style={{ flexWrap: "wrap" }}>
         Modelos de mensagem (templates)
+        <Ajuda id="retorno.modelos" />
         <span className="mudo" style={{ fontWeight: 500, fontSize: 13 }}>fora da janela de 24 h só sai modelo aprovado pela Meta e pelo Dr. João</span>
         {podeEditar && (
           <span className="acoes-linha" style={{ marginLeft: "auto" }}>
             <button className="botao" onClick={() => sinc.mutate()} disabled={sinc.isPending}>
               Sincronizar com a Meta
             </button>
+            <Ajuda id="retorno.modelos.sincronizar" />
             <button className="botao primario" onClick={() => setForm(vazio)}>
               + Modelo
             </button>
+            <Ajuda id="retorno.modelos.novo" />
           </span>
         )}
       </h2>
@@ -395,11 +414,11 @@ function Modelos({ podeEditar, podeAprovar }: { podeEditar: boolean; podeAprovar
       {form && (
         <div className="form-modelo">
           <div className="campo">
-            <label htmlFor="tm-nome">Nome exato na Meta</label>
+            <label htmlFor="tm-nome">Nome exato na Meta <Ajuda id="retorno.modelos.nome" /></label>
             <input id="tm-nome" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value.toLowerCase() })} placeholder="reabordagem_preco_1" />
           </div>
           <div className="campo">
-            <label htmlFor="tm-uso">Uso</label>
+            <label htmlFor="tm-uso">Uso <Ajuda id="retorno.modelos.uso" /></label>
             <select id="tm-uso" value={form.uso} onChange={(e) => setForm({ ...form, uso: e.target.value })}>
               <option value="reabordagem">Reabordagem</option>
               <option value="lembrete">Lembrete de consulta</option>
@@ -412,14 +431,14 @@ function Modelos({ podeEditar, podeAprovar }: { podeEditar: boolean; podeAprovar
             </select>
           </div>
           <div className="campo">
-            <label htmlFor="tm-cat">Categoria na Meta</label>
+            <label htmlFor="tm-cat">Categoria na Meta <Ajuda id="retorno.modelos.categoria" /></label>
             <select id="tm-cat" value={form.categoria} onChange={(e) => setForm({ ...form, categoria: e.target.value })}>
               <option value="marketing">Marketing</option>
               <option value="utility">Utilidade</option>
             </select>
           </div>
           <div className="campo">
-            <label htmlFor="tm-st">Status na Meta</label>
+            <label htmlFor="tm-st">Status na Meta <Ajuda id="retorno.modelos.status" /></label>
             <select id="tm-st" value={form.statusMeta} onChange={(e) => setForm({ ...form, statusMeta: e.target.value })}>
               <option value="PENDING">Em análise</option>
               <option value="APPROVED">Aprovado</option>
@@ -427,7 +446,7 @@ function Modelos({ podeEditar, podeAprovar }: { podeEditar: boolean; podeAprovar
             </select>
           </div>
           <div className="campo" style={{ gridColumn: "1 / -1" }}>
-            <label htmlFor="tm-corpo">Texto (use {"{{1}}"} para o primeiro nome)</label>
+            <label htmlFor="tm-corpo">Texto (use {"{{1}}"} para o primeiro nome) <Ajuda id="retorno.modelos.texto" /></label>
             <textarea id="tm-corpo" rows={4} value={form.corpo} onChange={(e) => setForm({ ...form, corpo: e.target.value })} placeholder="Oi, {{1}}! Passando para saber se ficou alguma dúvida sobre a consulta com o Dr. João…" />
             <div className="ajuda">O texto precisa ser igual ao cadastrado na Meta. Depois de salvo, o Dr. João aprova aqui.</div>
           </div>
@@ -435,6 +454,7 @@ function Modelos({ podeEditar, podeAprovar }: { podeEditar: boolean; podeAprovar
             <button className="botao primario" disabled={!form.nome || form.corpo.length < 5 || salvar.isPending} onClick={() => salvar.mutate()}>
               Salvar modelo
             </button>
+            <Ajuda id="retorno.modelos.salvar" />
             <button className="botao" onClick={() => setForm(null)}>
               Cancelar
             </button>
@@ -451,9 +471,9 @@ function Modelos({ podeEditar, podeAprovar }: { podeEditar: boolean; podeAprovar
                 <th>Modelo</th>
                 <th>Uso</th>
                 <th>Texto</th>
-                <th>Meta</th>
-                <th>Dr. João</th>
-                <th />
+                <th>Meta <Ajuda id="retorno.modelos.meta" /></th>
+                <th>Dr. João <Ajuda id="retorno.modelos.drJoao" /></th>
+                <th><Ajuda id="retorno.modelos.acoes" /></th>
               </tr>
             </thead>
             <tbody>

@@ -3,6 +3,7 @@ import { Fragment, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { CompraDoItem, Fornecedores, Pedidos } from "./Compras";
 import { api, dataHora } from "../api";
+import { Ajuda } from "../ajuda/Ajuda";
 
 /** S9 · Estoque × mínimo × consumo (E1 · T7a), lido do MedX. */
 
@@ -57,7 +58,9 @@ export function Estoque({ pode }: { pode: (p: string) => boolean }) {
     <>
       <div className="topo">
         <div>
-          <h1>S9 · Estoque e compras</h1>
+          <h1>
+            S9 · Estoque e compras <Ajuda id="estoque.pagina" />
+          </h1>
           <div className="sub">Saldo e consumo lidos do MedX, pedido de compra com aprovação da direção, envio ao fornecedor e entrega.</div>
         </div>
         <div className="acoes">
@@ -72,6 +75,7 @@ export function Estoque({ pode }: { pode: (p: string) => boolean }) {
               {t}
             </button>
           ))}
+          <Ajuda id="estoque.abas" />
         </div>
       </div>
       {aba === "estoque" && <Itens pode={pode} />}
@@ -133,13 +137,14 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
               Ler o MedX agora
             </button>
           )}
+          {d.conectores.medx && <Ajuda id="estoque.ler" />}
         </div>
       </div>
 
       <div className="regra-sinal">
         <span>
           <b>Como conta:</b> consumo = queda do saldo de um dia para o outro (média dos últimos {d.regra.janela} dias; entradas não contam). Mínimo sugerido = consumo/dia × (prazo de entrega + {d.regra.margem}{" "}
-          dias). Prazo padrão: {d.regra.prazoPadrao} dias. <Link to="/regras">Ajustar</Link>
+          dias). Prazo padrão: {d.regra.prazoPadrao} dias. <Link to="/regras">Ajustar</Link> <Ajuda id="estoque.comoConta" />
         </span>
         <span className="mudo">
           {d.leitura ? `Lido do MedX ${dataHora(d.leitura.em)} · ${d.leitura.resumo}` : "Ainda não leu o MedX."}
@@ -157,27 +162,39 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
 
       <div className="kpis" style={{ marginBottom: 14 }}>
         <div className={`kpi ${r.zerados ? "destaque" : ""}`}>
-          <span>zerados</span>
+          <span>
+            zerados <Ajuda id="estoque.kpi.zerados" />
+          </span>
           <b>{r.zerados}</b>
         </div>
         <div className={`kpi ${r.abaixo ? "destaque" : ""}`}>
-          <span>abaixo do mínimo</span>
+          <span>
+            abaixo do mínimo <Ajuda id="estoque.kpi.abaixo" />
+          </span>
           <b>{r.abaixo}</b>
         </div>
         <div className="kpi">
-          <span>repor (cobertura curta)</span>
+          <span>
+            repor (cobertura curta) <Ajuda id="estoque.kpi.repor" />
+          </span>
           <b>{r.repor}</b>
         </div>
         <div className="kpi">
-          <span>lotes vencendo ({d.regra.alertaVenc} dias)</span>
+          <span>
+            lotes vencendo ({d.regra.alertaVenc} dias) <Ajuda id="estoque.kpi.vencendo" />
+          </span>
           <b>{r.lotesVencendo}</b>
         </div>
         <div className={`kpi ${r.lotesVencidos ? "destaque" : ""}`}>
-          <span>vencidos com saldo</span>
+          <span>
+            vencidos com saldo <Ajuda id="estoque.kpi.vencidos" />
+          </span>
           <b>{r.lotesVencidos}</b>
         </div>
         <div className="kpi">
-          <span>itens sem mínimo no MedX</span>
+          <span>
+            itens sem mínimo no MedX <Ajuda id="estoque.kpi.semMinimo" />
+          </span>
           <b>
             {r.semMinimo}
             <span className="mudo" style={{ fontSize: 14 }}> de {r.itens}</span>
@@ -201,6 +218,7 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
                   {rot}
                 </button>
               ))}
+              <Ajuda id="estoque.filtros" />
             </div>
             <input aria-label="Buscar item" placeholder="Buscar item…" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ maxWidth: 240 }} />
           </div>
@@ -210,13 +228,25 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
             <table className="tabela">
               <thead>
                 <tr>
-                  <th>Item</th>
+                  <th>
+                    Item <Ajuda id="estoque.col.item" />
+                  </th>
                   <th className="num">Saldo</th>
-                  <th className="num">Mínimo MedX</th>
-                  <th className="num">Mínimo sugerido</th>
-                  <th className="num">Consumo/dia</th>
-                  <th className="num">Cobertura</th>
-                  <th>Situação</th>
+                  <th className="num">
+                    Mínimo MedX <Ajuda id="estoque.col.minimoMedx" />
+                  </th>
+                  <th className="num">
+                    Mínimo sugerido <Ajuda id="estoque.col.minimoSugerido" />
+                  </th>
+                  <th className="num">
+                    Consumo/dia <Ajuda id="estoque.col.consumo" />
+                  </th>
+                  <th className="num">
+                    Cobertura <Ajuda id="estoque.col.cobertura" />
+                  </th>
+                  <th>
+                    Situação <Ajuda id="estoque.col.situacao" />
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -251,7 +281,9 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
                         <td colSpan={7}>
                           <div className="g2" style={{ gap: 14 }}>
                             <div>
-                              <div className="rotulo-pequeno">Lotes (FEFO: usar primeiro o que vence antes)</div>
+                              <div className="rotulo-pequeno">
+                                Lotes (FEFO: usar primeiro o que vence antes) <Ajuda id="estoque.lotes" />
+                              </div>
                               {i.lotes.length === 0 ? (
                                 <div className="mudo">Sem lotes com saldo.</div>
                               ) : (
@@ -270,7 +302,9 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
                               )}
                             </div>
                             <div>
-                              <div className="rotulo-pequeno">Cálculo</div>
+                              <div className="rotulo-pequeno">
+                                Cálculo <Ajuda id="estoque.calculo" />
+                              </div>
                               <div style={{ fontSize: 13, lineHeight: 1.6 }}>
                                 Saídas em {i.diasComLeitura} dias com leitura: <b>{num(i.consumoPeriodo, 2)}</b>
                                 <br />
@@ -278,7 +312,9 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
                               </div>
                               {podeAjustar && (
                                 <div className="campo" style={{ maxWidth: 260, marginTop: 8 }}>
-                                  <label htmlFor={`pz-${i.itemId}`}>Prazo de entrega deste item (dias)</label>
+                                  <label htmlFor={`pz-${i.itemId}`}>
+                                    Prazo de entrega deste item (dias) <Ajuda id="estoque.prazo" />
+                                  </label>
                                   <input
                                     id={`pz-${i.itemId}`}
                                     type="number"
@@ -299,6 +335,7 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
                                   deixar de acompanhar
                                 </button>
                               )}
+                              {podeAjustar && !i.minimoMedx && <Ajuda id="estoque.deixar" />}
                             </div>
                           </div>
                         </td>
@@ -312,7 +349,9 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
         </div>
 
         <div className="cartao">
-          <h3>Vencimentos</h3>
+          <h3>
+            Vencimentos <Ajuda id="estoque.vencimentos" />
+          </h3>
           <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>
             Lotes vencidos com saldo e os que vencem em {d.regra.alertaVenc} dias.
           </div>
@@ -368,6 +407,7 @@ function BuscarItens({ aoIncluir }: { aoIncluir: (t: string) => void }) {
         }}
       >
         <b style={{ fontSize: 14 }}>Acompanhar itens do MedX</b>
+        <Ajuda id="estoque.acompanhar" />
         <input aria-label="Buscar no estoque do MedX" placeholder="nome do item (2+ letras)" value={termo} onChange={(e) => setTermo(e.target.value)} style={{ maxWidth: 260 }} />
         <button className="botao" disabled={termo.trim().length < 2}>
           Buscar

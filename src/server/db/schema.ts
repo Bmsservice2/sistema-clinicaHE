@@ -52,6 +52,10 @@ export const usuarios = pgTable("usuarios", {
   ultimoAcesso: ts(),
   /** Foto do perfil (data URL JPEG/PNG/WebP, já reduzida no navegador). */
   foto: text(),
+  /** Senha atual cifrada (AES-GCM com chave derivada do APP_SECRET): só o administrador BMS consegue ver. */
+  senhaCifrada: text(),
+  /** Última novidade do sistema que esta conta já viu (cada conta tem a sua). */
+  novidadeVista: text(),
   criadoEm: agora(),
   atualizadoEm: agora(),
 });

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Titular } from "./Titular";
 import { api, dataHora } from "../api";
+import { Ajuda } from "../ajuda/Ajuda";
 
 interface Conector {
   conector: string;
@@ -56,6 +57,14 @@ const LEITURAS: Record<string, string> = {
   "mp.relatorios": "Mercado Pago · relatório de liberações",
 };
 const ORDEM = ["medx", "whatsapp", "claude", "mercadopago", "email", "backup"];
+const AJUDA_CONECTOR = {
+  medx: "sistema.integracoes.conector.medx",
+  whatsapp: "sistema.integracoes.conector.whatsapp",
+  claude: "sistema.integracoes.conector.claude",
+  mercadopago: "sistema.integracoes.conector.mercadopago",
+  email: "sistema.integracoes.conector.email",
+  backup: "sistema.integracoes.conector.backup",
+} as const;
 
 const MODOS: Record<string, [string, string]> = {
   desligado: ["Desligado", "p-cinza"],
@@ -93,6 +102,7 @@ function Demonstracao() {
     <div className="cartao" style={{ marginBottom: 14 }}>
       <h3>
         Dados de demonstração <span className="mudo">· para apresentar o sistema</span>
+        <Ajuda id="sistema.integracoes.demo" />
       </h3>
       <p className="mudo" style={{ marginTop: 0 }}>
         Pacientes, conversas, agenda, sinais, estoque, compras, contas, objeções e campanhas fictícios, todos marcados "(demo)" e com telefones que não existem. Nada é enviado a ninguém nem gravado no MedX. "Remover" apaga só o que tem a marca de demonstração.
@@ -101,6 +111,7 @@ function Demonstracao() {
         <button className="botao primario" disabled={agir.isPending} onClick={() => agir.mutate("carregar")}>
           {agir.isPending && agir.variables === "carregar" ? "Carregando…" : "Carregar demonstração"}
         </button>
+        <Ajuda id="sistema.integracoes.demoCarregar" />
         <button
           className="botao perigo"
           disabled={agir.isPending}
@@ -108,6 +119,7 @@ function Demonstracao() {
         >
           {agir.isPending && agir.variables === "limpar" ? "Removendo…" : "Remover demonstração"}
         </button>
+        <Ajuda id="sistema.integracoes.demoRemover" />
       </div>
       {msg && <div className="aviso info" style={{ marginTop: 10 }}>{msg}</div>}
     </div>
@@ -128,6 +140,7 @@ function Prontidao() {
     <div className="cartao" style={{ marginBottom: 14 }}>
       <h3 style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         Prontidão para a produção (22/12)
+        <Ajuda id="sistema.integracoes.prontidao" />
         <span className={`pilula ${faltas ? "p-vermelho" : "p-verde"}`}>{faltas ? `${faltas} impedem a virada` : "pronto para a virada"}</span>
         {avisos > 0 && <span className="pilula p-amarelo">{avisos} avisos</span>}
       </h3>
@@ -178,13 +191,16 @@ export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
     <>
       <div className="topo">
         <div>
-          <h1>S12 · Integrações e LGPD</h1>
+          <h1>
+            S12 · Integrações e LGPD <Ajuda id="sistema.integracoes" />
+          </h1>
           <div className="sub">Status dos conectores, fila de erros e proteção do dado de saúde</div>
         </div>
         <div className="acoes">
           <button className="botao" onClick={() => verificar.mutate()} disabled={verificar.isPending}>
             {verificar.isPending ? "Verificando…" : "Verificar agora"}
           </button>
+          <Ajuda id="sistema.integracoes.verificar" />
         </div>
       </div>
 
@@ -192,7 +208,9 @@ export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
       <Prontidao />
 
       <div className="cartao" style={{ marginBottom: 14 }}>
-        <h3>Travas de saída deste ambiente</h3>
+        <h3>
+          Travas de saída deste ambiente <Ajuda id="sistema.integracoes.travas" />
+        </h3>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
           {(
             [
@@ -214,11 +232,16 @@ export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
 
       <div className="cartao" style={{ marginBottom: 14 }}>
         <div className="barra-lote">
-          <h3 style={{ margin: 0 }}>Leituras automáticas</h3>
+          <h3 style={{ margin: 0 }}>
+            Leituras automáticas <Ajuda id="sistema.integracoes.leituras" />
+          </h3>
           {porNome.get("medx")?.ok && (
-            <button className="botao" disabled={contatos.isPending || contatos.isSuccess} onClick={() => contatos.mutate()}>
-              {contatos.isSuccess ? "Carga dos contatos pedida" : "Carregar contatos do MedX agora"}
-            </button>
+            <span>
+              <button className="botao" disabled={contatos.isPending || contatos.isSuccess} onClick={() => contatos.mutate()}>
+                {contatos.isSuccess ? "Carga dos contatos pedida" : "Carregar contatos do MedX agora"}
+              </button>
+              <Ajuda id="sistema.integracoes.contatos" />
+            </span>
           )}
         </div>
         {d.sincronizacoes.length === 0 ? (
@@ -247,6 +270,7 @@ export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
               <div style={{ display: "flex", gap: 7, alignItems: "center", marginBottom: 4 }}>
                 <span className="ponto" style={{ background: cor }} />
                 <strong>{NOMES[nome]}</strong>
+                {nome in AJUDA_CONECTOR && <Ajuda id={AJUDA_CONECTOR[nome as keyof typeof AJUDA_CONECTOR]} />}
               </div>
               <span className={`pilula ${classe}`}>{rotulo}</span>
               <div style={{ fontSize: 12, color: "var(--mudo)", marginTop: 6 }}>
@@ -261,6 +285,7 @@ export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
         <div className="cartao">
           <h2>
             Fila de erros <span className="pilula p-laranja">{d.excecoes.length}</span>
+            <Ajuda id="sistema.integracoes.excecoes" />
           </h2>
           {d.excecoes.length === 0 ? (
             <div className="vazio">Nenhuma exceção aberta.</div>
@@ -272,7 +297,7 @@ export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
                     <th>Evento</th>
                     <th>Tentativas</th>
                     <th>Quando</th>
-                    <th />
+                    <th>{pode("integracoes:gerir") && <Ajuda id="sistema.integracoes.excecoesAcoes" />}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -307,31 +332,45 @@ export function Integracoes({ pode }: { pode: (p: string) => boolean }) {
         </div>
 
         <div className="cartao escuro">
-          <h2>LGPD e acesso</h2>
+          <h2>
+            LGPD e acesso <Ajuda id="sistema.integracoes.lgpd" claro />
+          </h2>
           <div className="linha-kv">
-            <span>Prontuário enviado à IA</span>
+            <span>
+              Prontuário enviado à IA <Ajuda id="sistema.integracoes.lgpd.prontuario" claro />
+            </span>
             <b>{d.lgpd.prontuarioNaIa ? "sim" : "nunca"}</b>
           </div>
           <div className="linha-kv">
-            <span>Chamadas à IA hoje (todas registradas)</span>
+            <span>
+              Chamadas à IA hoje (todas registradas) <Ajuda id="sistema.integracoes.lgpd.chamadas" claro />
+            </span>
             <b>{d.lgpd.chamadasIaHoje}</b>
           </div>
           <div className="linha-kv">
-            <span>Custo da IA hoje</span>
+            <span>
+              Custo da IA hoje <Ajuda id="sistema.integracoes.lgpd.custo" claro />
+            </span>
             <b>US$ {d.lgpd.custoIaHojeUsd.toFixed(2)}</b>
           </div>
           <div className="linha-kv">
-            <span>Opt-outs nos últimos 30 dias</span>
+            <span>
+              Opt-outs nos últimos 30 dias <Ajuda id="sistema.integracoes.lgpd.optouts" claro />
+            </span>
             <b>{d.lgpd.optOuts30d}</b>
           </div>
           <div className="linha-kv">
-            <span>Acessos com 2FA</span>
+            <span>
+              Acessos com 2FA <Ajuda id="sistema.integracoes.lgpd.2fa" claro />
+            </span>
             <b>
               {d.lgpd.usuariosCom2fa} de {d.lgpd.usuariosAtivos}
             </b>
           </div>
           <div className="linha-kv">
-            <span>Backup diário</span>
+            <span>
+              Backup diário <Ajuda id="sistema.integracoes.lgpd.backup" claro />
+            </span>
             <b>{porNome.get("backup")?.ultimoOkEm ? dataHora(porNome.get("backup")!.ultimoOkEm) : "configurar no Coolify"}</b>
           </div>
         </div>

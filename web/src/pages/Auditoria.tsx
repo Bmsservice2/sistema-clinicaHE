@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, NOMES_PERFIL, type Eu } from "../api";
+import { Ajuda } from "../ajuda/Ajuda";
 
 interface Evento {
   id: number;
@@ -67,14 +68,18 @@ export function Auditoria() {
     <>
       <div className="topo">
         <div>
-          <h1>Auditoria</h1>
+          <h1>
+            Auditoria <Ajuda id="geral.auditoria" />
+          </h1>
           <div className="sub">Tudo o que foi feito no painel: data, hora, quem fez e o quê. O registro não pode ser alterado nem apagado.</div>
         </div>
       </div>
 
       <div className="cartao" style={{ marginBottom: 16, display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
         <div className="campo" style={{ margin: 0, flex: "1 1 220px" }}>
-          <label htmlFor="a-pessoa">Quem</label>
+          <label htmlFor="a-pessoa">
+            Quem <Ajuda id="geral.auditoria.quem" />
+          </label>
           <select id="a-pessoa" value={pessoa} onChange={(e) => setPessoa(e.target.value)}>
             <option value="">Todos</option>
             <option value="pessoas">Só pessoas</option>
@@ -87,7 +92,9 @@ export function Auditoria() {
           </select>
         </div>
         <div className="campo" style={{ margin: 0, flex: "3 1 320px" }}>
-          <label htmlFor="a-texto">Buscar na ação</label>
+          <label htmlFor="a-texto">
+            Buscar na ação <Ajuda id="geral.auditoria.busca" />
+          </label>
           <input
             id="a-texto"
             type="search"

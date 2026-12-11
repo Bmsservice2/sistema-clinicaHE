@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, dataHora } from "../api";
+import { Ajuda } from "../ajuda/Ajuda";
 
 /** E2 pedido de compra com aprovação · E3 envio ao fornecedor e entrega (tela S9). */
 
@@ -114,23 +115,33 @@ export function Pedidos() {
       {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
       <div className="kpis" style={{ marginBottom: 14 }}>
         <div className="kpi">
-          <span>rascunhos</span>
+          <span>
+            rascunhos <Ajuda id="estoque.pedidos.kpi.rascunhos" />
+          </span>
           <b>{d.resumo.rascunhos}</b>
         </div>
         <div className={`kpi ${d.resumo.aguardandoAprovacao && d.podeAprovar ? "destaque" : ""}`}>
-          <span>aguardando aprovação</span>
+          <span>
+            aguardando aprovação <Ajuda id="estoque.pedidos.kpi.aguardando" />
+          </span>
           <b>{d.resumo.aguardandoAprovacao}</b>
         </div>
         <div className={`kpi ${d.resumo.paraEnviar ? "destaque" : ""}`}>
-          <span>aprovados para enviar</span>
+          <span>
+            aprovados para enviar <Ajuda id="estoque.pedidos.kpi.paraEnviar" />
+          </span>
           <b>{d.resumo.paraEnviar}</b>
         </div>
         <div className="kpi">
-          <span>a caminho</span>
+          <span>
+            a caminho <Ajuda id="estoque.pedidos.kpi.aCaminho" />
+          </span>
           <b>{d.resumo.aCaminho}</b>
         </div>
         <div className={`kpi ${d.resumo.atrasados ? "destaque" : ""}`}>
-          <span>entregas atrasadas</span>
+          <span>
+            entregas atrasadas <Ajuda id="estoque.pedidos.kpi.atrasados" />
+          </span>
           <b>{d.resumo.atrasados}</b>
         </div>
       </div>
@@ -143,14 +154,17 @@ export function Pedidos() {
           <button className={`chip ${filtro === "todos" ? "ativo" : ""}`} onClick={() => setFiltro("todos")}>
             Todos (45 dias)
           </button>
+          <Ajuda id="estoque.pedidos.filtros" />
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <button className="botao" onClick={() => acao.mutate({ rota: "/api/compras", ok: "Pedido em branco criado." })}>
             Pedido em branco
           </button>
+          <Ajuda id="estoque.pedidos.branco" />
           <button className="botao primario" disabled={acao.isPending} onClick={() => acao.mutate({ rota: "/api/compras/sugerir" })}>
             Gerar pedido sugerido
           </button>
+          <Ajuda id="estoque.pedidos.sugerido" />
         </div>
       </div>
 
@@ -189,6 +203,7 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
           <h3 style={{ margin: 0 }}>
             Pedido nº {p.numero} · {p.fornecedor?.nome ?? "sem fornecedor"} <span className={`pilula ${STATUS[p.status][1]}`}>{STATUS[p.status][0]}</span>
             {p.atrasado && <span className="pilula p-vermelho" style={{ marginLeft: 6 }}>atrasado</span>}
+            <Ajuda id="estoque.pedido" />
           </h3>
           <div className="mudo" style={{ fontSize: 12 }}>
             {[
@@ -209,7 +224,9 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
 
       {editavel && (
         <div className="campo" style={{ maxWidth: 320 }}>
-          <label htmlFor={`f-${p.id}`}>Fornecedor</label>
+          <label htmlFor={`f-${p.id}`}>
+            Fornecedor <Ajuda id="estoque.pedido.fornecedor" />
+          </label>
           <select id={`f-${p.id}`} value={p.fornecedorId ?? ""} onChange={(e) => acao(`${base}/dados`, { fornecedorId: e.target.value || null })}>
             <option value="">— escolha —</option>
             {d.fornecedores.filter((f) => f.ativo).map((f) => (
@@ -225,10 +242,18 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
         <thead>
           <tr>
             <th>Item</th>
-            <th className="num">Sugerido</th>
-            <th className="num">Pedir</th>
+            <th className="num">
+              Sugerido <Ajuda id="estoque.pedido.sugerido" />
+            </th>
+            <th className="num">
+              Pedir <Ajuda id="estoque.pedido.pedir" />
+            </th>
             <th className="num">Custo un.</th>
-            {["enviado", "parcial", "entregue"].includes(p.status) && <th className="num">Recebido</th>}
+            {["enviado", "parcial", "entregue"].includes(p.status) && (
+              <th className="num">
+                Recebido <Ajuda id="estoque.pedido.recebido" />
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -297,6 +322,7 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
             </button>
           )}
           <span className="mudo" style={{ fontSize: 12 }}>Quantidade 0 tira o item.</span>
+          <Ajuda id="estoque.pedido.itens" />
         </div>
       )}
 
@@ -316,6 +342,7 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
               <input type="file" accept="application/pdf,image/*" style={{ display: "none" }} onChange={(e) => anexar(e.target.files?.[0])} />
             </label>
           )}
+          {["rascunho", "aguarda_aprovacao"].includes(p.status) && <Ajuda id="estoque.pedido.receita" />}
         </div>
       )}
 
@@ -327,11 +354,13 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
             Mandar para aprovação
           </button>
         )}
+        {p.status === "rascunho" && <Ajuda id="estoque.pedido.mandar" />}
         {d.podeAprovar && ["aguarda_aprovacao", "rascunho"].includes(p.status) && (
           <button className="botao primario" disabled={!!p.bloqueio} title={p.bloqueio ?? ""} onClick={() => acao(`${base}/aprovar`, {}, `Pedido nº ${p.numero} aprovado.`)}>
             Aprovar
           </button>
         )}
+        {d.podeAprovar && ["aguarda_aprovacao", "rascunho"].includes(p.status) && <Ajuda id="estoque.pedido.aprovar" />}
         {d.podeAprovar && p.status === "aguarda_aprovacao" && (
           <button
             className="botao"
@@ -343,25 +372,30 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
             Devolver
           </button>
         )}
+        {d.podeAprovar && p.status === "aguarda_aprovacao" && <Ajuda id="estoque.pedido.devolver" />}
         {p.bloqueio && ["aguarda_aprovacao", "rascunho"].includes(p.status) && <span className="texto-vermelho" style={{ fontSize: 13 }}>{p.bloqueio}</span>}
         {p.status === "aprovado" && (
           <>
             <button className="botao" onClick={copiar}>
               Copiar texto
             </button>
+            <Ajuda id="estoque.pedido.copiar" />
             {tel && (
               <a className="botao" href={`https://wa.me/${tel}?text=${encodeURIComponent(p.texto)}`} target="_blank" rel="noreferrer">
                 Abrir no WhatsApp
               </a>
             )}
+            {tel && <Ajuda id="estoque.pedido.whatsapp" />}
             {p.fornecedor?.email && (
               <a className="botao" href={`mailto:${p.fornecedor.email}?subject=${encodeURIComponent(`Pedido nº ${p.numero} · Clínica HE`)}&body=${encodeURIComponent(p.texto)}`}>
                 Abrir e-mail
               </a>
             )}
+            {p.fornecedor?.email && <Ajuda id="estoque.pedido.email" />}
             <button className="botao primario" onClick={() => acao(`${base}/enviado`, { como: tel ? "whatsapp" : p.fornecedor?.email ? "email" : "outro" }, `Pedido nº ${p.numero} marcado como enviado.`)}>
               Marcar como enviado
             </button>
+            <Ajuda id="estoque.pedido.enviado" />
           </>
         )}
         {["enviado", "parcial"].includes(p.status) && (
@@ -378,6 +412,7 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
             Registrar recebimento
           </button>
         )}
+        {["enviado", "parcial"].includes(p.status) && <Ajuda id="estoque.pedido.receber" />}
         {["rascunho", "aguarda_aprovacao", "aprovado", "enviado", "parcial"].includes(p.status) && (
           <button
             className="botao perigo"
@@ -389,6 +424,7 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
             Cancelar
           </button>
         )}
+        {["rascunho", "aguarda_aprovacao", "aprovado", "enviado", "parcial"].includes(p.status) && <Ajuda id="estoque.pedido.cancelar" />}
       </div>
     </div>
   );
@@ -421,7 +457,9 @@ export function Fornecedores() {
       {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
       {form && (
         <div className="cartao" style={{ marginBottom: 14 }}>
-          <h3>{form.id ? "Editar fornecedor" : "Novo fornecedor"}</h3>
+          <h3>
+            {form.id ? "Editar fornecedor" : "Novo fornecedor"} <Ajuda id="estoque.fornecedor.form" />
+          </h3>
           <div className="form-conta">
             {(
               [
@@ -434,7 +472,11 @@ export function Fornecedores() {
               ] as const
             ).map(([k, rot]) => (
               <div className="campo" key={k}>
-                <label htmlFor={`fo-${k}`}>{rot}</label>
+                <label htmlFor={`fo-${k}`}>
+                  {rot}
+                  {k === "telefone" && <Ajuda id="estoque.fornecedor.whatsapp" />}
+                  {k === "prazoEntregaDias" && <Ajuda id="estoque.fornecedor.prazo" />}
+                </label>
                 <input id={`fo-${k}`} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} type={k === "prazoEntregaDias" ? "number" : "text"} />
               </div>
             ))}
@@ -451,7 +493,9 @@ export function Fornecedores() {
       )}
       <div className="cartao">
         <div className="barra-lote">
-          <h3 style={{ margin: 0 }}>Fornecedores</h3>
+          <h3 style={{ margin: 0 }}>
+            Fornecedores <Ajuda id="estoque.fornecedores" />
+          </h3>
           {podeEditar && !form && (
             <button className="botao primario" onClick={() => setForm(vazio)}>
               + Fornecedor
@@ -467,7 +511,9 @@ export function Fornecedores() {
                 <th>Fornecedor</th>
                 <th>Contato</th>
                 <th className="num">Prazo</th>
-                <th className="num">Itens</th>
+                <th className="num">
+                  Itens <Ajuda id="estoque.fornecedores.itens" />
+                </th>
                 <th></th>
               </tr>
             </thead>
@@ -515,7 +561,9 @@ export function CompraDoItem({ itemId }: { itemId: number }) {
   if (!q.data || !it) return null;
   return (
     <div style={{ marginTop: 10 }}>
-      <div className="rotulo-pequeno">Compra</div>
+      <div className="rotulo-pequeno">
+        Compra <Ajuda id="estoque.compraDoItem" />
+      </div>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
         <select aria-label="Fornecedor do item" value={it.fornecedorId ?? ""} onChange={(e) => salvar.mutate({ fornecedorId: e.target.value || null })} style={{ maxWidth: 220 }}>
           <option value="">sem fornecedor</option>
@@ -527,6 +575,7 @@ export function CompraDoItem({ itemId }: { itemId: number }) {
         </select>
         <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>
           <input type="checkbox" checked={it.controlado} onChange={(e) => salvar.mutate({ controlado: e.target.checked })} /> controlado (exige receita)
+          <Ajuda id="estoque.controlado" />
         </label>
         <input
           aria-label="Custo unitário"

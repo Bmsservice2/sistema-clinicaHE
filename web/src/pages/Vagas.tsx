@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
 
 /** A4 remarcação, vaga e lista de espera · A5 retorno · A6 medição (tela S4). */
@@ -46,7 +47,7 @@ export function Remarcar({ alvo, fechar, feito }: { alvo: AlvoRemarcar; fechar: 
   return (
     <div className="cartao" style={{ marginBottom: 14 }}>
       <h2>
-        Remarcar · {alvo.nome}
+        Remarcar · {alvo.nome} <Ajuda id="agenda.remarcar" />
         <button className="botao" style={{ marginLeft: "auto" }} onClick={fechar} aria-label="Fechar">
           ✕
         </button>
@@ -95,6 +96,7 @@ export function Remarcar({ alvo, fechar, feito }: { alvo: AlvoRemarcar; fechar: 
           <button className="botao primario" disabled={ir.isPending} onClick={() => ir.mutate()}>
             {ir.isPending ? "Remarcando…" : "Remarcar"}
           </button>
+          <Ajuda id="agenda.remarcar.confirmar" />
         </div>
       )}
     </div>
@@ -159,7 +161,9 @@ export function Vagas({ pode }: { pode: (p: string) => boolean }) {
       {!q.data.regra.listaEspera && <div className="aviso info" style={{ marginBottom: 12 }}>A regra “vaga.lista_espera” está desligada: as vagas aparecem, sem sugestão da lista.</div>}
       <div className="g2">
         <div className="cartao">
-          <h3>Vagas abertas</h3>
+          <h3>
+            Vagas abertas <Ajuda id="agenda.vagas.abertas" />
+          </h3>
           <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>Horários desmarcados no MedX ou liberados por remarcação, dos próximos 30 dias.</div>
           {vagas.length === 0 ? (
             <div className="mudo">Nenhuma vaga aberta.</div>
@@ -225,7 +229,9 @@ export function Vagas({ pode }: { pode: (p: string) => boolean }) {
         </div>
 
         <div className="cartao">
-          <h3>Lista de espera</h3>
+          <h3>
+            Lista de espera <Ajuda id="agenda.vagas.espera" />
+          </h3>
           <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>
             Entra pela conversa (“Lista de espera” na ficha) ou pela linha do lembrete. Quem já tem consulta e quer antecipar tem a consulta remarcada para a vaga.
           </div>
@@ -338,26 +344,34 @@ export function Retornos({ pode }: { pode: (p: string) => boolean }) {
       <div className="regra-sinal">
         <span>
           <b>Ciclo:</b> retorno {d.regra.ciclo} dias depois da última consulta; entra na lista {d.regra.antecedencia} dias antes de vencer. Quem marca consulta sai sozinho; passou 30 dias do vencimento, vai
-          para a reativação. <Link to="/regras">Ajustar</Link>
+          para a reativação. <Link to="/regras">Ajustar</Link> <Ajuda id="agenda.retornos.ciclo" />
         </span>
         <span className="mudo">A lista é atualizada toda madrugada, com a leitura da agenda do MedX.</span>
       </div>
       {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
       <div className="kpis" style={{ marginBottom: 14 }}>
         <div className={`kpi ${d.resumo.devidos ? "destaque" : ""}`}>
-          <span>para enviar</span>
+          <span>
+            para enviar <Ajuda id="agenda.retornos.kpiParaEnviar" />
+          </span>
           <b>{d.resumo.devidos}</b>
         </div>
         <div className="kpi">
-          <span>enviados aguardando</span>
+          <span>
+            enviados aguardando <Ajuda id="agenda.retornos.kpiEnviados" />
+          </span>
           <b>{d.resumo.enviados}</b>
         </div>
         <div className={`kpi ${d.resumo.responderam ? "destaque" : ""}`}>
-          <span>responderam · marcar</span>
+          <span>
+            responderam · marcar <Ajuda id="agenda.retornos.kpiResponderam" />
+          </span>
           <b>{d.resumo.responderam}</b>
         </div>
         <div className="kpi">
-          <span>agendaram (30 dias)</span>
+          <span>
+            agendaram (30 dias) <Ajuda id="agenda.retornos.kpiAgendaram" />
+          </span>
           <b>
             {d.resumo.agendaram30}
             <span className="mudo" style={{ fontSize: 14 }}> de {d.resumo.enviados30}</span>
@@ -366,7 +380,9 @@ export function Retornos({ pode }: { pode: (p: string) => boolean }) {
       </div>
       <div className="cartao">
         <div className="barra-lote">
-          <h3 style={{ margin: 0 }}>Retornos no ciclo</h3>
+          <h3 style={{ margin: 0 }}>
+            Retornos no ciclo <Ajuda id="agenda.retornos.lista" />
+          </h3>
           {pode("cobranca:criar") && d.resumo.devidos > 0 && (
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               {d.modelos.length > 0 && (
@@ -376,9 +392,11 @@ export function Retornos({ pode }: { pode: (p: string) => boolean }) {
                   ))}
                 </select>
               )}
+              {d.modelos.length > 0 && <Ajuda id="agenda.retornos.modelo" />}
               <button className="botao primario" disabled={!modelo || acao.isPending} onClick={() => confirm(`Enviar o lembrete de retorno a ${d.resumo.devidos} pacientes?`) && acao.mutate({ rota: "/api/retornos/enviar", corpo: { template: modelo } })}>
                 Aprovar e enviar {d.resumo.devidos}
               </button>
+              <Ajuda id="agenda.retornos.enviar" />
             </div>
           )}
         </div>
@@ -398,8 +416,12 @@ export function Retornos({ pode }: { pode: (p: string) => boolean }) {
                 <th>Paciente</th>
                 <th>Última consulta</th>
                 <th>Retorno vence</th>
-                <th>Situação</th>
-                <th></th>
+                <th>
+                  Situação <Ajuda id="agenda.retornos.situacao" />
+                </th>
+                <th>
+                  <Ajuda id="agenda.retornos.botoes" />
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -485,7 +507,7 @@ export function MedicaoFaltas() {
       <div className="regra-sinal">
         <span>
           <b>Como conta:</b> perda de horário = faltas + desmarcados que não viraram vaga preenchida. Antes do painel: <b>{d.perdaBasePct}%</b> (diagnóstico). Faltas evitadas = diferença × agendamentos, em reais
-          pelo ticket de {reais(d.ticket)}. <Link to="/regras">Ajustar</Link>
+          pelo ticket de {reais(d.ticket)}. <Link to="/regras">Ajustar</Link> <Ajuda id="agenda.medicao.conta" />
         </span>
         <span className="mudo">
           {d.dadosDesde ? `Agenda do MedX no painel desde ${diaCurto(d.dadosDesde)}; só consultas que já passaram.` : "A agenda do MedX ainda não foi sincronizada."}{" "}
@@ -494,29 +516,40 @@ export function MedicaoFaltas() {
               {n} dias
             </button>
           ))}
+          <Ajuda id="agenda.medicao.periodo" />
         </span>
       </div>
       <div className="kpis" style={{ marginBottom: 14 }}>
         <div className="kpi">
-          <span>perda de horários agora</span>
+          <span>
+            perda de horários agora <Ajuda id="agenda.medicao.perdaAgora" />
+          </span>
           <b>{d.perdaPct == null ? "—" : `${d.perdaPct}%`}</b>
         </div>
         <div className="kpi">
-          <span>antes do painel</span>
+          <span>
+            antes do painel <Ajuda id="agenda.medicao.antes" />
+          </span>
           <b>{d.perdaBasePct}%</b>
         </div>
         <div className="kpi destaque">
-          <span>faltas evitadas</span>
+          <span>
+            faltas evitadas <Ajuda id="agenda.medicao.evitadas" />
+          </span>
           <b>{d.evitadas}</b>
         </div>
         <div className="kpi destaque">
-          <span>em consultas (× ticket)</span>
+          <span>
+            em consultas (× ticket) <Ajuda id="agenda.medicao.valor" />
+          </span>
           <b>{reais(d.valorEvitado)}</b>
         </div>
       </div>
       <div className="g2">
         <div className="cartao">
-          <h3>Agenda no período</h3>
+          <h3>
+            Agenda no período <Ajuda id="agenda.medicao.agenda" />
+          </h3>
           <table className="tabela">
             <tbody>
               {[
@@ -538,7 +571,9 @@ export function MedicaoFaltas() {
           </table>
         </div>
         <div className="cartao">
-          <h3>Lembretes e sinal</h3>
+          <h3>
+            Lembretes e sinal <Ajuda id="agenda.medicao.lembretes" />
+          </h3>
           <table className="tabela">
             <tbody>
               <tr>

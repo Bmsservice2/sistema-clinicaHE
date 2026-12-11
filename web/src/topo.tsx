@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Icone } from "./icones";
+import { api } from "./api";
 import { NOVIDADES } from "./novidades";
+import { Ajuda } from "./ajuda/Ajuda";
 
 /** Fecha o popover ao clicar fora ou apertar Esc. */
 function useFecharFora(aberto: boolean, fechar: () => void) {
@@ -73,20 +75,20 @@ export function Sino({ contadores }: { contadores: Record<string, number> }) {
   );
 }
 
-const CHAVE_VISTAS = "he_novidades_vista";
 const dataBR = (d: string) => d.split("-").reverse().join("/");
 
-export function Novidades() {
+/** O que já foi visto fica gravado na conta (no servidor): cada conta tem o seu, em qualquer aparelho. */
+export function Novidades({ vistaDaConta }: { vistaDaConta: string | null }) {
   const [aberto, setAberto] = useState(false);
-  const [vista, setVista] = useState(() => localStorage.getItem(CHAVE_VISTAS));
+  const [vista, setVista] = useState(vistaDaConta);
   const ultima = NOVIDADES[0]?.id;
   const naoVistas = vista ? NOVIDADES.findIndex((n) => n.id === vista) : NOVIDADES.length;
   const novas = naoVistas < 0 ? NOVIDADES.length : naoVistas;
   const abrir = () => {
     setAberto(true);
-    if (ultima) {
-      localStorage.setItem(CHAVE_VISTAS, ultima);
+    if (ultima && ultima !== vista) {
       setVista(ultima);
+      void api("/api/auth/novidades", { metodo: "PUT", corpo: { vista: ultima } }).catch(() => {});
     }
   };
   useEffect(() => {
@@ -204,6 +206,7 @@ export function Atualizar({ rota }: { rota: string }) {
             <Icone nome="atualizar" tamanho={16} />
             Atualizar
           </button>
+          <Ajuda id="geral.atualizar" />
           <button className="botao-icone" onClick={() => setAviso(false)} aria-label="Fechar aviso" title="Depois">
             <Icone nome="fechar" tamanho={16} />
           </button>

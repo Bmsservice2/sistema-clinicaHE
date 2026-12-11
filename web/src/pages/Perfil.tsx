@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { api, dataHora, NOMES_PERFIL, type Eu } from "../api";
 import { Avatar } from "../avatar";
+import { Ajuda } from "../ajuda/Ajuda";
 
 /** Reduz a imagem escolhida para um quadrado de 256 px (recorte central), em JPEG. */
 async function reduzir(arquivo: File): Promise<string> {
@@ -65,7 +66,9 @@ function TrocarSenha() {
   };
   return (
     <form className="cartao" onSubmit={enviar}>
-      <h2>Trocar senha</h2>
+      <h2>
+        Trocar senha <Ajuda id="geral.perfil.senha" />
+      </h2>
       {msg && (
         <div
           className={`aviso ${msg.ok ? "ok" : "erro"}`}
@@ -154,7 +157,9 @@ export function Perfil({ eu }: { eu: Eu }) {
     <>
       <div className="topo">
         <div>
-          <h1>Meu perfil</h1>
+          <h1>
+            Meu perfil <Ajuda id="geral.perfil" />
+          </h1>
           <div className="sub">Sua foto e as informações da sua conta.</div>
         </div>
       </div>
@@ -166,7 +171,9 @@ export function Perfil({ eu }: { eu: Eu }) {
 
       <div className="grade g-larga">
         <div className="cartao">
-          <h2>Informações da conta</h2>
+          <h2>
+            Informações da conta <Ajuda id="geral.perfil.info" />
+          </h2>
           <dl className="perfil-dados">
             <dt>Nome</dt>
             <dd>{eu.nome}</dd>
@@ -197,7 +204,7 @@ export function Perfil({ eu }: { eu: Eu }) {
 
         <div className="cartao perfil-foto">
           <h2 style={{ alignSelf: "stretch", textAlign: "left" }}>
-            Foto do perfil
+            Foto do perfil <Ajuda id="geral.perfil.foto" />
           </h2>
           <Avatar eu={eu} tamanho={128} />
           <input

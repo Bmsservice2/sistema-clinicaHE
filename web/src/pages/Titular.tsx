@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api, dataHora } from "../api";
+import { Ajuda } from "../ajuda/Ajuda";
 
 /** LGPD · direitos do titular: localizar, exportar, parar contato e anonimizar no painel. */
 
@@ -47,7 +48,9 @@ export function Titular() {
 
   return (
     <div className="cartao" style={{ marginTop: 14 }}>
-      <h3>Direitos do titular (LGPD)</h3>
+      <h3>
+        Direitos do titular (LGPD) <Ajuda id="sistema.titular" />
+      </h3>
       <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>
         Localizar, exportar, parar o contato e anonimizar o que o <b>painel</b> guarda de uma pessoa. Cadastro, prontuário e financeiro oficiais ficam no MedX. Toda consulta fica na auditoria.
       </div>
@@ -56,6 +59,7 @@ export function Titular() {
         <button className="botao" disabled={busca.trim().length < 2 || consultar.isPending}>
           Localizar
         </button>
+        <Ajuda id="sistema.titular.localizar" />
       </form>
       {msg && <div className={`aviso ${msg.tipo}`} style={{ marginTop: 10 }}>{msg.texto}</div>}
       {d && alvo && (
@@ -72,7 +76,9 @@ export function Titular() {
               </b>
             </li>
             <li>
-              <span>Consentimentos e oposições</span>
+              <span>
+                Consentimentos e oposições <Ajuda id="sistema.titular.consentimentos" />
+              </span>
               <b>{d.consentimentos.length ? d.consentimentos.map((c) => `${c.finalidade}: ${c.situacao === "opt_out" ? "não quer" : "permitido"} (${dataHora(c.em)})`).join(" · ") : "—"}</b>
             </li>
             <li>
@@ -86,12 +92,14 @@ export function Titular() {
             <a className="botao" href={`/api/lgpd/titular/exportar?${qs(alvo)}`}>
               Exportar dados (JSON)
             </a>
+            <Ajuda id="sistema.titular.exportar" />
             <button className="botao" onClick={() => confirm("Registrar que esta pessoa não quer mais receber mensagens da clínica?") && acao.mutate({ rota: "/api/lgpd/titular/parar-contato", corpo: alvo, ok: "Oposição registrada: não recebe mais nenhuma mensagem iniciada pela clínica." })}>
               Parar todo contato
             </button>
+            <Ajuda id="sistema.titular.pararContato" />
           </div>
           <div className="aviso atencao" style={{ marginTop: 12 }}>
-            <b>Anonimizar no painel</b> apaga nomes, telefones e textos das conversas aqui (não dá para desfazer). Não roda com consulta marcada ou tratamento em andamento.
+            <b>Anonimizar no painel</b> <Ajuda id="sistema.titular.anonimizar" /> apaga nomes, telefones e textos das conversas aqui (não dá para desfazer). Não roda com consulta marcada ou tratamento em andamento.
             {d.resumo.consultasFuturas || d.resumo.tratamentosEmAndamento ? (
               <div style={{ marginTop: 6 }}>
                 Bloqueado: {d.resumo.consultasFuturas} consulta(s) marcada(s) · {d.resumo.tratamentosEmAndamento} tratamento(s) em andamento.
@@ -107,6 +115,7 @@ export function Titular() {
                 >
                   Anonimizar
                 </button>
+                <Ajuda id="sistema.titular.anonimizarConfirmar" />
               </div>
             )}
           </div>

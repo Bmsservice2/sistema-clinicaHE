@@ -31,6 +31,8 @@ export interface Eu {
   totpAtivo: boolean;
   ultimoAcesso: string | null;
   criadoEm: string;
+  /** Última novidade que esta conta já viu (guardada no servidor, por conta). */
+  novidadeVista: string | null;
   telas: { chave: string; codigo: string; titulo: string }[];
   permissoes: string[];
 }

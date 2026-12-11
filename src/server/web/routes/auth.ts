@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { auditar } from "../../auditoria.js";
-import { conferirSenha, hashSenha, senhaFraca } from "../../auth/credenciais.js";
+import { cifrarSenha, conferirSenha, hashSenha, senhaFraca } from "../../auth/credenciais.js";
 import { permissoesDoPerfil, TELAS, telasDoPerfil } from "../../auth/permissoes.js";
 import {
   COOKIE_DISPOSITIVO,
@@ -44,6 +44,7 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
     totpAtivo: u.totpAtivo,
     ultimoAcesso: u.ultimoAcesso,
     criadoEm: u.criadoEm,
+    novidadeVista: u.novidadeVista ?? null,
     telas: telasDoPerfil(u.perfil).map((t) => ({ chave: t, ...TELAS[t] })),
     permissoes: permissoesDoPerfil(u.perfil),
   });
@@ -157,12 +158,22 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
     if (fraca) return reply.code(400).send({ erro: fraca });
     await db
       .update(usuarios)
-      .set({ senhaHash: await hashSenha(c.data.nova), trocarSenha: false, atualizadoEm: sql`now()` })
+      .set({ senhaHash: await hashSenha(c.data.nova), senhaCifrada: cifrarSenha(env.APP_SECRET, c.data.nova), trocarSenha: false, atualizadoEm: sql`now()` })
       .where(eq(usuarios.id, u.id));
     if (req.sessaoId) await encerrarOutrasSessoes(db, u.id, req.sessaoId);
     await esquecerDispositivos(db, u.id);
     reply.clearCookie(COOKIE_DISPOSITIVO, { path: "/" });
     await auditar(db, atorDe(req), "auth.senha_trocada");
+    return { ok: true };
+  });
+
+  /** Novidades: marca, só nesta conta, até qual novidade a pessoa já viu. */
+  app.put("/api/auth/novidades", async (req, reply) => {
+    const u = req.usuario;
+    if (!u || !req.mfaOk) return reply.code(401).send({ erro: "Entre novamente." });
+    const c = z.object({ vista: z.string().min(1).max(100) }).safeParse(req.body);
+    if (!c.success) return reply.code(400).send({ erro: "Dados inválidos." });
+    await db.update(usuarios).set({ novidadeVista: c.data.vista }).where(eq(usuarios.id, u.id));
     return { ok: true };
   });
 

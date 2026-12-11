@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
 
 interface Objecao {
@@ -89,17 +90,23 @@ export function Objecoes({ pode }: { pode: (p: string) => boolean }) {
     <>
       <div className="topo">
         <div>
-          <h1>S5 · Banco de quebra de objeções</h1>
+          <h1>
+            S5 · Banco de quebra de objeções <Ajuda id="atendimento.objecoes" />
+          </h1>
           <div className="sub">Respostas aprovadas pelo Dr. João. A IA só usa o que está aprovado; recepção e comercial usam pela tela de Conversas.</div>
         </div>
         <div className="acoes">
           <button className="botao" onClick={exportar} disabled={!total}>
             Exportar para treinamento
           </button>
+          <Ajuda id="atendimento.objecoes.exportar" />
           {podeEditar && (
-            <button className="botao primario" onClick={() => setSel({ tipo: "nova" })}>
-              + Nova resposta
-            </button>
+            <>
+              <button className="botao primario" onClick={() => setSel({ tipo: "nova" })}>
+                + Nova resposta
+              </button>
+              <Ajuda id="atendimento.objecoes.nova" />
+            </>
           )}
         </div>
       </div>
@@ -113,6 +120,7 @@ export function Objecoes({ pode }: { pode: (p: string) => boolean }) {
             </button>
           );
         })}
+        <Ajuda id="atendimento.objecoes.abas" />
       </div>
       <div className="chips" style={{ marginBottom: 12 }}>
         {[["", "Todas as categorias"], ...Object.entries(CATEGORIAS)].map(([k, r]) => (
@@ -120,6 +128,7 @@ export function Objecoes({ pode }: { pode: (p: string) => boolean }) {
             {r}
           </button>
         ))}
+        <Ajuda id="atendimento.objecoes.categorias" />
       </div>
 
       <div className="grade g-objecoes">
@@ -136,11 +145,19 @@ export function Objecoes({ pode }: { pode: (p: string) => boolean }) {
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Objeção</th>
+                  <th>
+                    Objeção <Ajuda id="atendimento.objecoes.lista" />
+                  </th>
                   <th>Resposta</th>
-                  <th className="num">Usos</th>
-                  <th className="num">Fechou</th>
-                  <th>Situação</th>
+                  <th className="num">
+                    Usos <Ajuda id="atendimento.objecoes.usos" />
+                  </th>
+                  <th className="num">
+                    Fechou <Ajuda id="atendimento.objecoes.fechou" />
+                  </th>
+                  <th>
+                    Situação <Ajuda id="atendimento.objecoes.situacao" />
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -210,6 +227,7 @@ function CuradoriaCartao({ dados, objecoes, criar }: { dados: Curadoria; objecoe
     <div className="cartao">
       <h2>
         Curadoria <span className="pilula p-laranja">{dados.novas.length} novas</span>
+        <Ajuda id="atendimento.objecoes.curadoria" />
       </h2>
       {dados.categoriasSemResposta.length > 0 && (
         <div className="aviso atencao" style={{ marginBottom: 10 }}>
@@ -356,6 +374,7 @@ function Editor({
     <div className="cartao" ref={raiz}>
       <h2 style={{ flexWrap: "wrap" }}>
         {nova ? "Nova resposta" : `#${objecao!.numero} · ${CATEGORIAS[objecao!.categoria] ?? objecao!.categoria}`}
+        <Ajuda id="atendimento.objecoes.editor" />
         {objecao && <span className={`pilula ${STATUS[objecao.status][1]}`}>{STATUS[objecao.status][0]}</span>}
         {objecao && objecao.versao > 0 && <span className="pilula p-cinza">v{objecao.versao}</span>}
         <button className="botao" style={{ marginLeft: "auto" }} onClick={fechar} aria-label="Fechar">
@@ -371,7 +390,9 @@ function Editor({
 
       {objecao?.resposta && (
         <div style={{ marginBottom: 12 }}>
-          <div className="rotulo-pequeno">Resposta em uso pela IA</div>
+          <div className="rotulo-pequeno">
+            Resposta em uso pela IA <Ajuda id="atendimento.objecoes.emUso" />
+          </div>
           <div className="caixa-texto">{objecao.resposta}</div>
           <div className="mudo" style={{ fontSize: 12, marginTop: 4 }}>
             Aprovada por {objecao.aprovadaPor ?? "—"} em {dataHora(objecao.aprovadaEm)}
@@ -382,7 +403,9 @@ function Editor({
 
       {aguardando && podeAprovar && (
         <div className="aprovacao">
-          <div className="rotulo-pequeno">Proposta para aprovar{objecao!.resposta ? " (substitui a atual)" : ""}</div>
+          <div className="rotulo-pequeno">
+            Proposta para aprovar{objecao!.resposta ? " (substitui a atual)" : ""} <Ajuda id="atendimento.objecoes.aprovacao" claro />
+          </div>
           <div className="mudo" style={{ fontSize: 12, marginBottom: 4 }}>Quando o paciente diz: “{objecao!.gatilho}”. Você pode ajustar o texto antes de aprovar.</div>
           <textarea value={textoAprovacao} onChange={(e) => setTextoAprovacao(e.target.value)} rows={5} aria-label="Texto a aprovar" />
           {avisosLocais(textoAprovacao).length > 0 && <AvisoClinico termos={avisosLocais(textoAprovacao)} />}
@@ -391,9 +414,11 @@ function Editor({
               <button className="botao primario" disabled={!textoAprovacao.trim() || chamar.isPending} onClick={() => acao("aprovar", { texto: textoAprovacao }, "Aprovada. A IA já usa esta resposta.")}>
                 Aprovar
               </button>
+              <Ajuda id="atendimento.objecoes.aprovar" claro />
               <button className="botao" onClick={() => setMotivo("")}>
                 Devolver
               </button>
+              <Ajuda id="atendimento.objecoes.devolver" claro />
             </div>
           ) : (
             <div className="linha-instrucao">
@@ -428,16 +453,22 @@ function Editor({
             </select>
           </div>
           <div className="campo">
-            <label htmlFor="ob-gat">Como o paciente diz</label>
+            <label htmlFor="ob-gat">
+              Como o paciente diz <Ajuda id="atendimento.objecoes.gatilho" />
+            </label>
             <input id="ob-gat" value={gatilho} onChange={(e) => setGatilho(e.target.value)} placeholder="Ex.: Achei caro, vou pensar" />
           </div>
           <div className="campo">
-            <label htmlFor="ob-prop">{objecao?.resposta ? "Nova versão proposta" : "Resposta proposta"}</label>
+            <label htmlFor="ob-prop">
+              {objecao?.resposta ? "Nova versão proposta" : "Resposta proposta"} <Ajuda id="atendimento.objecoes.proposta" />
+            </label>
             <textarea id="ob-prop" value={proposta} onChange={(e) => setProposta(e.target.value)} rows={5} placeholder="Texto na voz do Dr. João, curto e sem conteúdo clínico" />
             {avisosPropostas.length > 0 && <AvisoClinico termos={avisosPropostas} />}
           </div>
           <div className="campo">
-            <label htmlFor="ob-regra">Regra</label>
+            <label htmlFor="ob-regra">
+              Regra <Ajuda id="atendimento.objecoes.regra" />
+            </label>
             <input id="ob-regra" value={regra} onChange={(e) => setRegra(e.target.value)} />
           </div>
           <div className="acoes-linha">
@@ -447,9 +478,11 @@ function Editor({
             <button className="botao" disabled={!gatilho.trim() || chamar.isPending} onClick={sugerir}>
               ✦ Sugerir com IA
             </button>
+            <Ajuda id="atendimento.objecoes.sugerir" />
             <button className="botao primario" disabled={!gatilho.trim() || !proposta.trim() || chamar.isPending} onClick={() => salvar("enviar")}>
               {aguardando ? "Atualizar proposta" : "Enviar para aprovação"}
             </button>
+            <Ajuda id="atendimento.objecoes.enviar" />
           </div>
         </>
       )}
@@ -465,6 +498,7 @@ function Editor({
           {arquivada ? "Reativar" : "Arquivar (a IA deixa de usar)"}
         </button>
       )}
+      {objecao && podeEditar && <Ajuda id="atendimento.objecoes.arquivar" />}
 
       {objecao && objecao.versao > 0 && versoes.data && (
         <details style={{ marginTop: 12 }}>

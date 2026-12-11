@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
 
 type TipoItem = "objecao" | "agendar" | "remarcacao" | "clinico" | "sinal" | "confirmacao" | "conversa" | "reabordagem" | "lote" | "aprovacao" | "conta" | "excecao";
@@ -104,7 +105,9 @@ export function Inicio({ pode, telas }: { pode: (p: string) => boolean; telas: s
     <>
       <div className="topo">
         <div>
-          <h1>Início</h1>
+          <h1>
+            Início <Ajuda id="geral.inicio" />
+          </h1>
           <div className="sub">{hoje} · fila do dia</div>
         </div>
         <div className="acoes mudo" style={{ fontSize: 12, alignSelf: "center" }}>
@@ -115,32 +118,42 @@ export function Inicio({ pode, telas }: { pode: (p: string) => boolean; telas: s
       <div className="kpis">
         <div className={`kpi ${c.atrasados ? "destaque" : ""}`}>
           <b>{c.conversasAguardando}</b>
-          <span>conversas aguardando resposta</span>
+          <span>
+            conversas aguardando resposta <Ajuda id="geral.inicio.conversas" />
+          </span>
         </div>
         <div className="kpi">
           <b>{c.rascunhosProntos}</b>
-          <span>rascunhos da IA prontos</span>
+          <span>
+            rascunhos da IA prontos <Ajuda id="geral.inicio.rascunhos" />
+          </span>
         </div>
         <div className={`kpi ${c.sinalExpiraEmMin != null && c.sinalExpiraEmMin <= 60 ? "destaque" : ""}`}>
           <b>{c.sinaisPendentes}</b>
           <span>
             sinais pendentes
             {c.sinalExpiraEmMin != null && ` · 1 expira em ${c.sinalExpiraEmMin < 60 ? `${Math.max(0, c.sinalExpiraEmMin)} min` : `${Math.round(c.sinalExpiraEmMin / 60)} h`}`}
+            <Ajuda id="geral.inicio.sinais" />
           </span>
         </div>
         <div className="kpi">
           <b>{c.confirmacoesAmanha}</b>
-          <span>consultas de amanhã sem confirmação</span>
+          <span>
+            consultas de amanhã sem confirmação <Ajuda id="geral.inicio.confirmacoes" />
+          </span>
         </div>
         <div className={`kpi ${c.excecoesAbertas ? "destaque" : ""}`}>
           <b>{c.excecoesAbertas}</b>
-          <span>{c.excecoesAbertas === 1 ? "exceção para resolver" : "exceções para resolver"}</span>
+          <span>
+            {c.excecoesAbertas === 1 ? "exceção para resolver" : "exceções para resolver"} <Ajuda id="geral.inicio.excecoes" />
+          </span>
         </div>
         <div className="kpi">
           <b>{d.resposta.mediaMin != null ? `${d.resposta.mediaMin.toLocaleString("pt-BR")} min` : "—"}</b>
           <span>
             tempo médio de resposta hoje
             {d.resposta.vezesHoje > 0 && ` · ${d.resposta.noPrazo} de ${d.resposta.vezesHoje} no prazo de ${d.prazoRespostaMin} min`}
+            <Ajuda id="geral.inicio.resposta" />
           </span>
         </div>
       </div>
@@ -149,6 +162,7 @@ export function Inicio({ pode, telas }: { pode: (p: string) => boolean; telas: s
         <div className="cartao">
           <h2>
             Fila agora <small className="mudo" style={{ fontWeight: 500 }}>ordenada por prazo</small>
+            <Ajuda id="geral.inicio.fila" />
             {c.atrasados > 0 && <span className="pilula p-vermelho" style={{ marginLeft: "auto" }}>{c.atrasados} atrasados</span>}
           </h2>
           <div className="abas" role="tablist">
@@ -157,6 +171,7 @@ export function Inicio({ pode, telas }: { pode: (p: string) => boolean; telas: s
                 {rot} <span className="contador">{d.fila.filter(f).length}</span>
               </button>
             ))}
+            <Ajuda id="geral.inicio.filtros" />
           </div>
           {fila.length === 0 ? (
             <div className="vazio">Nada pendente aqui. 🎉</div>
@@ -185,7 +200,7 @@ export function Inicio({ pode, telas }: { pode: (p: string) => boolean; telas: s
 
         <div className="cartao">
           <h2>
-            Agenda de hoje
+            Agenda de hoje <Ajuda id="geral.inicio.agenda" />
             <small className="mudo" style={{ fontWeight: 500, marginLeft: "auto", display: "flex", alignItems: "center", gap: 6 }}>
               <span className="ponto" style={{ background: !d.sincronizacaoAgenda ? "#b9a98f" : sincOk ? "var(--verde)" : "var(--laranja)" }} />
               {!d.sincronizacaoAgenda

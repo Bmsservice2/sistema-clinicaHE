@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
 
 /** P4 · Pós-venda de protocolo (T9): indicado (orçamento no MedX) × fechado e a sequência. */
@@ -64,7 +65,7 @@ const dia = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { timeZon
 function TabelaGrupo({ titulo, grupos }: { titulo: string; grupos: Grupo[] }) {
   return (
     <div className="cartao">
-      <h3>{titulo}</h3>
+      <h3>{titulo} <Ajuda id="retorno.posvenda.grupos" /></h3>
       {grupos.length === 0 ? (
         <div className="mudo">—</div>
       ) : (
@@ -138,14 +139,17 @@ export function Posvenda() {
       <div className="regra-sinal">
         <span>
           <b>Pós-venda:</b> a recepção registra o orçamento do protocolo no MedX na saída da consulta. Sem fechar em {d.regra.diasParaSequencia} dias, o paciente entra na sequência
-          {d.regra.automatica ? " sozinho" : " (manual)"}, com cada envio aprovado aqui na reabordagem. <Link to="/regras">Ajustar</Link>
+          {d.regra.automatica ? " sozinho" : " (manual)"}, com cada envio aprovado aqui na reabordagem. <Link to="/regras">Ajustar</Link> <Ajuda id="retorno.posvenda" />
         </span>
         <span className="mudo">
           {d.leitura ? `Lido do MedX ${dataHora(d.leitura.em)} · ${d.leitura.resumo}` : "Ainda não leu o MedX (roda às 6h15 e às 18h15)."}{" "}
           {d.conectores.medx && (
-            <button className="link" onClick={() => acao.mutate({ rota: "/api/posvenda/ler" })}>
-              ler agora
-            </button>
+            <>
+              <button className="link" onClick={() => acao.mutate({ rota: "/api/posvenda/ler" })}>
+                ler agora
+              </button>{" "}
+              <Ajuda id="retorno.posvenda.lerAgora" />
+            </>
           )}
         </span>
       </div>
@@ -154,25 +158,25 @@ export function Posvenda() {
 
       <div className="kpis" style={{ marginBottom: 14 }}>
         <div className="kpi">
-          <span>indicados ({dias} dias)</span>
+          <span>indicados ({dias} dias) <Ajuda id="retorno.posvenda.kpi.indicados" /></span>
           <b>{t.indicados}</b>
         </div>
         <div className="kpi">
-          <span>fechados</span>
+          <span>fechados <Ajuda id="retorno.posvenda.kpi.fechados" /></span>
           <b>{t.fechados}</b>
         </div>
         <div className="kpi destaque">
-          <span>conversão indicado → fechado</span>
+          <span>conversão indicado → fechado <Ajuda id="retorno.posvenda.kpi.conversao" /></span>
           <b>{t.taxa == null ? "—" : `${t.taxa}%`}</b>
         </div>
         <div className="kpi">
-          <span>valor fechado × indicado</span>
+          <span>valor fechado × indicado <Ajuda id="retorno.posvenda.kpi.valor" /></span>
           <b style={{ fontSize: 24 }}>
             {reais(t.valorFechado)} <span className="mudo" style={{ fontSize: 14 }}>de {reais(t.valorIndicado)}</span>
           </b>
         </div>
         <div className="kpi">
-          <span>fechados depois da sequência</span>
+          <span>fechados depois da sequência <Ajuda id="retorno.posvenda.kpi.sequencia" /></span>
           <b>{t.fechadosNaSequencia}</b>
         </div>
       </div>
@@ -184,18 +188,20 @@ export function Posvenda() {
 
       <div className="cartao">
         <div className="barra-lote">
-          <h3 style={{ margin: 0 }}>Orçamentos</h3>
+          <h3 style={{ margin: 0 }}>Orçamentos <Ajuda id="retorno.posvenda.orcamentos" /></h3>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {(["", "indicado", "sequencia", "fechado", "perdido", "sem_contato"] as const).map((s) => (
               <button key={s} className={`chip ${filtro === s ? "ativo" : ""}`} onClick={() => setFiltro(s)}>
                 {s ? SITUACOES[s][0] : "Todos"} · {s ? d.lista.filter((l) => l.situacao === s).length : d.lista.length}
               </button>
             ))}
+            <Ajuda id="retorno.posvenda.filtroSituacao" />
             {[30, 90, 180].map((n) => (
               <button key={n} className={`chip ${dias === n ? "ativo" : ""}`} onClick={() => setDias(n)}>
                 {n} dias
               </button>
             ))}
+            <Ajuda id="retorno.posvenda.periodo" />
           </div>
         </div>
         {lista.length === 0 ? (
@@ -208,8 +214,8 @@ export function Posvenda() {
                 <th>Paciente</th>
                 <th>Protocolo</th>
                 <th className="num">Valor</th>
-                <th>Situação</th>
-                <th></th>
+                <th>Situação <Ajuda id="retorno.posvenda.situacao" /></th>
+                <th><Ajuda id="retorno.posvenda.acoes" /></th>
               </tr>
             </thead>
             <tbody>

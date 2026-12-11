@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
 import { MedicaoFaltas, Remarcar, Retornos, Vagas, type AlvoRemarcar } from "./Vagas";
 
@@ -81,7 +82,9 @@ export function Confirmacoes({ pode }: { pode: (p: string) => boolean }) {
     <>
       <div className="topo">
         <div>
-          <h1>S4 · Confirmações e vagas</h1>
+          <h1>
+            S4 · Confirmações e vagas <Ajuda id="agenda.confirmacoes" />
+          </h1>
           <div className="sub">Lembretes com o sinal, remarcação, vagas para a lista de espera, retorno no ciclo e as faltas evitadas.</div>
         </div>
         <div className="acoes">
@@ -90,6 +93,7 @@ export function Confirmacoes({ pode }: { pode: (p: string) => boolean }) {
               {t}
             </button>
           ))}
+          <Ajuda id="agenda.confirmacoes.abas" />
         </div>
       </div>
       {aviso && <div className="aviso ok" style={{ marginBottom: 12 }}>{aviso}</div>}
@@ -180,43 +184,54 @@ function Lembretes({ pode, remarcar }: { pode: (p: string) => boolean; remarcar:
           <button className="botao" onClick={() => montar.mutate()} disabled={montar.isPending}>
             {montar.isPending ? "Lendo a agenda…" : "Atualizar lote"}
           </button>
+          <Ajuda id="agenda.lembretes.atualizar" />
         </div>
       </div>
 
       <div className="regra-sinal">
         <span>
           <b>Regra:</b> lembrete {d.regra.antecedencia} {d.regra.antecedencia === 1 ? "dia" : "dias"} antes · {d.regra.cobrarSinal ? "com Pix do sinal para quem não pagou" : "sem cobrança de sinal"}.{" "}
-          <Link to="/regras">Ajustar</Link>
+          <Link to="/regras">Ajustar</Link> <Ajuda id="agenda.lembretes.regra" />
         </span>
         <span className="mudo">{d.conferencia ? `Montado ${dataHora(d.conferencia.em)} · ${d.conferencia.resumo}` : "O lote é montado sozinho às 7h30 e às 12h."}</span>
       </div>
       {(d.modos.whatsapp !== "liberado" || d.modos.cobranca !== "liberado" || d.modos.medxEscrita !== "liberado") && (
         <div className="aviso atencao" style={{ marginBottom: 12 }}>
           Ambiente com trava: WhatsApp <b>{d.modos.whatsapp}</b>, cobrança Pix <b>{d.modos.cobranca}</b>, gravação no MedX <b>{d.modos.medxEscrita}</b>. Fora dos números e pacientes de teste, o lembrete fica como
-          “não saiu”.
+          “não saiu”. <Ajuda id="agenda.lembretes.trava" />
         </div>
       )}
       {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
 
       <div className="kpis" style={{ marginBottom: 14 }}>
         <div className={`kpi ${pendentes ? "destaque" : ""}`}>
-          <span>no lote para aprovar</span>
+          <span>
+            no lote para aprovar <Ajuda id="agenda.lembretes.kpiLote" />
+          </span>
           <b>{pendentes}</b>
         </div>
         <div className="kpi">
-          <span>enviados</span>
+          <span>
+            enviados <Ajuda id="agenda.lembretes.kpiEnviados" />
+          </span>
           <b>{d.resumo.enviados}</b>
         </div>
         <div className="kpi">
-          <span>confirmaram (sim ou Pix)</span>
+          <span>
+            confirmaram (sim ou Pix) <Ajuda id="agenda.lembretes.kpiConfirmaram" />
+          </span>
           <b>{d.resumo.confirmaram}</b>
         </div>
         <div className={`kpi ${d.resumo.remarcar ? "destaque" : ""}`}>
-          <span>querem remarcar</span>
+          <span>
+            querem remarcar <Ajuda id="agenda.lembretes.kpiRemarcar" />
+          </span>
           <b>{d.resumo.remarcar}</b>
         </div>
         <div className="kpi">
-          <span>taxa de confirmação</span>
+          <span>
+            taxa de confirmação <Ajuda id="agenda.lembretes.kpiTaxa" />
+          </span>
           <b>{d.resumo.taxaConfirmacao == null ? "—" : `${d.resumo.taxaConfirmacao}%`}</b>
         </div>
       </div>
@@ -228,7 +243,9 @@ function Lembretes({ pode, remarcar }: { pode: (p: string) => boolean; remarcar:
               <button className="botao" aria-label="Dia anterior" onClick={() => setDia(somaDias(d.dia, -1))}>
                 ‹
               </button>
-              <h3 style={{ margin: 0 }}>Consultas de {diaExtenso(d.dia)}</h3>
+              <h3 style={{ margin: 0 }}>
+                Consultas de {diaExtenso(d.dia)} <Ajuda id="agenda.lembretes.lote" />
+              </h3>
               <button className="botao" aria-label="Próximo dia" onClick={() => setDia(somaDias(d.dia, 1))}>
                 ›
               </button>
@@ -249,6 +266,7 @@ function Lembretes({ pode, remarcar }: { pode: (p: string) => boolean; remarcar:
                     ))}
                   </select>
                 ) : null}
+                {d.modelos.length > 0 && <Ajuda id="agenda.lembretes.modelo" />}
                 <button
                   className="botao primario"
                   disabled={!modelo || aprovar.isPending}
@@ -256,6 +274,7 @@ function Lembretes({ pode, remarcar }: { pode: (p: string) => boolean; remarcar:
                 >
                   {aprovar.isPending ? "Enviando…" : `Aprovar e enviar ${pendentes}`}
                 </button>
+                <Ajuda id="agenda.lembretes.aprovar" />
               </div>
             )}
           </div>
@@ -275,9 +294,15 @@ function Lembretes({ pode, remarcar }: { pode: (p: string) => boolean; remarcar:
                 <tr>
                   <th>Hora</th>
                   <th>Paciente</th>
-                  <th>Sinal</th>
-                  <th>Situação</th>
-                  <th></th>
+                  <th>
+                    Sinal <Ajuda id="agenda.lembretes.colSinal" />
+                  </th>
+                  <th>
+                    Situação <Ajuda id="agenda.lembretes.colSituacao" />
+                  </th>
+                  <th>
+                    <Ajuda id="agenda.lembretes.botoes" />
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -368,7 +393,9 @@ function Lembretes({ pode, remarcar }: { pode: (p: string) => boolean; remarcar:
 
         <div className="cartao">
           <div className="barra-lote" style={{ marginBottom: 4 }}>
-            <h3 style={{ margin: 0 }}>Amanhã sem confirmação</h3>
+            <h3 style={{ margin: 0 }}>
+              Amanhã sem confirmação <Ajuda id="agenda.lembretes.amanha" />
+            </h3>
             <button className="botao sem-impressao" title="Lista em papel para a volta ao manual" onClick={() => window.print()}>
               Imprimir
             </button>

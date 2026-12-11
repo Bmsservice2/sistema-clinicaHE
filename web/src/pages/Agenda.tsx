@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
 import { PrimeirosContatos } from "./PrimeirosContatos";
 
@@ -89,17 +90,23 @@ export function Agenda({ pode }: { pode: (p: string) => boolean }) {
     <>
       <div className="topo">
         <div>
-          <h1>S3 · Agenda e sinal</h1>
+          <h1>
+            S3 · Agenda e sinal <Ajuda id="agenda.sinal" />
+          </h1>
           <div className="sub">Horário livre do MedX, pré-reserva, Pix do sinal com prazo e confirmação no MedX quando o pagamento cai.</div>
         </div>
         <div className="acoes">
           <button className="botao" onClick={() => acao.mutate({ rota: "/api/agenda/conferir" })}>
             Conferir pagamentos agora
           </button>
+          <Ajuda id="agenda.sinal.conferir" />
           {pode("cobranca:criar") && (
-            <button className="botao primario" onClick={() => setNovaAberta(true)}>
-              + Pré-reserva com sinal
-            </button>
+            <>
+              <button className="botao primario" onClick={() => setNovaAberta(true)}>
+                + Pré-reserva com sinal
+              </button>
+              <Ajuda id="agenda.sinal.novaPreReserva" />
+            </>
           )}
         </div>
       </div>
@@ -107,7 +114,7 @@ export function Agenda({ pode }: { pode: (p: string) => boolean }) {
       <div className="regra-sinal">
         <span>
           <b>Regra do sinal:</b> {r.percentual}% de {reais(r.valorConsulta)} = <b>{reais(r.valorSinal)}</b> pelo Pix, válido por {r.validadeHoras} h. Horários sugeridos a partir de{" "}
-          {r.aPartirDias} dias. <Link to="/regras">Ajustar</Link>
+          {r.aPartirDias} dias. <Link to="/regras">Ajustar</Link> <Ajuda id="agenda.sinal.regra" />
         </span>
         <span className="mudo">
           {d.conferencia ? `Conferência automática: ${dataHora(d.conferencia.em)} · ${d.conferencia.resumo}` : "Conferência automática ainda não rodou"}
@@ -120,7 +127,7 @@ export function Agenda({ pode }: { pode: (p: string) => boolean }) {
       )}
       {(d.modos.cobranca !== "liberado" || d.modos.medxEscrita !== "liberado") && (
         <div className="aviso atencao" style={{ marginBottom: 12 }}>
-          Ambiente com trava: gravação no MedX <b>{d.modos.medxEscrita}</b>, cobrança Pix <b>{d.modos.cobranca}</b>. Em “somente teste” só pacientes e números de teste.
+          Ambiente com trava: gravação no MedX <b>{d.modos.medxEscrita}</b>, cobrança Pix <b>{d.modos.cobranca}</b>. Em “somente teste” só pacientes e números de teste. <Ajuda id="agenda.sinal.trava" />
         </div>
       )}
       {r.valorSinal == null && <div className="aviso erro" style={{ marginBottom: 12 }}>Defina o valor da consulta em <Link to="/regras">Regras</Link> para cobrar o sinal.</div>}
@@ -146,7 +153,7 @@ export function Agenda({ pode }: { pode: (p: string) => boolean }) {
           return (
             <section key={col} className="quadro-coluna">
               <h3>
-                {titulo} <span className="contador">{lista.length}</span>
+                {titulo} <Ajuda id={`agenda.sinal.coluna.${col}`} /> <span className="contador">{lista.length}</span>
               </h3>
               {lista.length === 0 && <div className="mudo" style={{ fontSize: 13, padding: 8 }}>—</div>}
               {lista.map((c) => (
@@ -265,19 +272,23 @@ function NovaPreReserva({
   return (
     <div className="cartao" style={{ marginBottom: 14 }}>
       <h2>
-        Nova pré-reserva com sinal
+        Nova pré-reserva com sinal <Ajuda id="agenda.sinal.form" />
         <button className="botao" style={{ marginLeft: "auto" }} onClick={fechar} aria-label="Fechar">
           ✕
         </button>
       </h2>
       <div className="form-conta" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
         <div className="campo">
-          <label htmlFor="pr-nome">Nome completo</label>
+          <label htmlFor="pr-nome">
+            Nome completo <Ajuda id="agenda.sinal.form.nome" />
+          </label>
           <input id="pr-nome" value={nome} onChange={(e) => setNome(e.target.value)} />
           {conv.data && <span className="ajuda">{conv.data.paciente?.medxId ? "já está no MedX" : "contato novo: será cadastrado no MedX"}</span>}
         </div>
         <div className="campo">
-          <label htmlFor="pr-email">E-mail (pagador do Pix)</label>
+          <label htmlFor="pr-email">
+            E-mail (pagador do Pix) <Ajuda id="agenda.sinal.form.email" />
+          </label>
           <input id="pr-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="opcional se houver e-mail padrão" />
         </div>
         <div className="campo">
@@ -292,11 +303,15 @@ function NovaPreReserva({
           {profs.error && <span className="ajuda texto-vermelho">{(profs.error as Error).message}</span>}
         </div>
         <div className="campo">
-          <label htmlFor="pr-data">A partir de</label>
+          <label htmlFor="pr-data">
+            A partir de <Ajuda id="agenda.sinal.form.aPartir" />
+          </label>
           <input id="pr-data" type="date" value={aPartir} onChange={(e) => { setAPartir(e.target.value); setSlot(null); }} />
         </div>
       </div>
-      <div className="rotulo-pequeno">Horários livres no MedX</div>
+      <div className="rotulo-pequeno">
+        Horários livres no MedX <Ajuda id="agenda.sinal.form.horarios" />
+      </div>
       {horarios.isLoading && prof != null ? (
         <div className="mudo">Buscando…</div>
       ) : horarios.error ? (
@@ -327,6 +342,7 @@ function NovaPreReserva({
             <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}>
               <input type="checkbox" checked={enviar} onChange={(e) => setEnviar(e.target.checked)} />
               Enviar a mensagem e o Pix na conversa agora{!janelaAberta ? " (janela de 24 h fechada: não vai sair)" : ""}
+              <Ajuda id="agenda.sinal.form.enviar" />
             </label>
           )}
         </div>
@@ -336,6 +352,7 @@ function NovaPreReserva({
         <button className="botao primario" disabled={!slot || nome.trim().length < 3 || valorSinal == null || criar.isPending} onClick={() => { setErro(null); criar.mutate(); }}>
           {criar.isPending ? "Reservando…" : "Pré-reservar e gerar Pix"}
         </button>
+        <Ajuda id="agenda.sinal.form.criar" />
         <button className="botao" onClick={fechar}>
           Cancelar
         </button>

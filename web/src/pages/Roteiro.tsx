@@ -3,11 +3,19 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, dataHora, type Eu } from "../api";
 import { CONTINGENCIA, PASSOS_ENSAIO, ROTEIRO } from "../roteiro";
+import { Ajuda } from "../ajuda/Ajuda";
 
 /** I1 · Roteiro de operação por perfil, volta ao manual e ensaio cronometrado. */
 
 type Chave = keyof typeof ROTEIRO;
 const DO_PERFIL: Record<Eu["perfil"], Chave> = { recepcao: "recepcao", comercial: "comercial", enfermagem: "enfermagem", direcao: "direcao", admin: "admin" };
+const AJUDA_FALHA = {
+  "Painel fora do ar": "sistema.roteiro.manual.painel",
+  "MedX fora ou sem integração": "sistema.roteiro.manual.medx",
+  "WhatsApp (Meta) fora": "sistema.roteiro.manual.whatsapp",
+  "IA (Claude) fora": "sistema.roteiro.manual.ia",
+  "Mercado Pago fora": "sistema.roteiro.manual.mercadopago",
+} as const;
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export function Roteiro({ eu, pode }: { eu: Eu; pode: (p: string) => boolean }) {
@@ -17,13 +25,16 @@ export function Roteiro({ eu, pode }: { eu: Eu; pode: (p: string) => boolean }) 
     <>
       <div className="topo">
         <div>
-          <h1>Roteiro de operação</h1>
+          <h1>
+            Roteiro de operação <Ajuda id="sistema.roteiro" />
+          </h1>
           <div className="sub">O que cada perfil faz no dia e como voltar ao manual se alguma peça cair.</div>
         </div>
         <div className="acoes">
           <button className="botao" onClick={() => window.print()}>
             Imprimir
           </button>
+          <Ajuda id="sistema.roteiro.imprimir" />
         </div>
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }} className="sem-impressao">
@@ -40,11 +51,14 @@ export function Roteiro({ eu, pode }: { eu: Eu; pode: (p: string) => boolean }) 
             Ensaio cronometrado
           </button>
         )}
+        <Ajuda id="sistema.roteiro.abas" />
       </div>
 
       {r && (
         <div className="cartao">
-          <h2 style={{ marginBottom: 2 }}>{r.titulo}</h2>
+          <h2 style={{ marginBottom: 2 }}>
+            {r.titulo} <Ajuda id="sistema.roteiro.perfil" />
+          </h2>
           <div className="mudo" style={{ marginBottom: 12 }}>{r.quem}</div>
           {r.blocos.map((b) => (
             <div key={b.quando} style={{ marginBottom: 14 }}>
@@ -65,7 +79,10 @@ export function Roteiro({ eu, pode }: { eu: Eu; pode: (p: string) => boolean }) 
         <div className="g2">
           {CONTINGENCIA.map((c) => (
             <div key={c.falha} className="cartao">
-              <h3>{c.falha}</h3>
+              <h3>
+                {c.falha}
+                {c.falha in AJUDA_FALHA && <Ajuda id={AJUDA_FALHA[c.falha as keyof typeof AJUDA_FALHA]} />}
+              </h3>
               <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>Sinal: {c.sinal}</div>
               <ul className="roteiro-passos">
                 {c.manual.map((m, i) => (
@@ -111,13 +128,18 @@ function Ensaio() {
     <div className="g-larga">
       <div className="cartao">
         <div className="barra-lote">
-          <h3 style={{ margin: 0 }}>Ensaio da volta ao manual</h3>
+          <h3 style={{ margin: 0 }}>
+            Ensaio da volta ao manual <Ajuda id="sistema.roteiro.ensaio" />
+          </h3>
           <b style={{ fontFamily: "var(--fonte-titulo)", fontSize: 30 }}>{mmss(decorrido)}</b>
         </div>
         {!inicio ? (
-          <button className="botao primario" onClick={() => { setInicio(Date.now()); setAgora(Date.now()); }}>
-            Começar o ensaio
-          </button>
+          <>
+            <button className="botao primario" onClick={() => { setInicio(Date.now()); setAgora(Date.now()); }}>
+              Começar o ensaio
+            </button>
+            <Ajuda id="sistema.roteiro.ensaioComecar" />
+          </>
         ) : (
           <ol className="roteiro-passos">
             {PASSOS_ENSAIO.map((p, i) => (
@@ -137,17 +159,22 @@ function Ensaio() {
         {inicio && marcas.length === PASSOS_ENSAIO.length && (
           <div style={{ marginTop: 10 }}>
             <div className="campo">
-              <label htmlFor="ens-obs">O que travou?</label>
+              <label htmlFor="ens-obs">
+                O que travou? <Ajuda id="sistema.roteiro.ensaioObs" />
+              </label>
               <textarea id="ens-obs" rows={2} value={obs} onChange={(e) => setObs(e.target.value)} />
             </div>
             <button className="botao primario" disabled={salvar.isPending} onClick={() => salvar.mutate()}>
               Salvar o ensaio
             </button>
+            <Ajuda id="sistema.roteiro.ensaioSalvar" />
           </div>
         )}
       </div>
       <div className="cartao">
-        <h3>Ensaios anteriores</h3>
+        <h3>
+          Ensaios anteriores <Ajuda id="sistema.roteiro.ensaios" />
+        </h3>
         {!hist.data?.length ? (
           <div className="mudo">Nenhum ensaio registrado. O primeiro está previsto para a fase de segurança (17/12).</div>
         ) : (

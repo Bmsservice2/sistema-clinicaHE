@@ -3,7 +3,7 @@ import { and, count, desc, eq, gte, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { auditar } from "../../auditoria.js";
-import { hashSenha } from "../../auth/credenciais.js";
+import { cifrarSenha, decifrarSenha, hashSenha, senhaFraca } from "../../auth/credenciais.js";
 import { encerrarSessoesDoUsuario } from "../../auth/sessoes.js";
 import {
   auditoria,
@@ -51,17 +51,26 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
     email: z.string().email(),
     perfil: z.enum(perfilEnum.enumValues),
     recebeCasosClinicos: z.boolean().default(false),
+    /** Senha inicial escolhida pelo administrador (sugestão do painel: "senhainicial123"). Sem ela, gera uma aleatória. */
+    senha: z.string().max(200).optional(),
   });
+
+  /** Senha nova de uma conta: grava o hash (para entrar) e a cópia cifrada (para o administrador ver). */
+  const senhaNova = async (senha: string) => ({ senhaHash: await hashSenha(senha), senhaCifrada: cifrarSenha(env.APP_SECRET, senha) });
 
   app.post("/api/usuarios", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
     const c = NovoUsuario.safeParse(req.body);
     if (!c.success) return reply.code(400).send({ erro: "Dados inválidos." });
     // Só o administrador BMS cria outro administrador.
     if (c.data.perfil === "admin" && req.usuario!.perfil !== "admin") return reply.code(403).send({ erro: "Sem permissão." });
-    const senha = senhaTemporaria();
+    const escolhida = c.data.senha?.trim();
+    if (escolhida && req.usuario!.perfil !== "admin") return reply.code(403).send({ erro: "Só o administrador escolhe a senha inicial." });
+    if (escolhida && senhaFraca(escolhida)) return reply.code(400).send({ erro: senhaFraca(escolhida) });
+    const senha = escolhida || senhaTemporaria();
+    const { senha: _s, ...dados } = c.data;
     const [u] = await db
       .insert(usuarios)
-      .values({ ...c.data, email: c.data.email.toLowerCase(), senhaHash: await hashSenha(senha), trocarSenha: true })
+      .values({ ...dados, email: c.data.email.toLowerCase(), ...(await senhaNova(senha)), trocarSenha: true })
       .onConflictDoNothing()
       .returning({ id: usuarios.id });
     if (!u) return reply.code(409).send({ erro: "Já existe um usuário com este e-mail." });
@@ -111,15 +120,34 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
   app.post("/api/usuarios/:id/redefinir", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!(await podeMexerEm(id, req.usuario!.perfil))) return reply.code(403).send({ erro: "Só um administrador redefine o acesso de outro administrador." });
-    const senha = senhaTemporaria();
+    if (id === req.usuario!.id) return reply.code(400).send({ erro: "Para mudar a sua própria senha, use Meu perfil." });
+    const c = z.object({ senha: z.string().max(200).optional() }).safeParse(req.body ?? {});
+    const escolhida = c.success ? c.data.senha?.trim() : undefined;
+    if (escolhida && req.usuario!.perfil !== "admin") return reply.code(403).send({ erro: "Só o administrador escolhe a senha." });
+    if (escolhida && senhaFraca(escolhida)) return reply.code(400).send({ erro: senhaFraca(escolhida) });
+    const senha = escolhida || senhaTemporaria();
     const [alvo] = await db
       .update(usuarios)
-      .set({ senhaHash: await hashSenha(senha), trocarSenha: true, totpAtivo: false, totpSegredoCifrado: null, tentativasFalhas: 0, bloqueadoAte: null })
+      .set({ ...(await senhaNova(senha)), trocarSenha: true, totpAtivo: false, totpSegredoCifrado: null, tentativasFalhas: 0, bloqueadoAte: null })
       .where(eq(usuarios.id, id))
       .returning({ nome: usuarios.nome });
     await encerrarSessoesDoUsuario(db, id);
-    await auditar(db, atorDe(req), "usuario.redefinido", { entidade: "usuario", entidadeId: id, dados: { conta: alvo?.nome } });
+    if (!alvo) return reply.code(404).send({ erro: "Usuário não encontrado." });
+    await auditar(db, atorDe(req), "usuario.redefinido", { entidade: "usuario", entidadeId: id, dados: { conta: alvo.nome, senha: escolhida ? "escolhida" : "aleatória" } });
     return { senhaTemporaria: senha };
+  });
+
+  /** Senha atual de uma conta. Só o administrador BMS; a de um administrador, só outro administrador. */
+  app.get("/api/usuarios/:id/senha", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    if (req.usuario!.perfil !== "admin") return reply.code(403).send({ erro: "Só o administrador vê senhas." });
+    if (id === req.usuario!.id) return reply.code(400).send({ erro: "A sua própria senha não aparece aqui." });
+    const [alvo] = await db.select({ nome: usuarios.nome, senhaCifrada: usuarios.senhaCifrada }).from(usuarios).where(eq(usuarios.id, id));
+    if (!alvo) return reply.code(404).send({ erro: "Usuário não encontrado." });
+    const senha = alvo.senhaCifrada ? decifrarSenha(env.APP_SECRET, alvo.senhaCifrada) : null;
+    await auditar(db, atorDe(req), "usuario.senha_vista", { entidade: "usuario", entidadeId: id, dados: { conta: alvo.nome } });
+    if (!senha) return reply.code(404).send({ erro: `A senha atual de ${alvo.nome} não está guardada (foi criada antes deste recurso). Redefina a senha para poder vê-la depois.` });
+    return { senha };
   });
 
   /** Exclui a conta de vez. Só o administrador; o histórico (auditoria, conversas) fica, sem o vínculo. */

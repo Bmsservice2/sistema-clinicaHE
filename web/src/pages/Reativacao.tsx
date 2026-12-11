@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
 
 interface Painel {
@@ -97,13 +98,14 @@ export function Reativacao() {
     <>
       <div className="topo">
         <div>
-          <h1>S7 · Reativação</h1>
+          <h1>S7 · Reativação <Ajuda id="retorno.reativacao" /></h1>
           <div className="sub">Etapa 1 · pacientes sem retorno, lote diário na voz do Dr. João, aprovado antes de sair.</div>
         </div>
         <div className="acoes">
           <button className="botao" disabled={!d.medxDisponivel || atualizarBase.isPending} onClick={() => atualizarBase.mutate()} title={d.medxDisponivel ? "" : "Configure o token do MedX"}>
             Atualizar base pelo MedX
           </button>
+          <Ajuda id="retorno.reativacao.atualizarBase" />
         </div>
       </div>
       {erro && <div className="aviso erro" style={{ marginBottom: 12 }}>{erro}</div>}
@@ -111,7 +113,7 @@ export function Reativacao() {
 
       <div className="grade g3" style={{ marginBottom: 14 }}>
         <div className="cartao">
-          <h2>Funil da campanha <small className="mudo" style={{ fontWeight: 500 }}>acumulado</small></h2>
+          <h2>Funil da campanha <small className="mudo" style={{ fontWeight: 500 }}>acumulado</small> <Ajuda id="retorno.reativacao.funil" /></h2>
           <div className="funil">
             {etapas.map(([r, n]) => (
               <div className="funil-linha" key={r}>
@@ -126,7 +128,7 @@ export function Reativacao() {
           <div className="mudo" style={{ fontSize: 12, marginTop: 8 }}>Elegível = sem consulta marcada, com telefone e sem opt-out.</div>
         </div>
         <div className="cartao escuro">
-          <h2>Respostas classificadas <small className="mudo" style={{ fontWeight: 500 }}>pela IA</small></h2>
+          <h2>Respostas classificadas <small className="mudo" style={{ fontWeight: 500 }}>pela IA</small> <Ajuda id="retorno.reativacao.respostas" claro /></h2>
           {totalRespostas === 0 ? (
             <div className="mudo">Nenhuma resposta ainda.</div>
           ) : (
@@ -144,17 +146,17 @@ export function Reativacao() {
           )}
         </div>
         <div className="cartao">
-          <h2>Medição da etapa 1</h2>
+          <h2>Medição da etapa 1 <Ajuda id="retorno.reativacao.medicao" /></h2>
           <div className="linha-kv">
-            <span>Consultas retomadas</span>
+            <span>Consultas retomadas <Ajuda id="retorno.reativacao.retomadas" /></span>
             <b>{d.medicao.consultasRetomadas}</b>
           </div>
           <div className="linha-kv">
-            <span>Ticket médio (regra consulta.valor)</span>
+            <span>Ticket médio (regra consulta.valor) <Ajuda id="retorno.reativacao.ticket" /></span>
             <b>{d.medicao.ticketMedio != null ? reais(d.medicao.ticketMedio) : "definir"}</b>
           </div>
           <div className="linha-kv">
-            <span>Consultas × ticket médio</span>
+            <span>Consultas × ticket médio <Ajuda id="retorno.reativacao.receita" /></span>
             <b>{d.medicao.receitaEstimada != null ? reais(d.medicao.receitaEstimada) : "—"}</b>
           </div>
           <div className="mudo" style={{ fontSize: 12, marginTop: 8 }}>
@@ -168,7 +170,7 @@ export function Reativacao() {
       <div className="grade g-larga" style={{ alignItems: "start", marginTop: 14 }}>
         <Base painel={d} />
         <div className="cartao">
-          <h2>Lotes enviados</h2>
+          <h2>Lotes enviados <Ajuda id="retorno.reativacao.historico" /></h2>
           {d.historico.length === 0 ? (
             <div className="mudo">Nenhum lote enviado ainda.</div>
           ) : (
@@ -246,8 +248,9 @@ function Lote({ painel: d, recarregar, setErro }: { painel: Painel; recarregar: 
     <div className="cartao">
       <h2 style={{ flexWrap: "wrap" }}>
         {d.lote ? `Lote ${d.lote.numero} · ${d.lote.itens.length} mensagens` : "Lote do dia"}
+        <Ajuda id="retorno.reativacao.lote" />
         <span className="mudo" style={{ fontWeight: 500, fontSize: 13 }}>
-          limite da Meta hoje: {d.limite.diario} contatos novos · usado: {d.limite.usadoHoje}
+          limite da Meta hoje: {d.limite.diario} contatos novos · usado: {d.limite.usadoHoje} <Ajuda id="retorno.reativacao.limite" />
         </span>
         <span className="barra" style={{ width: 120 }}>
           <i style={{ width: `${usoPct}%` }} />
@@ -268,7 +271,7 @@ function Lote({ painel: d, recarregar, setErro }: { painel: Painel; recarregar: 
         ) : (
           <div className="form-lote">
             <div className="campo">
-              <label htmlFor="lt-modelo">Modelo</label>
+              <label htmlFor="lt-modelo">Modelo <Ajuda id="retorno.reativacao.modelo" /></label>
               <select id="lt-modelo" value={modelo} onChange={(e) => setModelo(e.target.value)}>
                 {d.modelos.map((x) => (
                   <option key={x.nome} value={x.nome}>
@@ -278,17 +281,20 @@ function Lote({ painel: d, recarregar, setErro }: { painel: Painel; recarregar: 
               </select>
             </div>
             <div className="campo">
-              <label htmlFor="lt-tam">Quantos contatos</label>
+              <label htmlFor="lt-tam">Quantos contatos <Ajuda id="retorno.reativacao.quantidade" /></label>
               <input id="lt-tam" type="number" min={1} max={livre} value={tamanho} onChange={(e) => setTamanho(Math.max(1, Math.min(livre, Number(e.target.value) || 1)))} />
               <span className="ajuda">{d.funil.aguardando} elegíveis · {livre} livres hoje</span>
             </div>
             <label style={{ display: "flex", gap: 8, alignItems: "center", alignSelf: "center" }}>
               <input type="checkbox" checked={usarIa && !!m && m.parametros >= 2 && d.iaDisponivel} disabled={!m || m.parametros < 2 || !d.iaDisponivel} onChange={(e) => setUsarIa(e.target.checked)} />
-              Frase personalizada pela IA {m && m.parametros < 2 ? "(o modelo não tem {{2}})" : !d.iaDisponivel ? "(Claude não configurada)" : ""}
+              Frase personalizada pela IA {m && m.parametros < 2 ? "(o modelo não tem {{2}})" : !d.iaDisponivel ? "(Claude não configurada)" : ""} <Ajuda id="retorno.reativacao.fraseIa" />
             </label>
+            <span style={{ display: "flex", gap: 6, alignItems: "center", alignSelf: "center" }}>
             <button className="botao primario" disabled={!modelo || tamanho < 1 || montar.isPending} onClick={() => montar.mutate()} style={{ alignSelf: "center" }}>
               {montar.isPending ? "Montando…" : "Montar lote"}
             </button>
+            <Ajuda id="retorno.reativacao.montar" />
+            </span>
             {m && <div className="bolha sai previa" style={{ gridColumn: "1 / -1" }}>{m.corpo}</div>}
           </div>
         )
@@ -302,11 +308,11 @@ function Lote({ painel: d, recarregar, setErro }: { painel: Painel; recarregar: 
             <table className="tabela">
               <thead>
                 <tr>
-                  <th>Seg.</th>
+                  <th>Seg. <Ajuda id="retorno.reativacao.segmento" /></th>
                   <th>Paciente</th>
                   <th>Última consulta</th>
                   <th>Mensagem</th>
-                  <th />
+                  <th><Ajuda id="retorno.reativacao.itens" /></th>
                 </tr>
               </thead>
               <tbody>
@@ -320,9 +326,11 @@ function Lote({ painel: d, recarregar, setErro }: { painel: Painel; recarregar: 
             <button className="botao primario" disabled={aprovar.isPending || !d.lote.itens.length} onClick={() => confirm(`Enviar ${d.lote!.itens.length} mensagens agora?`) && aprovar.mutate(d.lote!.id)}>
               {aprovar.isPending ? "Enviando…" : `Aprovar lote (${d.lote.itens.length})`}
             </button>
+            <Ajuda id="retorno.reativacao.aprovarLote" />
             <button className="botao perigo" onClick={() => descartar.mutate(d.lote!.id)}>
               Descartar lote
             </button>
+            <Ajuda id="retorno.reativacao.descartar" />
           </div>
         </>
       )}
@@ -381,13 +389,13 @@ function Base({ painel: d }: { painel: Painel }) {
   const contatos = useQuery({ queryKey: ["reativacao-contatos"], queryFn: () => api<Contato[]>("/api/reativacao/contatos"), enabled: ver });
   return (
     <div className="cartao">
-      <h2>Base sem retorno (R1)</h2>
+      <h2>Base sem retorno (R1) <Ajuda id="retorno.reativacao.base" /></h2>
       <div className="linha-kv">
         <span>Última atualização</span>
         <b>{d.base?.em ? dataHora(d.base.em) : "nunca"}</b>
       </div>
       {d.base?.resumo && <div className="mudo" style={{ fontSize: 12, marginBottom: 6 }}>{d.base.ok === false ? "Falhou: " : ""}{d.base.resumo}</div>}
-      <div className="rotulo-pequeno" style={{ marginTop: 10 }}>Elegíveis por segmento</div>
+      <div className="rotulo-pequeno" style={{ marginTop: 10 }}>Elegíveis por segmento <Ajuda id="retorno.reativacao.segmentos" /></div>
       {d.porSegmento.length === 0 ? (
         <div className="mudo">—</div>
       ) : (
@@ -402,7 +410,7 @@ function Base({ painel: d }: { painel: Painel }) {
       )}
       {d.porMotivo.length > 0 && (
         <>
-          <div className="rotulo-pequeno" style={{ marginTop: 10 }}>Fora da reativação</div>
+          <div className="rotulo-pequeno" style={{ marginTop: 10 }}>Fora da reativação <Ajuda id="retorno.reativacao.fora" /></div>
           {d.porMotivo.map((m) => (
             <div className="linha-kv" key={m.motivo ?? "?"}>
               <span>{MOTIVOS[m.motivo ?? ""] ?? m.motivo}</span>
@@ -411,13 +419,14 @@ function Base({ painel: d }: { painel: Painel }) {
           ))}
         </>
       )}
-      <div className="rotulo-pequeno" style={{ marginTop: 10 }}>Base legal registrada em cada envio (D4)</div>
+      <div className="rotulo-pequeno" style={{ marginTop: 10 }}>Base legal registrada em cada envio (D4) <Ajuda id="retorno.reativacao.baseLegal" /></div>
       <div className="mudo" style={{ fontSize: 13 }}>
         {d.baseLegal} <Link to="/regras">Editar nas regras</Link>
       </div>
       <button className="botao" style={{ marginTop: 10 }} onClick={() => setVer(!ver)}>
         {ver ? "Esconder contatos" : "Ver contatos da base"}
-      </button>
+      </button>{" "}
+      <Ajuda id="retorno.reativacao.verContatos" />
       {ver && (
         <div className="rolagem" style={{ maxHeight: 380, overflowY: "auto", marginTop: 8 }}>
           <table className="tabela">

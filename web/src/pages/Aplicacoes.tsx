@@ -3,6 +3,7 @@ import { Fragment, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Remarcar, type AlvoRemarcar } from "./Vagas";
 import { api, dataHora } from "../api";
+import { Ajuda } from "../ajuda/Ajuda";
 
 /** S8 · Aplicações (T6): fila da enfermagem, tratamentos e protocolos. */
 
@@ -87,7 +88,9 @@ export function Aplicacoes({ pode }: { pode: (p: string) => boolean }) {
     <>
       <div className="topo">
         <div>
-          <h1>S8 · Aplicações</h1>
+          <h1>
+            S8 · Aplicações <Ajuda id="estoque.aplic" />
+          </h1>
           <div className="sub">Sessões dos protocolos na agenda da enfermagem. A baixa de cada sessão é no Controle de Sessões do MedX; o painel lê o andamento.</div>
         </div>
         <div className="acoes">
@@ -103,6 +106,7 @@ export function Aplicacoes({ pode }: { pode: (p: string) => boolean }) {
               {t}
             </button>
           ))}
+          <Ajuda id="estoque.aplic.abas" />
         </div>
       </div>
       <div className="regra-sinal">
@@ -110,9 +114,12 @@ export function Aplicacoes({ pode }: { pode: (p: string) => boolean }) {
           <b>Tratamentos</b> = itens de fatura dos protocolos cadastrados (sessões vendidas × realizadas no MedX). {d.leitura ? `Lido ${dataHora(d.leitura.em)} · ${d.leitura.resumo}.` : "Ainda não leu o MedX."}
         </span>
         {d.conectores.medx && (
-          <button className="link" onClick={() => acao.mutate({ rota: "/api/aplicacoes/ler", ok: "Leitura do MedX pedida: atualiza em instantes." })}>
-            ler agora
-          </button>
+          <>
+            <button className="link" onClick={() => acao.mutate({ rota: "/api/aplicacoes/ler", ok: "Leitura do MedX pedida: atualiza em instantes." })}>
+              ler agora
+            </button>
+            <Ajuda id="estoque.aplic.ler" />
+          </>
         )}
       </div>
       {d.protocolos.length === 0 && (
@@ -124,27 +131,39 @@ export function Aplicacoes({ pode }: { pode: (p: string) => boolean }) {
 
       <div className="kpis" style={{ marginBottom: 14 }}>
         <div className="kpi">
-          <span>sessões hoje</span>
+          <span>
+            sessões hoje <Ajuda id="estoque.aplic.kpi.hoje" />
+          </span>
           <b>{r.hoje}</b>
         </div>
         <div className={`kpi ${r.atrasados ? "destaque" : ""}`}>
-          <span>tratamentos atrasados</span>
+          <span>
+            tratamentos atrasados <Ajuda id="estoque.aplic.kpi.atrasados" />
+          </span>
           <b>{r.atrasados}</b>
         </div>
         <div className={`kpi ${r.faltas ? "destaque" : ""}`}>
-          <span>faltaram e não remarcaram</span>
+          <span>
+            faltaram e não remarcaram <Ajuda id="estoque.aplic.kpi.faltas" />
+          </span>
           <b>{r.faltas}</b>
         </div>
         <div className="kpi">
-          <span>com sessões a programar</span>
+          <span>
+            com sessões a programar <Ajuda id="estoque.aplic.kpi.aProgramar" />
+          </span>
           <b>{r.aProgramar}</b>
         </div>
         <div className={`kpi ${r.semBaixa ? "destaque" : ""}`}>
-          <span>sessões sem baixa no MedX</span>
+          <span>
+            sessões sem baixa no MedX <Ajuda id="estoque.aplic.kpi.semBaixa" />
+          </span>
           <b>{r.semBaixa}</b>
         </div>
         <div className="kpi">
-          <span>fim de tratamento a avisar</span>
+          <span>
+            fim de tratamento a avisar <Ajuda id="estoque.aplic.kpi.fim" />
+          </span>
           <b>{r.fim}</b>
         </div>
       </div>
@@ -160,7 +179,9 @@ export function Aplicacoes({ pode }: { pode: (p: string) => boolean }) {
 function Hoje({ d }: { d: Fila }) {
   return (
     <div className="cartao">
-      <h3>Sessões de hoje</h3>
+      <h3>
+        Sessões de hoje <Ajuda id="estoque.aplic.hoje" />
+      </h3>
       {d.hoje.length === 0 ? (
         <div className="vazio">Nenhuma aplicação na agenda hoje.</div>
       ) : (
@@ -226,6 +247,7 @@ function Tratamentos({ d, pode, acao }: { d: Fila; pode: (p: string) => boolean;
                 {t}
               </button>
             ))}
+            <Ajuda id="estoque.aplic.tratamentos.filtros" />
           </div>
           <span className="mudo" style={{ fontSize: 12 }}>{d.resumo.emAndamento} tratamentos em andamento</span>
         </div>
@@ -239,8 +261,12 @@ function Tratamentos({ d, pode, acao }: { d: Fila; pode: (p: string) => boolean;
                 <th>Protocolo</th>
                 <th className="num">Sessões</th>
                 <th>Próxima</th>
-                <th>Situação</th>
-                <th></th>
+                <th>
+                  Situação <Ajuda id="estoque.aplic.tratamentos.situacao" />
+                </th>
+                <th>
+                  <Ajuda id="estoque.aplic.tratamentos.botoes" />
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -305,7 +331,9 @@ function Tratamentos({ d, pode, acao }: { d: Fila; pode: (p: string) => boolean;
                 {aberto === t.id && (
                   <tr>
                     <td colSpan={6}>
-                      <div className="rotulo-pequeno">Sessões marcadas</div>
+                      <div className="rotulo-pequeno">
+                        Sessões marcadas <Ajuda id="estoque.aplic.sessoesMarcadas" />
+                      </div>
                       {t.sessoesFuturas.length === 0 ? (
                         <div className="mudo">Nenhuma sessão marcada à frente.</div>
                       ) : (
@@ -372,6 +400,7 @@ function Programar({ t, d, fechar, feito }: { t: Tratamento; d: Fila; fechar: ()
     <div className="cartao" style={{ marginBottom: 14 }}>
       <h2>
         Programar sessões · {t.pacienteNome}
+        <Ajuda id="estoque.aplic.programar" />
         <button className="botao" style={{ marginLeft: "auto" }} onClick={fechar} aria-label="Fechar">
           ✕
         </button>
@@ -382,7 +411,9 @@ function Programar({ t, d, fechar, feito }: { t: Tratamento; d: Fila; fechar: ()
       {d.modos.medxEscrita !== "liberado" && <div className="aviso atencao" style={{ marginBottom: 8 }}>Gravação no MedX: <b>{d.modos.medxEscrita}</b>. Fora dos pacientes de teste a programação fica bloqueada.</div>}
       <div className="form-conta" style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}>
         <div className="campo">
-          <label htmlFor="pg-prof">Agenda da enfermagem</label>
+          <label htmlFor="pg-prof">
+            Agenda da enfermagem <Ajuda id="estoque.aplic.programar.agenda" />
+          </label>
           <select id="pg-prof" value={prof ?? ""} onChange={(e) => setProf(e.target.value ? Number(e.target.value) : null)}>
             <option value="">— escolha —</option>
             {cat.data?.profissionais.map((p) => (
@@ -401,11 +432,15 @@ function Programar({ t, d, fechar, feito }: { t: Tratamento; d: Fila; fechar: ()
           <input id="pg-hora" type="time" value={horaIni} onChange={(e) => { setHora(e.target.value); setSug(null); }} />
         </div>
         <div className="campo">
-          <label htmlFor="pg-int">Intervalo (dias)</label>
+          <label htmlFor="pg-int">
+            Intervalo (dias) <Ajuda id="estoque.aplic.programar.intervalo" />
+          </label>
           <input id="pg-int" type="number" min={1} max={180} value={intervalo} onChange={(e) => { setIntervalo(Number(e.target.value) || 1); setSug(null); }} />
         </div>
         <div className="campo">
-          <label htmlFor="pg-qtd">Sessões</label>
+          <label htmlFor="pg-qtd">
+            Sessões <Ajuda id="estoque.aplic.programar.qtd" />
+          </label>
           <input id="pg-qtd" type="number" min={1} max={t.aProgramar} value={qtd} onChange={(e) => { setQtd(Math.min(t.aProgramar, Math.max(1, Number(e.target.value) || 1))); setSug(null); }} />
         </div>
       </div>
@@ -413,6 +448,7 @@ function Programar({ t, d, fechar, feito }: { t: Tratamento; d: Fila; fechar: ()
         <button className="botao" disabled={!prof || conferir.isPending} onClick={() => conferir.mutate()}>
           {conferir.isPending ? "Conferindo na agenda…" : sug ? "Conferir de novo" : "Conferir na agenda"}
         </button>
+        <Ajuda id="estoque.aplic.programar.conferir" />
         <span className="mudo" style={{ fontSize: 12 }}>Pula fim de semana e feriados (Regras) e confere o horário livre na agenda da enfermagem.</span>
       </div>
       {sug && (
@@ -450,6 +486,7 @@ function Programar({ t, d, fechar, feito }: { t: Tratamento; d: Fila; fechar: ()
       <button className="botao primario" disabled={!prof || ir.isPending || !sug || !!semHorario} title={!sug ? "Confira na agenda antes" : ""} onClick={() => ir.mutate()}>
         {ir.isPending ? "Gravando no MedX…" : `Criar ${qtd} sessões no MedX`}
       </button>
+      <Ajuda id="estoque.aplic.programar.criar" />
     </div>
   );
 }
@@ -472,7 +509,9 @@ function Protocolos({ d, pode }: { d: Fila; pode: (p: string) => boolean }) {
   const proc = cat.data?.procedimentos.find((p) => String(p.id) === novo.procedimentoId);
   return (
     <div className="cartao">
-      <h3>Protocolos de aplicação</h3>
+      <h3>
+        Protocolos de aplicação <Ajuda id="estoque.aplic.protocolos" />
+      </h3>
       <div className="mudo" style={{ fontSize: 13, marginBottom: 10 }}>
         Quais procedimentos do MedX são protocolo, quantas sessões e o intervalo entre elas (definido pelo Dr. João). Hoje o MedX registra 1 sessão por protocolo e não liga o procedimento ao agendamento: o número de sessões daqui vale quando for maior, e os <b>tipos da agenda</b> (ex.: Soroterapia, Injetável) dizem quais agendamentos são sessão do protocolo.
       </div>
@@ -480,7 +519,9 @@ function Protocolos({ d, pode }: { d: Fila; pode: (p: string) => boolean }) {
       {editar && d.conectores.medx && (
         <div className="form-conta" style={{ gridTemplateColumns: "2fr 1fr 1fr 1fr auto", alignItems: "end", marginBottom: 12 }}>
           <div className="campo">
-            <label htmlFor="pt-proc">Procedimento do MedX</label>
+            <label htmlFor="pt-proc">
+              Procedimento do MedX <Ajuda id="estoque.aplic.protocolos.procedimento" />
+            </label>
             <select
               id="pt-proc"
               value={novo.procedimentoId}
@@ -501,15 +542,21 @@ function Protocolos({ d, pode }: { d: Fila; pode: (p: string) => boolean }) {
             </select>
           </div>
           <div className="campo">
-            <label htmlFor="pt-ses">Sessões</label>
+            <label htmlFor="pt-ses">
+              Sessões <Ajuda id="estoque.aplic.protocolos.sessoes" />
+            </label>
             <input id="pt-ses" type="number" min={1} value={novo.sessoes} placeholder={proc?.sessoes ? String(proc.sessoes) : ""} onChange={(e) => setNovo({ ...novo, sessoes: e.target.value })} />
           </div>
           <div className="campo">
-            <label htmlFor="pt-int">Intervalo (dias)</label>
+            <label htmlFor="pt-int">
+              Intervalo (dias) <Ajuda id="estoque.aplic.protocolos.intervalo" />
+            </label>
             <input id="pt-int" type="number" min={1} value={novo.intervalo} onChange={(e) => setNovo({ ...novo, intervalo: e.target.value })} />
           </div>
           <div className="campo">
-            <label htmlFor="pt-dur">Duração (min)</label>
+            <label htmlFor="pt-dur">
+              Duração (min) <Ajuda id="estoque.aplic.protocolos.duracao" />
+            </label>
             <input id="pt-dur" type="number" min={5} value={novo.duracao} onChange={(e) => setNovo({ ...novo, duracao: e.target.value })} />
           </div>
           <button
@@ -533,8 +580,10 @@ function Protocolos({ d, pode }: { d: Fila; pode: (p: string) => boolean }) {
               <th className="num">Sessões</th>
               <th className="num">Intervalo</th>
               <th className="num">Duração</th>
-              <th>Tipos da agenda</th>
-              <th></th>
+              <th>
+                Tipos da agenda <Ajuda id="estoque.aplic.protocolos.tipos" />
+              </th>
+              <th>{editar && <Ajuda id="estoque.aplic.protocolos.ativar" />}</th>
             </tr>
           </thead>
           <tbody>
@@ -661,14 +710,17 @@ function Baixas() {
             <b>Baixa no MedX (D8 ainda não decidida):</b> a enfermagem baixa os insumos no MedX e marca aqui; o painel confere pela queda do saldo. Para o painel gravar a saída, ligue a regra <Link to="/regras">estoque.baixa_pelo_painel</Link> — só se a baixa
             da sessão no MedX não tirar os insumos do estoque (evita baixa dupla).
           </>
-        )}
+        )}{" "}
+        <Ajuda id="estoque.aplic.baixas.regra" />
       </div>
       {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
       {d.insumos.length === 0 && <div className="aviso info" style={{ marginBottom: 12 }}>Cadastre os insumos (dose) de cada protocolo na aba Protocolos.</div>}
 
       <div className="g-larga">
         <div className="cartao">
-          <h3>Sessões aplicadas aguardando baixa</h3>
+          <h3>
+            Sessões aplicadas aguardando baixa <Ajuda id="estoque.aplic.baixas.pendentes" />
+          </h3>
           {d.pendentes.length === 0 ? (
             <div className="vazio">Nenhuma sessão pendente.</div>
           ) : (
@@ -727,7 +779,9 @@ function Baixas() {
           )}
           {d.recentes.length > 0 && (
             <>
-              <div className="rotulo-pequeno" style={{ marginTop: 12 }}>Resolvidas</div>
+              <div className="rotulo-pequeno" style={{ marginTop: 12 }}>
+                Resolvidas <Ajuda id="estoque.aplic.baixas.resolvidas" />
+              </div>
               <ul className="lista-simples">
                 {d.recentes.slice(0, 10).map((r) => (
                   <li key={r.id}>
@@ -743,7 +797,9 @@ function Baixas() {
         </div>
 
         <div className="cartao">
-          <h3>Divergência de saldo ({d.regra.dias} dias)</h3>
+          <h3>
+            Divergência de saldo ({d.regra.dias} dias) <Ajuda id="estoque.aplic.baixas.divergencia" />
+          </h3>
           <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>
             Esperado = sessões aplicadas × dose do protocolo. No MedX = queda do saldo lida pelo painel.
           </div>
@@ -789,7 +845,9 @@ function Insumos({ protocolos, editar }: { protocolos: Protocolo[]; editar: bool
   });
   return (
     <div>
-      <div className="rotulo-pequeno">Dose por sessão (insumos do estoque)</div>
+      <div className="rotulo-pequeno">
+        Dose por sessão (insumos do estoque) <Ajuda id="estoque.aplic.dose" />
+      </div>
       {erro && <div className="aviso erro">{erro}</div>}
       {protocolos.filter((p) => p.ativo).map((p) => {
         const ins = b.data?.insumos.filter((i) => i.procedimentoId === p.procedimentoId) ?? [];

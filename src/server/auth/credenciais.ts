@@ -6,6 +6,21 @@ import { chaveDoSegredo, cifrar, decifrar } from "../lib/crypto.js";
 export const hashSenha = (senha: string) => hash(senha);
 export const conferirSenha = (senhaHash: string, senha: string) => verify(senhaHash, senha).catch(() => false);
 
+/**
+ * Cópia cifrada da senha atual, para o administrador BMS poder consultá-la (pedido da clínica).
+ * Chave própria, derivada do APP_SECRET: se o APP_SECRET mudar, as cópias antigas deixam de abrir
+ * (o painel avisa e basta redefinir a senha).
+ */
+const chaveSenhas = (appSecret: string) => chaveDoSegredo(`senhas-visiveis:${appSecret}`);
+export const cifrarSenha = (appSecret: string, senha: string) => cifrar(senha, chaveSenhas(appSecret));
+export function decifrarSenha(appSecret: string, pacote: string): string | null {
+  try {
+    return decifrar(pacote, chaveSenhas(appSecret));
+  } catch {
+    return null;
+  }
+}
+
 /** Política mínima: 10+ caracteres, letras e números. */
 export function senhaFraca(senha: string): string | null {
   if (senha.length < 10) return "A senha precisa ter pelo menos 10 caracteres.";

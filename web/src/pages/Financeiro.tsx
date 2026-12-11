@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Fragment, useRef, useState } from "react";
+import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
 import { CATEGORIAS, ContasFixas, FechamentoEResumo, GastosPorCategoria, LancamentoMedx, PrevisaoCaixa, SeletorCategoria } from "./FinanceiroGestao";
 
@@ -132,7 +133,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
     <>
       <div className="topo">
         <div>
-          <h1>S10 · Financeiro</h1>
+          <h1>S10 · Financeiro <Ajuda id="financeiro.tela" /></h1>
           <div className="sub">Contas lidas do e-mail, vencimentos, conciliação do Mercado Pago e lançamento no MedX só depois de pago.</div>
         </div>
         <div className="acoes" style={{ flexWrap: "wrap" }}>
@@ -143,15 +144,19 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
               Ler e-mail agora
             </button>
           )}
+          {d.conectores.email && <Ajuda id="financeiro.lerEmail" />}
           <button className="botao" onClick={() => csvRef.current?.click()}>
             Importar relatório do Mercado Pago
           </button>
+          <Ajuda id="financeiro.importarMp" />
           <button className="botao" onClick={() => pdfRef.current?.click()}>
             Enviar boleto (PDF ou foto)
           </button>
+          <Ajuda id="financeiro.enviarBoleto" />
           <button className="botao primario" onClick={() => setNova(true)}>
             + Conta
           </button>
+          <Ajuda id="financeiro.novaConta" />
         </div>
       </div>
       {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
@@ -168,6 +173,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
             {r}
           </button>
         ))}
+        <Ajuda id="financeiro.abas" />
       </div>
       {secao === "fixas" && <ContasFixas pode={pode} recarregarContas={recarregar} />}
       {secao === "previsao" && <PrevisaoCaixa pode={pode} />}
@@ -185,27 +191,27 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
       <div className="kpis">
         <div className={`kpi ${k.vencem7 ? "destaque" : ""}`}>
           <b>{k.vencem7}</b>
-          <span>vencem em 7 dias · {reais(k.valor7)}</span>
+          <span>vencem em 7 dias · {reais(k.valor7)} <Ajuda id="financeiro.kpi.vencem7" /></span>
         </div>
         <div className={`kpi ${k.vencidas ? "destaque" : ""}`}>
           <b>{k.vencidas}</b>
-          <span>vencidas</span>
+          <span>vencidas <Ajuda id="financeiro.kpi.vencidas" /></span>
         </div>
         <div className="kpi">
           <b>{k.revisar}</b>
-          <span>para revisar a leitura</span>
+          <span>para revisar a leitura <Ajuda id="financeiro.kpi.revisar" /></span>
         </div>
         <div className="kpi">
           <b>{k.pagasSemBaixa}</b>
-          <span>pagas sem lançamento no MedX</span>
+          <span>pagas sem lançamento no MedX <Ajuda id="financeiro.kpi.semMedx" /></span>
         </div>
         <div className="kpi">
           <b>{k.conciliadoMesPct != null ? `${k.conciliadoMesPct}%` : "—"}</b>
-          <span>do mês conciliado</span>
+          <span>do mês conciliado <Ajuda id="financeiro.kpi.conciliado" /></span>
         </div>
         <div className={`kpi ${k.divergencias ? "destaque" : ""}`}>
           <b>{k.divergencias}</b>
-          <span>{k.divergencias === 1 ? "divergência" : "divergências"} na conciliação</span>
+          <span>{k.divergencias === 1 ? "divergência" : "divergências"} na conciliação <Ajuda id="financeiro.kpi.divergencias" /></span>
         </div>
       </div>
 
@@ -214,13 +220,14 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
       <div className="grade g-objecoes">
         <div className="cartao">
           <h2 style={{ flexWrap: "wrap" }}>
-            Contas a pagar
+            Contas a pagar <Ajuda id="financeiro.contas" />
             <span className="chips" style={{ marginLeft: "auto" }}>
               {[["", "Clínica e sócia"], ["clinica", "Clínica"], ["socia", "Sócia"]].map(([c, r]) => (
                 <button key={c} className={`chip ${centro === c ? "ativo" : ""}`} onClick={() => setCentro(c!)}>
                   {r}
                 </button>
               ))}
+              <Ajuda id="financeiro.filtroCentro" />
             </span>
           </h2>
           <div className="abas" role="tablist" style={{ marginTop: 0 }}>
@@ -229,6 +236,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
                 {r}
               </button>
             ))}
+            <Ajuda id="financeiro.filtroStatus" />
           </div>
           {d.contas.length === 0 ? (
             <div className="vazio">Nenhuma conta aqui.</div>
@@ -240,8 +248,8 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
                     <th>Conta</th>
                     <th>Vencimento</th>
                     <th className="num">Valor</th>
-                    <th>Leitura</th>
-                    <th>Situação</th>
+                    <th>Leitura <Ajuda id="financeiro.colLeitura" /></th>
+                    <th>Situação <Ajuda id="financeiro.colSituacao" /></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -291,7 +299,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
         <div style={{ display: "grid", gap: 14 }}>
           <Calendario painel={d} />
           <div className="cartao escuro">
-            <h2>Conciliação Mercado Pago <small className="mudo" style={{ fontWeight: 500 }}>este mês</small></h2>
+            <h2>Conciliação Mercado Pago <small className="mudo" style={{ fontWeight: 500 }}>este mês</small> <Ajuda id="financeiro.conciliacao" claro /></h2>
             {d.conciliacao.length === 0 ? (
               <div className="mudo">Nenhum relatório importado neste mês. {d.conectores.mercadoPago ? "A importação roda 3 vezes por dia." : "Importe o CSV do relatório de liberações."}</div>
             ) : (
@@ -315,7 +323,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
             )}
             {d.divergencias.length > 0 && (
               <>
-                <div className="rotulo-pequeno" style={{ marginTop: 10 }}>Divergências para conferir</div>
+                <div className="rotulo-pequeno" style={{ marginTop: 10 }}>Divergências para conferir <Ajuda id="financeiro.divergencias" claro /></div>
                 {d.divergencias.map((v) => (
                   <div className="linha-kv" key={v.id}>
                     <span>
@@ -396,7 +404,7 @@ function CaixaCobrancas({ abrirConta, recarregarContas }: { abrirConta: (id: str
   return (
     <div className="cartao" style={{ marginTop: 16 }}>
       <h3>
-        Caixa de cobranças <span className="mudo" style={{ fontWeight: 400, fontSize: 13 }}>últimos 60 dias · lida a cada 30 min (7h–20h)</span>
+        Caixa de cobranças <span className="mudo" style={{ fontWeight: 400, fontSize: 13 }}>últimos 60 dias · lida a cada 30 min (7h–20h)</span> <Ajuda id="financeiro.caixa" />
       </h3>
       <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>
         Lendo <b>{caixa}</b>
@@ -422,6 +430,7 @@ function CaixaCobrancas({ abrirConta, recarregarContas }: { abrirConta: (id: str
                 {r}
               </button>
             ))}
+            <Ajuda id="financeiro.caixa.filtros" />
           </div>
           {erro && <div className="aviso erro" style={{ marginBottom: 8 }}>{erro}</div>}
           {lista.length === 0 ? (
@@ -435,7 +444,7 @@ function CaixaCobrancas({ abrirConta, recarregarContas }: { abrirConta: (id: str
                     <th>E-mail</th>
                     <th>Situação</th>
                     <th>Conta</th>
-                    <th />
+                    <th><Ajuda id="financeiro.caixa.acoes" /></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -499,7 +508,7 @@ function Calendario({ painel: d }: { painel: Painel }) {
   const comConta = dias.filter((x) => por(x, "clinica") + por(x, "socia") > 0);
   return (
     <div className="cartao">
-      <h2>Próximos 30 dias</h2>
+      <h2>Próximos 30 dias <Ajuda id="financeiro.calendario" /></h2>
       <div className="calendario-barras" aria-hidden="true">
         {dias.map((x) => {
           const cl = por(x, "clinica");
@@ -559,31 +568,31 @@ function CamposConta({ v, set }: { v: Record<string, string>; set: (k: string, v
         <input type="date" value={v.vencimento ?? ""} onChange={(e) => set("vencimento", e.target.value)} />
       </div>
       <div className="campo">
-        <label>Nº da nota / documento</label>
+        <label>Nº da nota / documento <Ajuda id="financeiro.campo.documento" /></label>
         <input value={v.numeroDocumento ?? ""} onChange={(e) => set("numeroDocumento", e.target.value)} />
       </div>
       <div className="campo">
-        <label>Parcela</label>
+        <label>Parcela <Ajuda id="financeiro.campo.parcela" /></label>
         <input value={v.parcela ?? ""} placeholder="1/3" onChange={(e) => set("parcela", e.target.value)} />
       </div>
       <div className="campo">
-        <label>Categoria</label>
+        <label>Categoria <Ajuda id="financeiro.campo.categoria" /></label>
         <SeletorCategoria valor={v.categoria ?? ""} mudar={(x) => set("categoria", x)} />
       </div>
       <div className="campo">
-        <label>Centro</label>
+        <label>Centro <Ajuda id="financeiro.campo.centro" /></label>
         <select value={v.centro ?? "clinica"} onChange={(e) => set("centro", e.target.value)}>
           <option value="clinica">Clínica</option>
           <option value="socia">Sócia</option>
         </select>
       </div>
       <div className="campo" style={{ gridColumn: "1 / -1" }}>
-        <label>Linha digitável</label>
+        <label>Linha digitável <Ajuda id="financeiro.campo.linha" /></label>
         <input value={v.linhaDigitavel ?? ""} onChange={(e) => set("linhaDigitavel", e.target.value)} onBlur={conferirLinha} placeholder="Cole os números do boleto" />
         {linhaInfo && <span className="ajuda">{linhaInfo}</span>}
       </div>
       <div className="campo" style={{ gridColumn: "1 / -1" }}>
-        <label>Pix copia e cola</label>
+        <label>Pix copia e cola <Ajuda id="financeiro.campo.pix" /></label>
         <input value={v.pixCopiaECola ?? ""} onChange={(e) => set("pixCopiaECola", e.target.value)} />
       </div>
     </div>
@@ -616,7 +625,7 @@ function NovaConta({ fechar, criada }: { fechar: () => void; criada: (id: string
   };
   return (
     <div className="cartao" style={{ marginBottom: 14 }}>
-      <h2>Nova conta</h2>
+      <h2>Nova conta <Ajuda id="financeiro.formConta" /></h2>
       <CamposConta v={v} set={(k, val) => setV((x) => ({ ...x, [k]: val }))} />
       {erro && <div className="aviso erro">{erro}</div>}
       <div className="acoes-linha">
@@ -691,7 +700,7 @@ function EditorConta({ conta: c, pode, hoje, recarregar, modoPayout }: { conta: 
           {c.medxStatus && (MEDX[c.medxStatus] ?? c.medxStatus)}
           {c.medxErro && <div style={{ fontSize: 12 }}>{c.medxErro}</div>}
           <div className="linha-instrucao" style={{ marginTop: 6 }}>
-            <label style={{ fontWeight: 600 }}>Categoria</label>
+            <label style={{ fontWeight: 600 }}>Categoria <Ajuda id="financeiro.campo.categoria" /></label>
             <span style={{ flex: "0 0 260px" }}>
               <SeletorCategoria valor={categoria} mudar={setCategoria} vazio="Sem categoria" />
             </span>
@@ -721,9 +730,11 @@ function EditorConta({ conta: c, pode, hoje, recarregar, modoPayout }: { conta: 
             Aprovar pagamento
           </button>
         )}
+        {c.status === "a_pagar" && pode("financeiro:aprovar") && <Ajuda id="financeiro.aprovar" />}
         {c.status === "aprovada" && pode("financeiro:aprovar") && modoPayout !== "desligado" && !["enviado", "processando", "pago"].includes(c.payoutStatus ?? "") && (
           <span className="linha-instrucao" style={{ marginTop: 0 }}>
             <input aria-label="Chave Pix do fornecedor" placeholder="chave Pix do fornecedor" value={chave} onChange={(e) => setChave(e.target.value)} style={{ flex: "0 0 230px" }} />
+            <Ajuda id="financeiro.chavePix" />
             {chave.trim() && chave.trim() !== c.pixChave && (
               <button className="botao" onClick={() => fazer(`/api/financeiro/contas/${c.id}/chave-pix`, { chave }, "Chave Pix salva.")}>
                 Salvar chave
@@ -740,6 +751,7 @@ function EditorConta({ conta: c, pode, hoje, recarregar, modoPayout }: { conta: 
                 Pagar via Pix
               </button>
             )}
+            {c.pixChave && chave.trim() === c.pixChave && <Ajuda id="financeiro.pagarPix" />}
           </span>
         )}
         {(c.status === "a_pagar" || c.status === "aprovada") && pode("financeiro:aprovar") && (
@@ -748,6 +760,7 @@ function EditorConta({ conta: c, pode, hoje, recarregar, modoPayout }: { conta: 
             <button className="botao" onClick={() => fazer(`/api/financeiro/contas/${c.id}/paga`, { pagaEm }, "Marcada como paga.")}>
               Marcar paga
             </button>
+            <Ajuda id="financeiro.marcarPaga" />
           </span>
         )}
         {c.status === "paga" && c.centro === "clinica" && c.medxStatus !== "lancada" && pode("financeiro:aprovar") && (
@@ -755,21 +768,25 @@ function EditorConta({ conta: c, pode, hoje, recarregar, modoPayout }: { conta: 
             Lançar no MedX
           </button>
         )}
+        {c.status === "paga" && c.centro === "clinica" && c.medxStatus !== "lancada" && pode("financeiro:aprovar") && <Ajuda id="financeiro.lancarMedx" />}
         {c.linhaDigitavel && (
           <button className="botao" onClick={() => copiar(c.linhaDigitavel!)}>
             Copiar linha digitável
           </button>
         )}
+        {c.linhaDigitavel && <Ajuda id="financeiro.copiarLinha" />}
         {c.pixCopiaECola && (
           <button className="botao" onClick={() => copiar(c.pixCopiaECola!)}>
             Copiar Pix
           </button>
         )}
+        {c.pixCopiaECola && <Ajuda id="financeiro.copiarPix" />}
         {c.temArquivo && (
           <a className="botao" href={`/api/financeiro/contas/${c.id}/arquivo`} target="_blank" rel="noreferrer">
             Ver arquivo
           </a>
         )}
+        {c.temArquivo && <Ajuda id="financeiro.verArquivo" />}
         <input ref={comprovanteRef} type="file" accept="application/pdf,image/png,image/jpeg" hidden onChange={(e) => e.target.files?.[0] && anexarComprovante(e.target.files[0]).finally(() => (e.target.value = ""))} />
         {c.temComprovante ? (
           <a className="botao" href={`/api/financeiro/contas/${c.id}/comprovante`} target="_blank" rel="noreferrer">
@@ -782,11 +799,13 @@ function EditorConta({ conta: c, pode, hoje, recarregar, modoPayout }: { conta: 
             </button>
           )
         )}
+        {(c.temComprovante || c.status !== "cancelada") && <Ajuda id="financeiro.comprovante" />}
         {editavel && (
           <button className="botao perigo" onClick={() => fazer(`/api/financeiro/contas/${c.id}/cancelar`, {}, "Conta cancelada.")}>
             Cancelar conta
           </button>
         )}
+        {editavel && <Ajuda id="financeiro.cancelarConta" />}
       </div>
       {msg && <div className={`aviso ${msg.tipo}`} style={{ marginTop: 8 }}>{msg.texto}</div>}
     </div>

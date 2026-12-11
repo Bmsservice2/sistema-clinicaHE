@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
 
 /** A1 · Primeiros contatos: origem de cada um e o funil até a consulta. */
@@ -50,7 +51,9 @@ export function PrimeirosContatos() {
     <section style={{ marginTop: 22 }}>
       <div className="topo" style={{ marginBottom: 10 }}>
         <div>
-          <h2 style={{ margin: 0 }}>A1 · Primeiros contatos</h2>
+          <h2 style={{ margin: 0 }}>
+            A1 · Primeiros contatos <Ajuda id="agenda.contatos" />
+          </h2>
           <div className="sub">Registrados desde a 1ª mensagem, com a origem (anúncio, Instagram, indicação…) e até onde cada um chegou.</div>
         </div>
         <div className="acoes">
@@ -59,35 +62,48 @@ export function PrimeirosContatos() {
               {n} dias
             </button>
           ))}
+          <Ajuda id="agenda.contatos.periodo" />
         </div>
       </div>
 
       <div className="kpis" style={{ marginBottom: 14 }}>
         <div className="kpi">
-          <span>primeiros contatos</span>
+          <span>
+            primeiros contatos <Ajuda id="agenda.contatos.total" />
+          </span>
           <b>{d.total}</b>
         </div>
         <div className="kpi">
-          <span>pagaram o sinal ou agendaram</span>
+          <span>
+            pagaram o sinal ou agendaram <Ajuda id="agenda.contatos.sinal" />
+          </span>
           <b>{pct(total.sinal, total.contatos)}</b>
         </div>
         <div className="kpi">
-          <span>vieram à consulta</span>
+          <span>
+            vieram à consulta <Ajuda id="agenda.contatos.veio" />
+          </span>
           <b>{pct(total.veio, total.contatos)}</b>
         </div>
         <div className="kpi">
-          <span>1ª resposta (mediana)</span>
+          <span>
+            1ª resposta (mediana) <Ajuda id="agenda.contatos.resposta" />
+          </span>
           <b>{tempo(d.medianaMinutosResposta)}</b>
         </div>
         <div className={`kpi ${d.semOrigem ? "destaque" : ""}`}>
-          <span>sem origem definida</span>
+          <span>
+            sem origem definida <Ajuda id="agenda.contatos.semOrigem" />
+          </span>
           <b>{d.semOrigem}</b>
         </div>
       </div>
 
       <div className="g2">
         <div className="cartao">
-          <h3>Funil por origem</h3>
+          <h3>
+            Funil por origem <Ajuda id="agenda.contatos.funil" />
+          </h3>
           {d.funil.length === 0 ? (
             <div className="mudo">Nenhum primeiro contato no período.</div>
           ) : (
@@ -129,7 +145,7 @@ export function PrimeirosContatos() {
 
         <div className="cartao">
           <h3>
-            Contatos {filtro && <span className="pilula p-cinza">{nome(filtro)} · <button className="link" onClick={() => setFiltro("")}>limpar</button></span>}
+            Contatos <Ajuda id="agenda.contatos.lista" /> {filtro && <span className="pilula p-cinza">{nome(filtro)} · <button className="link" onClick={() => setFiltro("")}>limpar</button></span>}
           </h3>
           {lista.length === 0 ? (
             <div className="mudo">Nada por aqui.</div>
