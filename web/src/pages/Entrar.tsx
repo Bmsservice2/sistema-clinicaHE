@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "../api";
 import { Marca } from "../icones";
 
-type Etapa = "senha" | "configurar_2fa" | "verificar_2fa";
+type Etapa = "senha" | "configurar_2fa" | "verificar_2fa" | "pronto";
 
 export function Entrar() {
   const qc = useQueryClient();
@@ -11,6 +11,7 @@ export function Entrar() {
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [codigo, setCodigo] = useState("");
+  const [lembrar, setLembrar] = useState(true);
   const [qr, setQr] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -22,10 +23,12 @@ export function Entrar() {
     try {
       if (etapa === "senha") {
         const r = await api<{ etapa: Etapa }>("/api/auth/entrar", { corpo: { email, senha } });
+        // "pronto": 2FA desligado na fase de testes ou navegador já lembrado.
+        if (r.etapa === "pronto") return void (await qc.invalidateQueries({ queryKey: ["eu"] }));
         if (r.etapa === "configurar_2fa") setQr((await api<{ qrCode: string }>("/api/auth/2fa/configurar", { corpo: {} })).qrCode);
         setEtapa(r.etapa);
       } else {
-        await api("/api/auth/2fa/verificar", { corpo: { codigo } });
+        await api("/api/auth/2fa/verificar", { corpo: { codigo, lembrar } });
         await qc.invalidateQueries({ queryKey: ["eu"] });
       }
     } catch (x) {
@@ -76,6 +79,12 @@ export function Entrar() {
               required
             />
           </div>
+        )}
+        {etapa !== "senha" && (
+          <label className="lembrar" style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12, fontSize: 14 }}>
+            <input type="checkbox" checked={lembrar} onChange={(e) => setLembrar(e.target.checked)} />
+            Lembrar este navegador por 30 dias (não use em computador compartilhado)
+          </label>
         )}
         {erro && <div className="aviso erro" style={{ marginBottom: 12 }}>{erro}</div>}
         <button className="botao primario grande" disabled={ocupado}>

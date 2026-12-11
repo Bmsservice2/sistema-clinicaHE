@@ -71,6 +71,20 @@ export const sessoes = pgTable(
   (t) => [index().on(t.usuarioId)],
 );
 
+/** Navegador em que a pessoa marcou "lembrar": dispensa o código do 2FA até expirar (30 dias). */
+export const dispositivosConfiaveis = pgTable(
+  "dispositivos_confiaveis",
+  {
+    id: id(),
+    tokenHash: text().notNull().unique(),
+    usuarioId: uuid().notNull().references(() => usuarios.id, { onDelete: "cascade" }),
+    agente: text(),
+    criadoEm: agora(),
+    expiraEm: ts().notNull(),
+  },
+  (t) => [index().on(t.usuarioId)],
+);
+
 // ───────────────────────── Auditoria e fila (B4) ─────────────────────────
 
 export const auditoria = pgTable(

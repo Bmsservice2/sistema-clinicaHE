@@ -4,7 +4,18 @@ import { z } from "zod";
 import { auditar } from "../../auditoria.js";
 import { conferirSenha, hashSenha, senhaFraca } from "../../auth/credenciais.js";
 import { permissoesDoPerfil, TELAS, telasDoPerfil } from "../../auth/permissoes.js";
-import { COOKIE_SESSAO, criarSessao, encerrarOutrasSessoes, encerrarSessao, encerrarSessoesDoUsuario, marcarMfa } from "../../auth/sessoes.js";
+import {
+  COOKIE_DISPOSITIVO,
+  COOKIE_SESSAO,
+  criarSessao,
+  dispositivoConfiavel,
+  encerrarOutrasSessoes,
+  encerrarSessao,
+  encerrarSessoesDoUsuario,
+  esquecerDispositivos,
+  lembrarDispositivo,
+  marcarMfa,
+} from "../../auth/sessoes.js";
 import { usuarios, type Usuario } from "../../db/schema.js";
 import { atorDe, type Contexto } from "../contexto.js";
 
@@ -59,8 +70,16 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
     }
     // O contador de falhas só zera depois do 2FA: entrar de novo com a senha não renova as tentativas do código.
     await db.update(usuarios).set({ bloqueadoAte: null }).where(eq(usuarios.id, u.id));
-    const s = await criarSessao(db, u.id, env.SESSION_HOURS, { ip: req.ip, agente: req.headers["user-agent"] });
+    // Sem pedir código: 2FA desligado (fase de testes) ou navegador já lembrado depois de um código certo.
+    const lembrado = u.totpAtivo && (await dispositivoConfiavel(db, u.id, req.cookies[COOKIE_DISPOSITIVO]));
+    const semCodigo = env.DOIS_FATORES === "desligado" || lembrado;
+    const s = await criarSessao(db, u.id, env.SESSION_HOURS, { ip: req.ip, agente: req.headers["user-agent"], mfaOk: semCodigo });
     reply.setCookie(COOKIE_SESSAO, s.token, cookie(s.expiraEm));
+    if (semCodigo) {
+      await db.update(usuarios).set({ tentativasFalhas: 0, ultimoAcesso: new Date() }).where(eq(usuarios.id, u.id));
+      await auditar(db, { tipo: "usuario", usuarioId: u.id, ip: req.ip }, lembrado ? "auth.entrou_navegador_lembrado" : "auth.entrou_sem_2fa");
+      return { etapa: "pronto" as const, usuario: perfilPublico(u) };
+    }
     return { etapa: u.totpAtivo ? "verificar_2fa" : "configurar_2fa" };
   });
 
@@ -82,7 +101,7 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
       reply.clearCookie(COOKIE_SESSAO, { path: "/" });
       return reply.code(423).send({ erro: "Acesso bloqueado por tentativas erradas. Tente mais tarde." });
     }
-    const codigo = z.object({ codigo: z.string() }).safeParse(req.body);
+    const codigo = z.object({ codigo: z.string(), lembrar: z.boolean().optional() }).safeParse(req.body);
     const limpo = codigo.success ? codigo.data.codigo.replace(/\s/g, "") : "";
     // O mesmo código não vale duas vezes dentro da janela de tolerância (2 min).
     const repetido = !!u.totpUltimoCodigo && u.totpUltimoCodigo === limpo && !!u.totpUltimoEm && Date.now() - u.totpUltimoEm.getTime() < 120_000;
@@ -108,6 +127,11 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
       await auditar(db, atorDe(req), "auth.2fa_ativado");
     }
     await marcarMfa(db, req.sessaoId);
+    if (codigo.data.lembrar) {
+      const d = await lembrarDispositivo(db, u.id, env.LEMBRAR_DIAS, req.headers["user-agent"]);
+      reply.setCookie(COOKIE_DISPOSITIVO, d.token, cookie(d.expiraEm));
+      await auditar(db, atorDe(req), "auth.navegador_lembrado");
+    }
     await db.update(usuarios).set({ ultimoAcesso: new Date() }).where(eq(usuarios.id, u.id));
     await auditar(db, atorDe(req), "auth.entrou");
     return { ok: true, usuario: perfilPublico({ ...u, totpAtivo: true }) };
@@ -131,6 +155,8 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
       .set({ senhaHash: await hashSenha(c.data.nova), trocarSenha: false, atualizadoEm: sql`now()` })
       .where(eq(usuarios.id, u.id));
     if (req.sessaoId) await encerrarOutrasSessoes(db, u.id, req.sessaoId);
+    await esquecerDispositivos(db, u.id);
+    reply.clearCookie(COOKIE_DISPOSITIVO, { path: "/" });
     await auditar(db, atorDe(req), "auth.senha_trocada");
     return { ok: true };
   });
@@ -147,6 +173,7 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
     if (!req.usuario || !req.mfaOk) return reply.code(401).send({ erro: "Entre novamente." });
     await encerrarSessoesDoUsuario(db, req.usuario.id);
     reply.clearCookie(COOKIE_SESSAO, { path: "/" });
+    reply.clearCookie(COOKIE_DISPOSITIVO, { path: "/" });
     return { ok: true };
   });
 }

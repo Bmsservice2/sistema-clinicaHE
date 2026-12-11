@@ -148,6 +148,13 @@
       "when": 1797008180427,
       "tag": "0020_documento_conta",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797011590856,
+      "tag": "0021_dispositivos_confiaveis",
+      "breakpoints": true
     }
   ]
 }

@@ -4,6 +4,7 @@ import { avaliarProntidao, type Fatos } from "./prontidao.js";
 const pronto: Fatos = {
   env: {
     PUBLIC_URL: "https://painel.clinicahe.com.br",
+    DOIS_FATORES: "ligado",
     APP_SECRET: "a".repeat(64),
     MEDX_INTEGRATION_TOKEN: "t",
     MEDX_ESCRITA: "somente_teste",
@@ -66,5 +67,10 @@ describe("prontidão para a produção", () => {
     const r = avaliarProntidao({ ...pronto, env: { ...pronto.env, MP_PAYOUT: "liberado", MEDX_ESCRITA: "liberado" } });
     expect(r.find((i) => i.item === "Pix a fornecedor desligado")?.situacao).toBe("falta");
     expect(r.find((i) => i.item.startsWith("Gravação no MedX"))?.situacao).toBe("aviso");
+  });
+
+  it("2FA desligado no login impede a virada", () => {
+    const r = avaliarProntidao({ ...pronto, env: { ...pronto.env, DOIS_FATORES: "desligado" } });
+    expect(r.find((i) => i.item === "2FA ligado no login")?.situacao).toBe("falta");
   });
 });

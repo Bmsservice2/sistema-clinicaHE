@@ -25,7 +25,7 @@ const SEGREDO_EXEMPLO = "94276c03335c10fb77ad33b6cae12f60656753e107733f1c264f19c
 export interface Fatos {
   env: Pick<
     Env,
-    "PUBLIC_URL" | "APP_SECRET" | "MEDX_INTEGRATION_TOKEN" | "MEDX_ESCRITA" | "WA_PHONE_NUMBER_ID" | "WA_ACCESS_TOKEN" | "WA_APP_SECRET" | "WA_VERIFY_TOKEN" | "WA_ENVIO" | "WA_NUMEROS_TESTE" | "ANTHROPIC_API_KEY" | "MP_ACCESS_TOKEN" | "MP_WEBHOOK_SECRET" | "MP_COBRANCA" | "MP_PAYOUT" | "GMAIL_REFRESH_TOKEN" | "MS_CLIENT_SECRET" | "BACKUP_S3_BUCKET"
+    "PUBLIC_URL" | "APP_SECRET" | "DOIS_FATORES" | "MEDX_INTEGRATION_TOKEN" | "MEDX_ESCRITA" | "WA_PHONE_NUMBER_ID" | "WA_ACCESS_TOKEN" | "WA_APP_SECRET" | "WA_VERIFY_TOKEN" | "WA_ENVIO" | "WA_NUMEROS_TESTE" | "ANTHROPIC_API_KEY" | "MP_ACCESS_TOKEN" | "MP_WEBHOOK_SECRET" | "MP_COBRANCA" | "MP_PAYOUT" | "GMAIL_REFRESH_TOKEN" | "MS_CLIENT_SECRET" | "BACKUP_S3_BUCKET"
   >;
   conectores: Record<string, boolean | null>; // último status: true ok, false erro, null não configurado
   usuarios: { perfil: string; com2fa: boolean }[];
@@ -74,6 +74,7 @@ export function avaliarProntidao(f: Fatos): ItemProntidao[] {
   // Acessos
   const ativos = f.usuarios;
   const sem2fa = ativos.filter((u) => !u.com2fa).length;
+  add("Acessos", "2FA ligado no login", e.DOIS_FATORES === "ligado", e.DOIS_FATORES === "ligado" ? "ligado (navegador lembrado dispensa o código por até 30 dias)" : "DOIS_FATORES=desligado (só para a fase de testes): ligue no Coolify antes da virada");
   add("Acessos", "Todos com 2FA", ativos.length > 0 && sem2fa === 0, sem2fa ? `${sem2fa} de ${ativos.length} ainda sem 2FA (a pessoa ativa no 1º acesso)` : `${ativos.length} usuários`);
   for (const [perfil, rotulo] of [["recepcao", "recepção"], ["direcao", "direção"], ["enfermagem", "enfermagem"]] as const) {
     const n = ativos.filter((u) => u.perfil === perfil).length;
