@@ -90,7 +90,7 @@ function Painel({ eu }: { eu: Eu }) {
           <Icone nome="menu" />
         </button>
         <Marca compacta />
-        Clínica HE
+        CLÍNICA HE
       </div>
       <nav className={`lateral ${aberta ? "aberta" : ""}`} onClick={() => setAberta(false)}>
         <Marca />

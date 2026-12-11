@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api } from "../api";
-import { Marca } from "../icones";
 
 type Etapa = "senha" | "configurar_2fa" | "verificar_2fa" | "pronto";
 
@@ -42,7 +41,7 @@ export function Entrar() {
   return (
     <div className="tela-entrada">
       <form className="caixa-entrada" onSubmit={enviar}>
-        <Marca />
+        <img className="logo-entrada" src="/logo-clinica-he.png" alt="Clínica HE · Instituto de metabologia, performance humana e medicina integrativa" width="295" height="313" />
         <h1>Painel central</h1>
         {etapa === "senha" && (
           <>
@@ -116,7 +115,7 @@ export function TrocarSenha() {
   return (
     <div className="tela-entrada">
       <form className="caixa-entrada" onSubmit={enviar}>
-        <Marca />
+        <img className="logo-entrada" src="/logo-clinica-he.png" alt="Clínica HE · Instituto de metabologia, performance humana e medicina integrativa" width="295" height="313" />
         <h1>Crie sua senha</h1>
         <p className="sub">Troque a senha temporária. Use pelo menos 10 caracteres, com letras e números.</p>
         <div className="campo">

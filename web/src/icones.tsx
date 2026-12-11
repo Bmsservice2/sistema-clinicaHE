@@ -1,4 +1,3 @@
-import { useId } from "react";
 
 // Ícones de traço (24×24), no estilo do design escolhido pela equipe.
 const P: Record<string, string> = {
@@ -34,27 +33,14 @@ export function Icone({ nome, tamanho = 20 }: { nome: string; tamanho?: number }
 
 /** Logo: círculo dourado com a lua (marca da Clínica HE Performance). */
 export function Marca({ compacta = false }: { compacta?: boolean }) {
-  // id único por instância: um gradiente dentro de elemento escondido não pinta os outros.
-  const id = `ouro-${useId().replace(/:/g, "")}`;
+  // Logo oficial da Clínica HE (símbolo em espiral com o rosto), em public/.
   return (
     <div className="marca">
-      <svg width={compacta ? 34 : 46} height={compacta ? 34 : 46} viewBox="0 0 48 48" aria-hidden="true">
-        <defs>
-          <radialGradient id={id} cx="35%" cy="30%" r="75%">
-            <stop offset="0" stopColor="#f3dc9c" />
-            <stop offset=".55" stopColor="#c49a4b" />
-            <stop offset="1" stopColor="#7d5a22" />
-          </radialGradient>
-        </defs>
-        <circle cx="24" cy="24" r="22" fill={`url(#${id})`} />
-        <circle cx="24" cy="24" r="15.5" fill="#2a2018" />
-        <circle cx="24" cy="24" r="11" fill={`url(#${id})`} />
-        <circle cx="28.5" cy="22" r="9.5" fill="#2a2018" />
-      </svg>
+      <img src="/simbolo-clinica-he.png" alt={compacta ? "Clínica HE" : ""} width={compacta ? 32 : 54} height={compacta ? 32 : 54} />
       {!compacta && (
         <span>
-          <b>Clínica HE</b>
-          <small>PERFORMANCE</small>
+          <b>CLÍNICA HE</b>
+          <small>Instituto de metabologia, performance humana e medicina integrativa</small>
         </span>
       )}
     </div>
