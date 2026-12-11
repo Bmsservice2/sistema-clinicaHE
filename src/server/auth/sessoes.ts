@@ -4,6 +4,12 @@ import { dispositivosConfiaveis, sessoes, usuarios, type Usuario } from "../db/s
 import { sha256, tokenAleatorio } from "../lib/crypto.js";
 
 export const COOKIE_SESSAO = "he_sessao";
+
+/**
+ * 2FA no login. Desligado no código durante a fase de testes: o login pede só e-mail e senha.
+ * Para religar, troque para true e publique. A prontidão acusa falta enquanto estiver false.
+ */
+export const DOIS_FATORES_LIGADO = false;
 /** Navegador lembrado: dispensa o código do 2FA (a senha continua sendo pedida). */
 export const COOKIE_DISPOSITIVO = "he_dispositivo";
 

@@ -7,6 +7,7 @@ import { permissoesDoPerfil, TELAS, telasDoPerfil } from "../../auth/permissoes.
 import {
   COOKIE_DISPOSITIVO,
   COOKIE_SESSAO,
+  DOIS_FATORES_LIGADO,
   criarSessao,
   dispositivoConfiavel,
   encerrarOutrasSessoes,
@@ -72,7 +73,7 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
     await db.update(usuarios).set({ bloqueadoAte: null }).where(eq(usuarios.id, u.id));
     // Sem pedir código: 2FA desligado (fase de testes) ou navegador já lembrado depois de um código certo.
     const lembrado = u.totpAtivo && (await dispositivoConfiavel(db, u.id, req.cookies[COOKIE_DISPOSITIVO]));
-    const semCodigo = env.DOIS_FATORES === "desligado" || lembrado;
+    const semCodigo = !DOIS_FATORES_LIGADO || lembrado;
     const s = await criarSessao(db, u.id, env.SESSION_HOURS, { ip: req.ip, agente: req.headers["user-agent"], mfaOk: semCodigo });
     reply.setCookie(COOKIE_SESSAO, s.token, cookie(s.expiraEm));
     if (semCodigo) {

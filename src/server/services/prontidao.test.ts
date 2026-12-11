@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { avaliarProntidao, type Fatos } from "./prontidao.js";
 
 const pronto: Fatos = {
+  doisFatores: true,
   env: {
     PUBLIC_URL: "https://painel.clinicahe.com.br",
-    DOIS_FATORES: "ligado",
     APP_SECRET: "a".repeat(64),
     MEDX_INTEGRATION_TOKEN: "t",
     MEDX_ESCRITA: "somente_teste",
@@ -70,7 +70,7 @@ describe("prontidão para a produção", () => {
   });
 
   it("2FA desligado no login impede a virada", () => {
-    const r = avaliarProntidao({ ...pronto, env: { ...pronto.env, DOIS_FATORES: "desligado" } });
+    const r = avaliarProntidao({ ...pronto, doisFatores: false });
     expect(r.find((i) => i.item === "2FA ligado no login")?.situacao).toBe("falta");
   });
 });

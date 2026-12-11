@@ -21,8 +21,6 @@ const schema = z.object({
   // 32 bytes em hex ou base64. Cifra os segredos de 2FA guardados no banco.
   APP_SECRET: z.string().min(32),
   SESSION_HOURS: z.coerce.number().default(12),
-  /** 2FA no login. "desligado" só na fase de testes: a prontidão acusa falta enquanto estiver assim. */
-  DOIS_FATORES: z.enum(["ligado", "desligado"]).default("desligado"),
   /** Dias que um navegador marcado como "lembrar" dispensa o código do 2FA. */
   LEMBRAR_DIAS: z.coerce.number().default(30),
 

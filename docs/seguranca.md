@@ -5,8 +5,8 @@ Checklist do dia. Cada item tem quem faz e como provar. O resultado vai para o R
 ## 1. Já verificado no código (automático, a cada envio no GitHub)
 
 - Todas as rotas `/api` recusam sem login (exceto saúde, login e 2FA) — `src/server/web/seguranca.test.ts`.
-- 2FA obrigatório em todo login (`DOIS_FATORES=ligado`); login e 2FA com limite de tentativas e bloqueio.
-- Fase de testes: `DOIS_FATORES=desligado` entra só com a senha. A prontidão acusa falta enquanto estiver assim; ligar antes de 22/12.
+- 2FA obrigatório em todo login (quando `DOIS_FATORES_LIGADO` = true em `src/server/auth/sessoes.ts`); login e 2FA com limite de tentativas e bloqueio.
+- Fase de testes: o 2FA está desligado no código (`DOIS_FATORES_LIGADO = false`) e o login pede só a senha. A prontidão acusa falta enquanto estiver assim; religar (trocar para true e publicar) antes de 22/12.
 - "Lembrar este navegador" (marcado por padrão no código): o navegador dispensa o código por `LEMBRAR_DIAS` (30), mas a senha continua sendo pedida. Troca de senha, "sair de todos", bloqueio, desativação, mudança de perfil e redefinição pelo admin esquecem todos os navegadores da pessoa.
 - Cookie de sessão httpOnly, SameSite e Secure.
 - Dependências sem vulnerabilidade conhecida (`npm audit` no CI).
