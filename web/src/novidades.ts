@@ -19,7 +19,7 @@ export const NOVIDADES: Novidade[] = [
     titulo: "Novidades e aviso de atualização",
     paraQue: "Mostrar o que mudou no sistema e garantir que todos usem a versão mais nova.",
     comoFunciona:
-      "O botão ✦ no topo lista cada melhoria com a data, para que serve e como usar; a bolinha aparece quando há algo que você ainda não viu. Quando a equipe BMS publica uma atualização, aparece no topo o botão dourado \"Atualizar\": um clique recarrega a página já na versão nova (nada do que estava salvo se perde).",
+      "O botão ✦ no topo lista cada melhoria com a data, para que serve e como usar; a bolinha aparece quando há algo que você ainda não viu. Quando a equipe BMS publica uma atualização, aparece em até 1 minuto (ou na hora, ao voltar para a aba ou trocar de tela) o botão dourado \"Atualizar\" no topo e um aviso no rodapé: um clique recarrega a página já na versão nova (nada do que estava salvo se perde). Abas abertas antes desta função precisam ser recarregadas uma vez à mão.",
   },
   {
     id: "2026-12-11-sino",

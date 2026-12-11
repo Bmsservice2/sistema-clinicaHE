@@ -142,7 +142,7 @@ function Painel({ eu }: { eu: Eu }) {
               <Icone nome="busca" tamanho={18} />
             </button>
           </form>
-          <Atualizar />
+          <Atualizar rota={loc.pathname} />
           <Novidades />
           <Sino contadores={cont} />
           <div className="usuario-topo">

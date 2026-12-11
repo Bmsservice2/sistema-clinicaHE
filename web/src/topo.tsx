@@ -147,14 +147,17 @@ export function Novidades() {
 
 /**
  * Atualização disponível: compara a versão deste navegador com /versao.json (gerado a cada build).
- * Confere a cada 2 minutos e ao voltar para a aba; quando muda, mostra o botão "Atualizar".
+ * Confere a cada 60 s, ao voltar para a aba/janela e ao trocar de tela; quando muda, mostra o botão
+ * "Atualizar" no topo e um aviso no rodapé da tela.
  */
-export function Atualizar() {
+export function Atualizar({ rota }: { rota: string }) {
   const [nova, setNova] = useState(false);
+  const [aviso, setAviso] = useState(true);
+  const conferir = useRef<() => Promise<void> | void>(() => {});
   useEffect(() => {
     if (import.meta.env.DEV) return;
     let parar = false;
-    const conferir = async () => {
+    conferir.current = async () => {
       try {
         const r = await fetch(`/versao.json?t=${Date.now()}`, { cache: "no-store" });
         if (!r.ok) return;
@@ -164,21 +167,48 @@ export function Atualizar() {
         /* sem rede: tenta de novo depois */
       }
     };
-    conferir();
-    const t = setInterval(conferir, 120_000);
-    const visivel = () => document.visibilityState === "visible" && conferir();
-    document.addEventListener("visibilitychange", visivel);
+    void conferir.current();
+    const t = setInterval(() => void conferir.current(), 60_000);
+    const voltar = () => {
+      if (document.visibilityState === "visible") void conferir.current();
+    };
+    document.addEventListener("visibilitychange", voltar);
+    window.addEventListener("focus", voltar);
+    window.addEventListener("online", voltar);
     return () => {
       parar = true;
       clearInterval(t);
-      document.removeEventListener("visibilitychange", visivel);
+      document.removeEventListener("visibilitychange", voltar);
+      window.removeEventListener("focus", voltar);
+      window.removeEventListener("online", voltar);
     };
   }, []);
+  useEffect(() => {
+    conferir.current();
+  }, [rota]);
   if (!nova) return null;
+  const recarregar = () => location.reload();
   return (
-    <button className="botao primario botao-atualizar" onClick={() => location.reload()} title="Há uma versão nova do sistema. Clique para recarregar.">
-      <Icone nome="atualizar" tamanho={18} />
-      Atualizar
-    </button>
+    <>
+      <button className="botao primario botao-atualizar" onClick={recarregar} title="Há uma versão nova do sistema. Clique para recarregar.">
+        <Icone nome="atualizar" tamanho={18} />
+        Atualizar
+      </button>
+      {aviso && (
+        <div className="aviso-versao" role="status">
+          <Icone nome="novidades" tamanho={18} />
+          <span>
+            <b>Nova versão do sistema disponível.</b> Clique em Atualizar para receber as melhorias (nada do que foi salvo se perde).
+          </span>
+          <button className="botao primario" onClick={recarregar}>
+            <Icone nome="atualizar" tamanho={16} />
+            Atualizar
+          </button>
+          <button className="botao-icone" onClick={() => setAviso(false)} aria-label="Fechar aviso" title="Depois">
+            <Icone nome="fechar" tamanho={16} />
+          </button>
+        </div>
+      )}
+    </>
   );
 }
