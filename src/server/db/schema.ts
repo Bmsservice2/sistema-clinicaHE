@@ -50,6 +50,8 @@ export const usuarios = pgTable("usuarios", {
   tentativasFalhas: integer().notNull().default(0),
   bloqueadoAte: ts(),
   ultimoAcesso: ts(),
+  /** Foto do perfil (data URL JPEG/PNG/WebP, já reduzida no navegador). */
+  foto: text(),
   criadoEm: agora(),
   atualizadoEm: agora(),
 });

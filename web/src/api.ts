@@ -27,6 +27,10 @@ export interface Eu {
   perfil: "admin" | "direcao" | "recepcao" | "comercial" | "enfermagem";
   recebeCasosClinicos: boolean;
   trocarSenha: boolean;
+  foto: string | null;
+  totpAtivo: boolean;
+  ultimoAcesso: string | null;
+  criadoEm: string;
   telas: { chave: string; codigo: string; titulo: string }[];
   permissoes: string[];
 }

@@ -40,6 +40,10 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
     perfil: u.perfil,
     recebeCasosClinicos: u.recebeCasosClinicos,
     trocarSenha: u.trocarSenha,
+    foto: u.foto ?? null,
+    totpAtivo: u.totpAtivo,
+    ultimoAcesso: u.ultimoAcesso,
+    criadoEm: u.criadoEm,
     telas: telasDoPerfil(u.perfil).map((t) => ({ chave: t, ...TELAS[t] })),
     permissoes: permissoesDoPerfil(u.perfil),
   });
@@ -159,6 +163,19 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
     await esquecerDispositivos(db, u.id);
     reply.clearCookie(COOKIE_DISPOSITIVO, { path: "/" });
     await auditar(db, atorDe(req), "auth.senha_trocada");
+    return { ok: true };
+  });
+
+  /** Foto do perfil: a própria pessoa troca ou remove (null). */
+  app.put("/api/auth/foto", async (req, reply) => {
+    const u = req.usuario;
+    if (!u || !req.mfaOk) return reply.code(401).send({ erro: "Entre novamente." });
+    const c = z
+      .object({ foto: z.string().max(400_000).regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/).nullable() })
+      .safeParse(req.body);
+    if (!c.success) return reply.code(400).send({ erro: "Imagem inválida ou grande demais." });
+    await db.update(usuarios).set({ foto: c.data.foto, atualizadoEm: sql`now()` }).where(eq(usuarios.id, u.id));
+    await auditar(db, atorDe(req), c.data.foto ? "auth.foto_trocada" : "auth.foto_removida");
     return { ok: true };
   });
 

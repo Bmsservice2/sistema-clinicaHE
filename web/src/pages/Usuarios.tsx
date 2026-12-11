@@ -43,6 +43,17 @@ export function Usuarios({ eu }: { eu: Eu }) {
     recarregar();
   };
 
+  const excluir = async (u: Linha) => {
+    if (!confirm(`Excluir a conta de ${u.nome} (${u.email}) de vez? A pessoa perde o acesso e isto não pode ser desfeito. O histórico do que ela fez continua na auditoria.`)) return;
+    try {
+      await api(`/api/usuarios/${u.id}`, { metodo: "DELETE" });
+      setErro(null);
+    } catch (e) {
+      setErro((e as Error).message);
+    }
+    recarregar();
+  };
+
   const perfis = (Object.keys(NOMES_PERFIL) as Eu["perfil"][]).filter((p) => p !== "admin" || eu.perfil === "admin");
 
   return (
@@ -113,6 +124,14 @@ export function Usuarios({ eu }: { eu: Eu }) {
                           <button className="botao" onClick={() => alterar.mutate({ id: u.id, dados: { ativo: !u.ativo } })}>
                             {u.ativo ? "Desativar" : "Reativar"}
                           </button>
+                          {eu.perfil === "admin" && (
+                            <>
+                              {" "}
+                              <button className="botao perigo" onClick={() => excluir(u)}>
+                                Excluir
+                              </button>
+                            </>
+                          )}
                         </>
                       )}
                     </td>

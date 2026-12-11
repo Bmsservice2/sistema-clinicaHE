@@ -14,6 +14,24 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-11-perfil",
+    data: "2026-12-11",
+    titulo: "Meu perfil e foto",
+    tela: "/perfil",
+    paraQue: "Cada pessoa pode pôr a própria foto e conferir os dados da sua conta.",
+    comoFunciona:
+      "Clique no seu nome no rodapé do menu (ou no seu nome no topo › Meu perfil). Ali aparecem nome, e-mail, perfil, 2FA, último acesso e as telas que você acessa. Em \"Foto do perfil\", escolha uma imagem: ela é recortada em quadrado e passa a aparecer no menu e no topo. \"Remover\" volta para as iniciais.",
+  },
+  {
+    id: "2026-12-11-excluir-conta",
+    data: "2026-12-11",
+    titulo: "Excluir contas de usuário",
+    tela: "/usuarios",
+    paraQue: "Permitir que o administrador apague de vez a conta de quem não deve mais ter acesso.",
+    comoFunciona:
+      "Em Usuários e perfis, o administrador vê o botão \"Excluir\" em cada pessoa (menos na própria conta). O sistema pede confirmação, encerra as sessões da pessoa e apaga a conta. O que ela fez continua registrado na Auditoria. Para só suspender o acesso, use \"Desativar\".",
+  },
+  {
     id: "2026-12-11-novidades",
     data: "2026-12-11",
     titulo: "Novidades e aviso de atualização",

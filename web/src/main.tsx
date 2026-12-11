@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { StrictMode, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, ErroApi, NOMES_PERFIL, type Eu } from "./api";
 import "./estilo.css";
 import { Icone, Marca } from "./icones";
 import { Atualizar, Novidades, Sino } from "./topo";
+import { Avatar } from "./avatar";
 import { Agenda } from "./pages/Agenda";
 import { Aplicacoes } from "./pages/Aplicacoes";
 import { Auditoria } from "./pages/Auditoria";
@@ -24,6 +25,7 @@ import { Reativacao } from "./pages/Reativacao";
 import { Regras } from "./pages/Regras";
 import { Roteiro } from "./pages/Roteiro";
 import { Usuarios } from "./pages/Usuarios";
+import { Perfil } from "./pages/Perfil";
 
 interface Menu {
   contadores: Record<string, number>;
@@ -52,14 +54,6 @@ const CONFIG: { chave: string; titulo: string; perm: string; icone: string }[] =
 ];
 // Rótulos curtos do menu, como no design da equipe.
 const CURTO: Record<string, string> = { confirmacoes: "Confirmações", objecoes: "Objeções", estoque: "Estoque e compras", direcao: "Direção", integracoes: "Integrações" };
-const iniciais = (n: string) =>
-  n
-    .split(/\s+/)
-    .filter((p) => /^\p{L}/u.test(p) && !/^(dr|dra)\.?$/i.test(p))
-    .slice(0, 2)
-    .map((p) => p[0]!.toUpperCase())
-    .join("");
-
 function Painel({ eu }: { eu: Eu }) {
   const [aberta, setAberta] = useState(false);
   const [menuUsuario, setMenuUsuario] = useState(false);
@@ -68,6 +62,7 @@ function Painel({ eu }: { eu: Eu }) {
   const loc = useLocation();
   const navegar = useNavigate();
   const pode = (p: string) => eu.permissoes.includes(p);
+  const ativa = (chave: string) => loc.pathname === `/${chave}` || loc.pathname.startsWith(`/${chave}/`);
   const inicial = eu.telas[0] ? `/${eu.telas[0].chave}` : "/regras";
   const menu = useQuery({ queryKey: ["menu"], queryFn: () => api<Menu>("/api/menu"), refetchInterval: 30_000 });
   const cont = menu.data?.contadores ?? {};
@@ -96,40 +91,42 @@ function Painel({ eu }: { eu: Eu }) {
         <Marca />
         <div className="nav-lista">
           {eu.telas.map((t) => (
-            <NavLink key={t.chave} to={`/${t.chave}`} className={({ isActive }) => `nav-item ${isActive ? "ativo" : ""}`} title={`${t.codigo} · ${t.titulo}`}>
+            <button type="button" key={t.chave} onClick={() => navegar(`/${t.chave}`)} className={`nav-item ${ativa(t.chave) ? "ativo" : ""}`}>
               <Icone nome={t.chave} />
               <span>{CURTO[t.chave] ?? t.titulo}</span>
               {cont[t.chave] ? <i className="nav-contador">{cont[t.chave]}</i> : null}
-            </NavLink>
+            </button>
           ))}
           {CONFIG.some((c) => pode(c.perm)) && <div className="nav-sep">Configuração</div>}
           {CONFIG.filter((c) => pode(c.perm)).map((c) => (
-            <NavLink key={c.chave} to={`/${c.chave}`} className={({ isActive }) => `nav-item ${isActive ? "ativo" : ""}`}>
+            <button type="button" key={c.chave} onClick={() => navegar(`/${c.chave}`)} className={`nav-item ${ativa(c.chave) ? "ativo" : ""}`}>
               <Icone nome={c.icone} />
               <span>{c.titulo}</span>
-            </NavLink>
+            </button>
           ))}
         </div>
         <div className="lateral-cartao">
           <b>{menu.data?.medx ? (menu.data.medx.ok && minMedx != null && minMedx <= 30 ? "MedX sincronizado" : "MedX desatualizado") : "MedX aguardando"}</b>
           <span>{minMedx != null ? (minMedx < 1 ? "agora" : minMedx < 60 ? `há ${minMedx} min` : `há ${Math.round(minMedx / 60)} h`) : "1ª sincronização pendente"}</span>
           {eu.telas.some((t) => t.chave === "agenda") ? (
-            <Link className="botao primario" to="/agenda">
+            <button type="button" className="botao primario" onClick={() => navegar("/agenda")}>
               Ver agenda
-            </Link>
+            </button>
           ) : (
-            <Link className="botao primario" to={inicial}>
+            <button type="button" className="botao primario" onClick={() => navegar(inicial)}>
               Ver fila
-            </Link>
+            </button>
           )}
         </div>
         <div className="lateral-usuario">
-          <span className="avatar">{iniciais(eu.nome)}</span>
-          <span>
-            <b>{eu.nome}</b>
-            <small>{NOMES_PERFIL[eu.perfil]}</small>
-          </span>
-          <button className="botao-icone" onClick={sair} aria-label="Sair" title="Sair">
+          <button type="button" className="lateral-perfil" onClick={() => navegar("/perfil")} aria-label="Meu perfil">
+            <Avatar eu={eu} />
+            <span>
+              <b>{eu.nome}</b>
+              <small>{NOMES_PERFIL[eu.perfil]}</small>
+            </span>
+          </button>
+          <button className="botao-icone" onClick={sair} aria-label="Sair">
             <Icone nome="sair" tamanho={18} />
           </button>
         </div>
@@ -147,7 +144,7 @@ function Painel({ eu }: { eu: Eu }) {
           <Sino contadores={cont} />
           <div className="usuario-topo">
             <button onClick={() => setMenuUsuario(!menuUsuario)} aria-expanded={menuUsuario}>
-              <span className="avatar">{iniciais(eu.nome)}</span>
+              <Avatar eu={eu} />
               <span className="usuario-nome">
                 <b>{eu.nome.split(" ").slice(0, 2).join(" ")}</b>
                 <small>{NOMES_PERFIL[eu.perfil]}</small>
@@ -157,6 +154,14 @@ function Painel({ eu }: { eu: Eu }) {
             {menuUsuario && (
               <div className="menu-usuario" onMouseLeave={() => setMenuUsuario(false)}>
                 <span className="mudo">{eu.email}</span>
+                <button
+                  onClick={() => {
+                    setMenuUsuario(false);
+                    navegar("/perfil");
+                  }}
+                >
+                  Meu perfil
+                </button>
                 <Link to="/roteiro" onClick={() => setMenuUsuario(false)}>
                   Roteiro de operação
                 </Link>
@@ -182,6 +187,7 @@ function Painel({ eu }: { eu: Eu }) {
           <Route path="/integracoes" element={<Integracoes pode={pode} />} />
           <Route path="/regras" element={<Regras pode={pode} />} />
           <Route path="/usuarios" element={<Usuarios eu={eu} />} />
+          <Route path="/perfil" element={<Perfil eu={eu} />} />
           <Route path="/auditoria" element={<Auditoria />} />
           {eu.telas
             .filter((t) => !["integracoes", "inicio", "conversas", "objecoes", "reabordagem", "reativacao", "financeiro", "agenda", "confirmacoes", "estoque", "aplicacoes", "direcao"].includes(t.chave))

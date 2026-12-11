@@ -104,6 +104,19 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
     return { senhaTemporaria: senha };
   });
 
+  /** Exclui a conta de vez. Só o administrador; o histórico (auditoria, conversas) fica, sem o vínculo. */
+  app.delete("/api/usuarios/:id", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    if (req.usuario!.perfil !== "admin") return reply.code(403).send({ erro: "Só o administrador exclui contas." });
+    if (id === req.usuario!.id) return reply.code(400).send({ erro: "Você não pode excluir a própria conta." });
+    const [alvo] = await db.select({ nome: usuarios.nome, email: usuarios.email, perfil: usuarios.perfil }).from(usuarios).where(eq(usuarios.id, id));
+    if (!alvo) return reply.code(404).send({ erro: "Usuário não encontrado." });
+    await encerrarSessoesDoUsuario(db, id);
+    await db.delete(usuarios).where(eq(usuarios.id, id));
+    await auditar(db, atorDe(req), "usuario.excluido", { entidade: "usuario", entidadeId: id, dados: alvo });
+    return { ok: true };
+  });
+
   // ───────────── regras (B10) ─────────────
 
   app.get("/api/regras", { preHandler: exigir("regras:ler") }, async () => listarRegras(db));
