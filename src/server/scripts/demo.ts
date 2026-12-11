@@ -1,7 +1,8 @@
 /**
  * Dados de demonstração para a validação e o treinamento (sem MedX, WhatsApp nem Mercado Pago).
- * Tudo é fictício e marcado: pacientes com ID do MedX a partir de 9.900.000, telefones
- * 5521999900xxx e fornecedores/contas com "(demo)". Nada é enviado a ninguém.
+ * Tudo é fictício e marcado: pacientes com origem "demo" e ID na faixa de lib/demo.ts (longe dos IDs
+ * do MedX), telefones 21 90000-xxxx e profissional/itens/fornecedores/contas com "(demo)".
+ * Nada é enviado a ninguém. A limpeza só apaga o que tem a marca — nunca por faixa de ID sozinha.
  *
  *   npm run demo -- carregar     (só roda com DEMO_PERMITIDO=1 ou fora de produção)
  *   npm run demo -- limpar       (apaga só o que é demonstração)
@@ -30,11 +31,12 @@ import {
   tratamentos,
 } from "../db/schema.js";
 import { diaNaClinica } from "../lib/datas.js";
+import { DEMO_ID0, DEMO_NOMES, DEMO_TEL0, DEMO_TEL_PREFIXO } from "../lib/demo.js";
 import { montarLote } from "../services/lembretes.js";
 import { rotinaVagas } from "../services/vagas.js";
 
-const ID0 = 9_900_000;
-const TEL0 = 5521999900000;
+const ID0 = DEMO_ID0;
+const TEL0 = DEMO_TEL0;
 const DIA = 86400_000;
 const agora = Date.now();
 const em = (dias: number, hora = 9, min = 0) => {
@@ -42,25 +44,38 @@ const em = (dias: number, hora = 9, min = 0) => {
   return new Date(d.getTime() + (hora * 60 + min) * 60_000);
 };
 
-const NOMES = ["Mariana Alves", "Rafael Souza", "Patrícia Gomes", "Lucas Ferreira", "Juliana Rocha", "Bruno Carvalho", "Camila Duarte", "Eduardo Lima", "Fernanda Castro", "Gustavo Pires"];
+const NOMES = DEMO_NOMES;
 
+/**
+ * Apaga só a demonstração: pacientes com origem "demo" e nome da lista, os agendamentos do
+ * profissional "(demo)", e itens/protocolos/fornecedores/contas com "(demo)" no nome. Vale também
+ * para a demonstração carregada na versão antiga (IDs 9.900.000+, que colidiam com pacientes reais).
+ */
 async function limpar() {
-  await db.execute(sql`delete from mensagens where conversa_id in (select id from conversas where telefone like '55219999000%')`);
-  await db.execute(sql`delete from rascunhos where conversa_id in (select id from conversas where telefone like '55219999000%')`);
-  for (const t of ["lembretes", "retornos", "reativacao_contatos", "posvenda", "tratamentos", "baixas_dose", "lista_espera", "cobrancas"])
-    await db.execute(sql.raw(`delete from ${t} where paciente_medx_id >= ${ID0}`));
-  await db.execute(sql`delete from vagas where agendamento_medx_id >= ${ID0}`);
-  await db.execute(sql`delete from agendamentos where medx_id >= ${ID0}`);
-  await db.execute(sql`delete from consentimentos where telefone like '55219999000%'`);
-  await db.execute(sql`delete from conversas where telefone like '55219999000%'`);
-  await db.execute(sql`delete from pacientes where medx_id >= ${ID0}`);
+  const nomes = sql.join(NOMES.map((n) => sql`${n}`), sql`, `);
+  const pacs = sql`(select medx_id from pacientes where origem = 'demo' and nome in (${nomes}))`;
+  const pacIds = sql`(select id from pacientes where origem = 'demo' and nome in (${nomes}))`;
+  const ags = sql`(select medx_id from agendamentos where profissional like '%(demo)%')`;
+  const convs = sql`(select id from conversas where paciente_id in ${pacIds} or telefone like ${DEMO_TEL_PREFIXO + "%"})`;
+  await db.execute(sql`delete from mensagens where conversa_id in ${convs}`);
+  await db.execute(sql`delete from rascunhos where conversa_id in ${convs}`);
+  await db.execute(sql`delete from consentimentos where telefone in (select telefone from conversas where id in ${convs})`);
+  for (const t of ["lembretes", "retornos", "reativacao_contatos", "posvenda", "baixas_dose", "lista_espera", "cobrancas"])
+    await db.execute(sql`delete from ${sql.identifier(t)} where paciente_medx_id in ${pacs}`);
+  await db.execute(sql`delete from tratamentos where procedimento like '%(demo)%' or paciente_medx_id in ${pacs}`);
+  await db.execute(sql`delete from vagas where agendamento_medx_id in ${ags}`);
+  await db.execute(sql`delete from agendamentos where profissional like '%(demo)%'`);
+  await db.execute(sql`delete from conversas where id in ${convs}`);
+  await db.execute(sql`delete from pacientes where id in ${pacIds}`);
   await db.execute(sql`delete from pedido_itens where pedido_id in (select id from pedidos_compra where observacao = '(demo)')`);
   await db.execute(sql`delete from pedidos_compra where observacao = '(demo)'`);
-  await db.execute(sql`delete from estoque_lotes where item_id >= ${ID0}`);
-  await db.execute(sql`delete from estoque_saldos where item_id >= ${ID0}`);
-  await db.execute(sql`delete from estoque_itens where item_id >= ${ID0}`);
-  await db.execute(sql`delete from protocolo_insumos where procedimento_id >= ${ID0}`);
-  await db.execute(sql`delete from protocolos where procedimento_id >= ${ID0}`);
+  const itens = sql`(select item_id from estoque_itens where nome like '%(demo)%')`;
+  await db.execute(sql`delete from estoque_lotes where item_id in ${itens}`);
+  await db.execute(sql`delete from estoque_saldos where item_id in ${itens}`);
+  await db.execute(sql`delete from estoque_itens where nome like '%(demo)%'`);
+  const procs = sql`(select procedimento_id from protocolos where nome like '%(demo)%')`;
+  await db.execute(sql`delete from protocolo_insumos where procedimento_id in ${procs}`);
+  await db.execute(sql`delete from protocolos where nome like '%(demo)%'`);
   await db.execute(sql`delete from mp_movimentos where chave like 'demo-%'`);
   await db.execute(sql`delete from contas_pagar where fornecedor like '(demo)%'`);
   await db.execute(sql`delete from fornecedores where nome like '(demo)%'`);

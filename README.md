@@ -92,7 +92,7 @@ DEMO_PERMITIDO=1 npm run demo -- carregar   # no terminal do container web, só 
 npm run demo -- limpar                      # apaga só o que é demonstração
 ```
 
-Pacientes com ID do MedX a partir de 9.900.000, telefones `5521999900xxx` e fornecedores/contas com "(demo)". Limpe antes de ligar o MedX real.
+Pacientes com origem "demo" (IDs a partir de 2.100.000.000, longe dos IDs do MedX), telefones `5521900000xxx` e profissional, itens, fornecedores e contas com "(demo)". A limpeza só apaga o que tem essa marca — os pacientes reais lidos do MedX não são tocados. Limpe antes da produção.
 
 ## Claude API
 

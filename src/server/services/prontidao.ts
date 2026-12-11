@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { and, eq, gte, isNotNull, like, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, like, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { contasPagar, integracoesStatus, objecoes, pacientes, protocolos, regras, templatesWhatsapp, usuarios } from "../db/schema.js";
 import type { Env } from "../env.js";
+import { DEMO_NOMES } from "../lib/demo.js";
 import { lerRegra } from "./regras.js";
 
 /**
@@ -20,7 +21,6 @@ export interface ItemProntidao {
 
 /** sha256 do APP_SECRET do .env.example: produção não pode usar o segredo de exemplo. */
 const SEGREDO_EXEMPLO = "94276c03335c10fb77ad33b6cae12f60656753e107733f1c264f19cb66d80234";
-const ID_DEMO = 9_900_000;
 
 export interface Fatos {
   env: Pick<
@@ -100,7 +100,7 @@ export async function coletarFatos(db: Db, env: Env): Promise<Fatos> {
   const [status, us, demoPac, demoCon, rs, mods, obj, prot] = await Promise.all([
     db.select().from(integracoesStatus),
     db.select({ perfil: usuarios.perfil, com2fa: usuarios.totpAtivo }).from(usuarios).where(eq(usuarios.ativo, true)),
-    db.select({ n: sql<number>`count(*)::int` }).from(pacientes).where(gte(pacientes.medxId, ID_DEMO)),
+    db.select({ n: sql<number>`count(*)::int` }).from(pacientes).where(and(eq(pacientes.origem, "demo"), inArray(pacientes.nome, DEMO_NOMES))),
     db.select({ n: sql<number>`count(*)::int` }).from(contasPagar).where(like(contasPagar.fornecedor, "(demo)%")),
     db.select({ chave: regras.chave }).from(regras).where(isNotNull(regras.atualizadoPor)),
     db
