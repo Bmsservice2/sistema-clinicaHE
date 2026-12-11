@@ -1,3 +1,4 @@
+import { DEMO_ID0 } from "../lib/demo.js";
 import { and, desc, eq, gte, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { auditar, type Ator } from "../auditoria.js";
 import type { Db } from "../db/client.js";
@@ -59,16 +60,34 @@ let cacheProfissionais: { em: number; lista: { id: number; nome: string }[] } | 
 export async function profissionais(medx: MedxCliente) {
   if (cacheProfissionais && Date.now() - cacheProfissionais.em < 10 * 60_000) return cacheProfissionais.lista;
   const c = await medx.catalogosAgenda();
-  const lista = c.profissionais.map((p) => ({ id: p.id, nome: p.nome ?? `Profissional ${p.id}` }));
+  const lista = (c.profissionais ?? []).map((p) => ({ id: p.id, nome: p.nome ?? `Profissional ${p.id}` }));
   cacheProfissionais = { em: Date.now(), lista };
   return lista;
 }
 
 /** Horários livres: janela de até 14 dias a partir da regra (≈10 dias à frente). */
+/** Horários de seg. a sex., 9h às 17h, para o profissional "(demo)". */
+function horariosDemo(inicio: Date, fim: Date, duracao: number) {
+  const horarios: { inicio: string; fim: string }[] = [];
+  for (let d = new Date(inicio); d < fim; d = new Date(d.getTime() + DIA)) {
+    const dia = isoBrasilia(d).slice(0, 10);
+    const semana = new Date(`${dia}T12:00:00-03:00`).getUTCDay();
+    if (semana === 0 || semana === 6) continue;
+    for (const h of [9, 10, 11, 14, 15, 16]) {
+      const ini = new Date(`${dia}T${String(h).padStart(2, "0")}:00:00-03:00`);
+      if (ini.getTime() < Date.now() + 60 * 60_000) continue;
+      horarios.push({ inicio: isoBrasilia(ini), fim: isoBrasilia(new Date(ini.getTime() + duracao * 60_000)) });
+    }
+  }
+  return { horarios, avisos: ["Horários de demonstração: este profissional é dos dados de apresentação e não existe no MedX."] };
+}
+
 export async function horariosLivres(db: Db, medx: MedxCliente, q: { profissionalId: number; aPartirDe?: string; dias?: number }) {
   const [aPartir, duracao] = await Promise.all([lerRegra(db, "agenda.sugerir_a_partir_dias"), lerRegra(db, "consulta.duracao_minutos")]);
   const inicio = q.aPartirDe ? new Date(`${q.aPartirDe}T00:00:00-03:00`) : new Date(Date.now() + aPartir * DIA);
   const fim = new Date(inicio.getTime() + Math.min(14, q.dias ?? 7) * DIA);
+  // Profissional dos dados de demonstração: não existe no MedX; horários simulados para a apresentação.
+  if (q.profissionalId >= DEMO_ID0) return { duracaoMinutos: duracao, inicio: inicio.toISOString(), fim: fim.toISOString(), ...horariosDemo(inicio, fim, duracao) };
   const r = await medx.disponibilidade({ profissionalId: q.profissionalId, inicio: isoBrasilia(inicio), fim: isoBrasilia(fim), duracaoMinutos: duracao });
   return { duracaoMinutos: duracao, inicio: inicio.toISOString(), fim: fim.toISOString(), horarios: r.horarios, avisos: r.avisos };
 }

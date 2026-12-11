@@ -370,8 +370,8 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
       const [procs, profs] = await Promise.all([procedimentosDoMedx(c.medx), c.medx.catalogosAgenda()]);
       return {
         procedimentos: procs.map((p) => ({ ...p, sugestao: sugestaoDeProtocolo(p.nome) })),
-        profissionais: profs.profissionais.map((p) => ({ id: p.id, nome: p.nome ?? `#${p.id}` })),
-        tipos: profs.tipos.map((t) => t.nome).filter((t): t is string => !!t),
+        profissionais: (profs.profissionais ?? []).map((p) => ({ id: p.id, nome: p.nome ?? `#${p.id}` })),
+        tipos: (profs.tipos ?? []).map((t) => t.nome).filter((t): t is string => !!t),
       };
     } catch (e) {
       return tratar(reply, e);

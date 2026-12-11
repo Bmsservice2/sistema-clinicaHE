@@ -52,7 +52,7 @@ export function Remarcar({ alvo, fechar, feito }: { alvo: AlvoRemarcar; fechar: 
         </button>
       </h2>
       <div className="mudo" style={{ marginBottom: 8 }}>
-        Hoje: {diaLongo(alvo.inicio)} às {hora(alvo.inicio)}
+        Consulta atual: {diaLongo(alvo.inicio)} às {hora(alvo.inicio)}
       </div>
       {alvo.profissionalId == null ? (
         <div className="aviso info">Agendamento sem profissional no espelho do MedX: remarque direto no MedX.</div>
