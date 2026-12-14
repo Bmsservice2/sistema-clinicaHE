@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-14-conversas-organizada",
+    data: "2026-12-14",
+    titulo: "Conversas mais limpa e organizada",
+    tela: "/conversas",
+    paraQue: "Ler e responder com mais espaço, sem nomes e telefones quebrando em várias linhas.",
+    comoFunciona: "Os assuntos viraram uma lista só (Assunto) com o total de conversas ao lado. O nome e o telefone ficam numa linha. A ficha do paciente virou um painel único e, quando falta espaço, fica guardada no botão Ficha.",
+  },
+  {
     id: "2026-12-14-financeiro-faturado",
     data: "2026-12-14",
     titulo: "Financeiro: entradas pelo faturado quando o MedX não tem baixas",

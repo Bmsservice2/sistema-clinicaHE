@@ -63,7 +63,9 @@ node .claude/skills/testar-painel/scripts/telas.cjs <pasta-no-scratchpad>
 ```
 Abre todas as telas do menu e as internas, no computador (1440) e no celular (390). Em cada uma: erro de
 JavaScript, erro no console, API com erro 5xx ou acesso negado, título, **todos** os "?" abrindo o balão, e no
-celular se a tela vaza para o lado. Salva uma foto de página inteira por tela. Demora alguns minutos:
+celular se a tela vaza para o lado. No fim abre uma conversa em 1370 px (menu aberto: a ficha tem de ficar
+na gaveta do botão Ficha, abrir e fechar, e o nome não pode quebrar) e em 1700 px (a ficha aparece como
+terceira coluna). Salva uma foto de página inteira por tela. Demora alguns minutos:
 rode em segundo plano. Olhe as fotos das telas que mudaram, de verdade, antes de dizer que está bom.
 
 ### 6. Produção, depois do Redeploy (só leitura)

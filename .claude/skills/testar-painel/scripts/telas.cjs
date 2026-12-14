@@ -122,6 +122,34 @@ const VIEWPORTS = [
       resumo.push(`[${vp.nome}] /${r}: "${titulo.replace("?", "").trim().slice(0, 40)}" · ${n} "?" (${abriu} abriram)${nomesAbas.length ? ` · abas: ${nomesAbas.join(", ")}` : ""}`);
     }
   }
+  // Conversas (só lendo): com o menu aberto em 1370 px a ficha vira gaveta (botão Ficha) e o nome não quebra;
+  // em 1700 px as três colunas aparecem.
+  rota = "conversas";
+  for (const [w, gaveta] of [[1370, true], [1700, false]]) {
+    vpAtual = `${w}px`;
+    await p.setViewportSize({ width: w, height: 850 });
+    await p.evaluate(() => localStorage.removeItem("conversas-larguras"));
+    await p.goto(`${BASE}/conversas`);
+    await p.locator(".conv").first().click({ timeout: 10000 }).catch(() => anota(vpAtual, rota, "nenhuma conversa para abrir"));
+    await p.locator(".conversa-quem b").waitFor({ timeout: 10000 }).catch(() => {});
+    const altNome = await p.locator(".conversa-quem b").evaluate((e) => e.getBoundingClientRect().height).catch(() => 0);
+    if (!altNome || altNome > 30) anota(vpAtual, rota, `nome no topo da conversa quebrou em mais de uma linha (${altNome}px)`);
+    const botao = p.getByRole("button", { name: "Ficha", exact: true });
+    const fichaVisivel = await p.locator(".caixa-lateral").isVisible();
+    if (gaveta) {
+      if (fichaVisivel) anota(vpAtual, rota, "a ficha deveria estar guardada (gaveta) com o menu aberto");
+      await botao.click({ timeout: 3000 }).catch(() => anota(vpAtual, rota, "botão Ficha não apareceu"));
+      await p.waitForTimeout(400);
+      if (!(await p.locator(".caixa-lateral.aberta").isVisible())) anota(vpAtual, rota, "a gaveta da ficha não abriu");
+      await p.screenshot({ path: path.join(PASTA, `conversas-${w}-gaveta.png`) });
+      await p.getByRole("button", { name: "Fechar", exact: true }).click({ timeout: 3000 }).catch(() => anota(vpAtual, rota, "botão Fechar da ficha não apareceu"));
+    } else {
+      if (!fichaVisivel) anota(vpAtual, rota, "a ficha deveria aparecer como terceira coluna");
+      if (await botao.isVisible()) anota(vpAtual, rota, "o botão Ficha não deveria aparecer com espaço sobrando");
+      await p.screenshot({ path: path.join(PASTA, `conversas-${w}.png`) });
+    }
+    resumo.push(`[${w}px] /conversas: ficha ${gaveta ? "em gaveta" : "em coluna"} conferida`);
+  }
   await b.close();
   console.log(resumo.join("\n"));
   console.log(`\nTotal de "?" conferidos: ${totalAjuda}. Fotos em ${PASTA}/`);

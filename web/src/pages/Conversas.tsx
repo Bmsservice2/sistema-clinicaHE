@@ -169,6 +169,17 @@ export function Conversas({ pode }: { pode: (p: string) => boolean }) {
     return { lista: 320, ficha: 290 };
   });
   const caixaRef = useRef<HTMLDivElement>(null);
+  // Sem ao menos 520 px para a conversa, a ficha do paciente vira gaveta (botão "Ficha do paciente").
+  const [estreita, setEstreita] = useState(false);
+  useEffect(() => {
+    const caixa = caixaRef.current;
+    if (!caixa) return;
+    const medir = () => setEstreita(caixa.clientWidth - larguras.lista - larguras.ficha - 28 < 520);
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(caixa);
+    return () => ro.disconnect();
+  }, [larguras.lista, larguras.ficha]);
   const salvarLarguras = (l: { lista: number; ficha: number }) => {
     setLarguras(l);
     localStorage.setItem("conversas-larguras", JSON.stringify(l));
@@ -184,8 +195,8 @@ export function Conversas({ pode }: { pode: (p: string) => boolean }) {
     const mover = (ev: PointerEvent) => {
       atual =
         qual === "lista"
-          ? { ...atual, lista: Math.round(Math.min(Math.max(ev.clientX - r.left - 7, 240), Math.min(560, r.width * 0.45))) }
-          : { ...atual, ficha: Math.round(Math.min(Math.max(r.right - ev.clientX - 7, 230), Math.min(520, r.width * 0.4))) };
+          ? { ...atual, lista: Math.round(Math.min(Math.max(ev.clientX - r.left - 7, 240), Math.max(240, Math.min(560, r.width * 0.45, r.width - (estreita ? 14 : atual.ficha + 28) - 520)))) }
+          : { ...atual, ficha: Math.round(Math.min(Math.max(r.right - ev.clientX - 7, 230), Math.max(230, Math.min(520, r.width * 0.4, r.width - atual.lista - 28 - 520)))) };
       setLarguras(atual);
     };
     const soltar = () => {
@@ -201,7 +212,7 @@ export function Conversas({ pode }: { pode: (p: string) => boolean }) {
   return (
     <div
       ref={caixaRef}
-      className={`caixa ${selecionada ? "com-conversa" : ""}`}
+      className={`caixa ${selecionada ? "com-conversa" : ""} ${estreita ? "estreita" : ""}`}
       style={{ "--lista": `${larguras.lista}px`, "--ficha": `${larguras.ficha}px` } as React.CSSProperties}
     >
       <div className="divisor divisor-lista" role="separator" aria-orientation="vertical" aria-label="Arraste para mudar a largura da lista" title="Arraste para mudar a largura · duplo clique volta ao padrão" onPointerDown={arrastar("lista")} onDoubleClick={padrao("lista")} />
@@ -224,13 +235,17 @@ export function Conversas({ pode }: { pode: (p: string) => boolean }) {
               </button>
             ))}
           </div>
-          <div className="chips">
-            {TIPOS.map(([k, r]) => (
-              <button key={k} className={`chip ${tipo === k ? "ativo" : ""}`} onClick={() => setTipo(k)}>
-                {r}
-              </button>
-            ))}
+          <div className="filtro-assunto">
+            <label htmlFor="filtro-assunto">Assunto</label>
+            <select id="filtro-assunto" value={tipo} onChange={(e) => setTipo(e.target.value)}>
+              {TIPOS.map(([k, r]) => (
+                <option key={k} value={k}>
+                  {k ? r : "Todos"}
+                </option>
+              ))}
+            </select>
             <Ajuda id="atendimento.conversas.filtros" />
+            {lista.data && <span className="conta">{lista.data.length === 1 ? "1 conversa" : `${lista.data.length} conversas`}</span>}
           </div>
         </div>
         <div className="caixa-itens">
@@ -367,18 +382,18 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
             ←
           </button>
           <span className="avatar">{iniciais(c.nome)}</span>
-          <div style={{ minWidth: 0 }}>
-            <b>{c.nome}</b>
-            <div className="mudo" style={{ fontSize: 12 }}>
-              {telefoneBonito(c.telefone)} · {FILAS[c.fila] ?? c.fila}
+          <div className="conversa-quem">
+            <b title={c.nome}>{c.nome}</b>
+            <span className="sub">
+              {telefoneBonito(c.telefone).replace(/ /g, "\u00a0")} · {FILAS[c.fila] ?? c.fila}
               {c.status === "encerrada" && " · encerrada"}
-            </div>
+            </span>
           </div>
           <div className="conversa-topo-acoes">
             <Janela ate={c.janelaAte} />
             <Ajuda id="atendimento.conversas.janela" />
             {c.optOut && <span className="pilula p-cinza">Pediu para não receber mensagens</span>}
-            <button className="botao so-estreito" onClick={() => setLateral(!lateral)}>
+            <button className="botao so-estreito" title="Abrir a ficha do paciente" onClick={() => setLateral(!lateral)}>
               Ficha
             </button>
           </div>
@@ -504,9 +519,12 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
       </section>
 
       <aside className={`caixa-lateral ${lateral ? "aberta" : ""}`}>
-        <button className="botao so-estreito" style={{ marginTop: 10, width: "100%" }} onClick={() => setLateral(false)}>
-          Fechar ficha
-        </button>
+        <div className="ficha-fechar so-estreito">
+          <b>Ficha do paciente</b>
+          <button className="botao" onClick={() => setLateral(false)}>
+            Fechar
+          </button>
+        </div>
         <div className="lateral-bloco">
           <h3>
             Paciente <Ajuda id="atendimento.conversas.paciente" />
