@@ -115,6 +115,30 @@ const VIEWPORTS = [
         await p.waitForTimeout(400);
       }
       totalAjuda += n;
+      // Etiquetas que passam da borda do cartão e blocos empilhados colados (sem espaço entre eles).
+      const visual = await p.evaluate(() => {
+        const out = [];
+        for (const e of document.querySelectorAll("main .pilula")) {
+          if (!e.offsetParent) continue;
+          const pai = e.closest(".cartao, .cartao-sinal, .kpi, .lateral-bloco");
+          if (!pai) continue;
+          // Dentro de uma tabela que rola para o lado, passar da borda é o esperado.
+          let rola = false;
+          for (let x = e.parentElement; x && x !== pai; x = x.parentElement) if (/auto|scroll/.test(getComputedStyle(x).overflowX)) rola = true;
+          if (rola) continue;
+          const r = e.getBoundingClientRect(), q = pai.getBoundingClientRect();
+          if (r.right > q.right + 1) out.push(`etiqueta "${(e.textContent || "").trim().slice(0, 30)}" passa da borda do bloco`);
+        }
+        for (const g of document.querySelectorAll("main :is(.g2, .g3, .g-larga, .g-inicio, .grade)")) {
+          const k = [...g.children].filter((e) => e.offsetParent && e.matches(".cartao, section"));
+          for (let i = 1; i < k.length; i++) {
+            const a = k[i - 1].getBoundingClientRect(), b = k[i].getBoundingClientRect();
+            if (b.top >= a.bottom - 1 && b.top - a.bottom < 10) out.push(`blocos colados (${Math.round(b.top - a.bottom)}px entre eles)`);
+          }
+        }
+        return [...new Set(out)];
+      });
+      for (const v of visual) anota(vp.nome, r, v);
       const vaza = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       if (vp.nome === "celular" && vaza > 1) anota(vp.nome, r, `a tela vaza ${vaza}px para o lado no celular`);
       await p.evaluate(() => window.scrollTo(0, 0));

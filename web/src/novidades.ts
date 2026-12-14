@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-14-espacos-etiquetas",
+    data: "2026-12-14",
+    titulo: "Blocos com espaço entre si e etiquetas dentro do cartão",
+    tela: "/direcao",
+    paraQue: "Ler a Direção e as outras telas sem blocos encostados e sem texto saindo do cartão.",
+    comoFunciona: "Os blocos das etapas na Direção (e em Agenda e sinal, Estoque e Confirmações) ganharam espaço entre si. No Sinal, uma etiqueta comprida, como \"confirmação pronta na conversa\", agora quebra em duas linhas dentro do cartão.",
+  },
+  {
     id: "2026-12-14-conversas-organizada",
     data: "2026-12-14",
     titulo: "Conversas mais limpa e organizada",

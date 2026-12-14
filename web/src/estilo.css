@@ -712,3 +712,9 @@ button.link { background: none; border: 0; padding: 0; color: var(--ouro); curso
   .conversa-topo-acoes { flex-wrap: wrap; }
   .caixa.estreita .caixa-lateral { width: 100vw; }
 }
+/* Cartões do Sinal: a etiqueta quebra em duas linhas em vez de passar da borda do cartão. */
+.cartao-sinal { min-width: 0; }
+.cartao-sinal .pilula { white-space: normal; max-width: 100%; line-height: 1.35; }
+.cartao-sinal .pilula::before { align-self: center; }
+/* Blocos empilhados sem a classe .grade (Direção e outras): o mesmo espaço de 18px da grade entre eles. */
+:is(.g2, .g3, .g-larga, .g-inicio):not(.grade) > :is(.cartao, section) + :is(.cartao, section) { margin-top: 18px; }
