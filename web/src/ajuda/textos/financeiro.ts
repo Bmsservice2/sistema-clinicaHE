@@ -156,7 +156,7 @@ export const financeiro = {
     titulo: "Resumo do mês",
     paraQue: "Mostra quanto entrou, quanto saiu, quanto sobrou e a margem no mês até hoje, comparando com o mesmo período do mês passado.",
     comoUsar: [
-      "Entradas: o que os pacientes pagaram, pela data do pagamento registrado no MedX. Se o MedX não tiver nenhum pagamento baixado, as entradas mostram o valor das faturas (\"faturado\") e a tela avisa.",
+      "Entradas: o que os pacientes pagaram, pela data do pagamento registrado no MedX. Se o MedX não tiver pagamentos baixados (ou tiver muito poucos perto do que foi faturado), as entradas mostram o valor das faturas (\"faturado\") e a tela avisa.",
       "Saídas: as despesas pagas (as do MedX e as pagas aqui no painel que ainda não foram lançadas nele).",
       "Resultado: entradas menos saídas. Margem: quanto do que entrou virou sobra.",
       "A seta mostra a mudança contra o mês passado até o mesmo dia. Verde é bom, vermelho é ruim. Atenção: despesa subindo fica vermelha.",
@@ -249,7 +249,7 @@ export const financeiro = {
     titulo: "Pacientes que mais pagaram",
     paraQue: "Mostra os 30 pacientes que mais pagaram à clínica nos últimos 12 meses.",
     comoUsar: ["Veja o total pago, quantos pagamentos e a data do último.", "Use para cuidar melhor de quem mais confia na clínica."],
-    dica: "Se o MedX não tiver pagamentos baixados, a lista usa as faturas: mostra quem mais faturou, quantas faturas e a data da última.",
+    dica: "Se o MedX não tiver pagamentos baixados (ou muito poucos), a lista usa as faturas: mostra quem mais faturou, quantas faturas e a data da última.",
   },
   "financeiro.filtroStatus": {
     titulo: "Abertas / Pagas / Todas",

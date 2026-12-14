@@ -201,6 +201,13 @@ export function agregarFaturas(faturas: FaturaResumo[]) {
  * Quando o MedX não tem recebimentos baixados (as parcelas ficam "em aberto" mesmo depois de pagas),
  * as entradas usam o valor das faturas (faturado), pela data da fatura (pura).
  */
+/** As entradas usam o faturado quando o recebido baixado no MedX é menos de 20% do faturado no mesmo período. */
+export function usarFaturado(receitasDia: Record<string, number>, faturas: FaturaResumo[]) {
+  const recebido = Object.values(receitasDia).reduce((a, b) => a + b, 0);
+  const faturado = Object.values(receitasDasFaturas(faturas).receitasDia).reduce((a, b) => a + b, 0);
+  return faturado > 0 && recebido < faturado * 0.2;
+}
+
 export function receitasDasFaturas(faturas: FaturaResumo[]) {
   const receitasDia: Record<string, number> = {};
   const receitasMesTipo: Record<string, Record<string, number>> = {};
@@ -310,13 +317,14 @@ export async function atualizarFotoMedx(db: Db, medx: MedxCliente, agora = new D
     }
     procedimentos = agregarItens(itens);
   }
-  // Sem nenhum recebimento com valor no MedX: as entradas viram o faturado (avisado na tela).
+  // Recebimentos baixados no MedX somam menos de 20% do faturado (ou nenhum): a clínica não dá baixa lá,
+  // então as entradas viram o faturado (avisado na tela). Ex. real (14/12): 14 recebimentos × 1.923 faturas.
   let fonteEntradas: FotoMedx["fonteEntradas"] = "recebimentos";
-  if (!Object.keys(receitas.receitasDia).length && faturas.length) {
+  if (faturas.length && usarFaturado(receitas.receitasDia, faturas)) {
     receitas = receitasDasFaturas(faturas);
     fonteEntradas = "faturas";
     avisos.push(
-      "O MedX não tem recebimentos baixados no período (as parcelas pagas continuam “em aberto” lá). Por isso as entradas mostram o valor das faturas da clínica (faturado), pela data da fatura, e não o dinheiro que caiu na conta.",
+      `O MedX tem poucos recebimentos baixados no período (${recebidos.length}, contra ${faturas.length} faturas): as parcelas pagas continuam “em aberto” lá. Por isso as entradas mostram o valor das faturas da clínica (faturado), pela data da fatura, e não o dinheiro que caiu na conta.`,
     );
   }
   const contagens = { recebimentos: recebidos.length, despesas: pagos.length, aReceberAbertos: abertos.length, faturas: faturas.length };

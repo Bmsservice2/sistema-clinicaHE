@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Lancamento } from "../connectors/medx/tipos.js";
-import { agregarAReceber, agregarDespesas, agregarReceitas, receitasDasFaturas, calcularVisao, janelas, mesAnterior, type FotoMedx } from "./visaoFinanceira.js";
+import { agregarAReceber, agregarDespesas, agregarReceitas, receitasDasFaturas, usarFaturado, calcularVisao, janelas, mesAnterior, type FotoMedx } from "./visaoFinanceira.js";
 
 const lanc = (p: Partial<Lancamento> & { id: number }): Lancamento => ({ vencimento: "2026-12-01", valorOriginal: 0, valorPago: 0, saldo: 0, ...p });
 
@@ -120,5 +120,14 @@ describe("visão geral do financeiro", () => {
   it("recebimento com valor pago zerado usa o valor original", () => {
     const r = agregarReceitas([lanc({ id: 5, pagamento: "2026-12-01", valorPago: 0, valorOriginal: 250 })]);
     expect(r.receitasDia).toEqual({ "2026-12-01": 250 });
+  });
+
+  it("usa o faturado quando o recebido baixado é menos de 20% do faturado", () => {
+    const f = (id: number, valor: number) => ({ id, data: "2026-11-03", valor, status: "fechada", tipo: "fatura" }) as never;
+    const faturas = [f(1, 1000), f(2, 1000)];
+    expect(usarFaturado({}, faturas)).toBe(true);
+    expect(usarFaturado({ "2026-11-03": 300 }, faturas)).toBe(true);
+    expect(usarFaturado({ "2026-11-03": 500 }, faturas)).toBe(false);
+    expect(usarFaturado({}, [])).toBe(false);
   });
 });
