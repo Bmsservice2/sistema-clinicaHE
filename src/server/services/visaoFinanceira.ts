@@ -69,6 +69,10 @@ export interface FotoMedx {
   } | null;
   profissionais: { nome: string; total: number; faturas: number }[] | null;
   procedimentos: { nome: string; total: number; quantidade: number }[] | null;
+  /** De onde vêm as entradas: recebimentos baixados no MedX ou, sem eles, o faturado. */
+  fonteEntradas?: "recebimentos" | "faturas";
+  /** Quantos registros cada leitura trouxe (para conferir a leitura). */
+  contagens?: { recebimentos: number; despesas: number; aReceberAbertos: number; faturas: number };
   /** Janelas usadas na leitura (para o "como foi calculado"). */
   periodos: { receitas: string; aReceber: string; profissionais: string; procedimentos: string };
   avisos: string[];
@@ -89,7 +93,8 @@ export function agregarReceitas(lancs: Lancamento[]) {
     if (vistos.has(l.id)) continue; // janelas vizinhas não repetem o mesmo lançamento
     vistos.add(l.id);
     const dia = l.pagamento ? l.pagamento.slice(0, 10) : null;
-    const valor = Math.abs(l.valorPago ?? 0);
+    // Pago (tem data de pagamento): o valor pago; se o MedX não trouxer, o valor do lançamento.
+    const valor = Math.abs(l.valorPago || l.valorOriginal || 0);
     if (!dia || !valor) continue;
     const mes = mesDe(dia);
     somar(receitasDia, dia, valor);
@@ -192,6 +197,45 @@ export function agregarFaturas(faturas: FaturaResumo[]) {
   }
   return [...por.values()].sort((a, b) => b.total - a.total);
 }
+/**
+ * Quando o MedX não tem recebimentos baixados (as parcelas ficam "em aberto" mesmo depois de pagas),
+ * as entradas usam o valor das faturas (faturado), pela data da fatura (pura).
+ */
+export function receitasDasFaturas(faturas: FaturaResumo[]) {
+  const receitasDia: Record<string, number> = {};
+  const receitasMesTipo: Record<string, Record<string, number>> = {};
+  const pacientes: Record<string, Set<number>> = {};
+  const pagamentosMes: Record<string, number> = {};
+  const porPaciente = new Map<number, { id: number; nome: string; total: number; pagamentos: number; ultimo: string }>();
+  const vistas = new Set<number>();
+  for (const f of faturas) {
+    if (vistas.has(f.id) || /cancel/i.test(f.status ?? "")) continue;
+    vistas.add(f.id);
+    const dia = f.data?.slice(0, 10);
+    const valor = Math.abs(f.valor ?? 0);
+    if (!dia || !valor) continue;
+    const mes = mesDe(dia);
+    somar(receitasDia, dia, valor);
+    somar((receitasMesTipo[mes] ??= {}), nomeRef(f.profissional, "Sem profissional"), valor);
+    pagamentosMes[mes] = (pagamentosMes[mes] ?? 0) + 1;
+    if (f.paciente?.id != null) {
+      (pacientes[mes] ??= new Set()).add(f.paciente.id);
+      const p = porPaciente.get(f.paciente.id) ?? { id: f.paciente.id, nome: nomeRef(f.paciente, `Paciente ${f.paciente.id}`), total: 0, pagamentos: 0, ultimo: dia };
+      p.total = r2(p.total + valor);
+      p.pagamentos++;
+      if (dia > p.ultimo) p.ultimo = dia;
+      porPaciente.set(f.paciente.id, p);
+    }
+  }
+  return {
+    receitasDia,
+    receitasMesConta: {} as Record<string, Record<string, number>>,
+    receitasMesTipo,
+    pacientesMes: Object.fromEntries(Object.entries(pacientes).map(([m, s]) => [m, s.size])),
+    pagamentosMes,
+    ranking: [...porPaciente.values()].sort((a, b) => b.total - a.total).slice(0, 30),
+  };
+}
 export function agregarItens(itens: ItemFatura[]) {
   const por = new Map<string, { nome: string; total: number; quantidade: number }>();
   for (const i of itens) {
@@ -225,22 +269,35 @@ export async function atualizarFotoMedx(db: Db, medx: MedxCliente, agora = new D
     return out;
   };
 
-  const receitas = agregarReceitas(await ler("Recebimentos", { tipo: "receber", status: "pago" }, "pagamentoInicio", "pagamentoFim", ini, hoje));
-  const despesas = agregarDespesas(await ler("Despesas", { tipo: "pagar", status: "pago" }, "pagamentoInicio", "pagamentoFim", ini, hoje), dePara);
+  const recebidos = await ler("Recebimentos", { tipo: "receber", status: "pago" }, "pagamentoInicio", "pagamentoFim", ini, hoje);
+  let receitas = agregarReceitas(recebidos);
+  const pagos = await ler("Despesas", { tipo: "pagar", status: "pago" }, "pagamentoInicio", "pagamentoFim", ini, hoje);
+  const despesas = agregarDespesas(pagos, dePara);
 
   const inicioAberto = somaDias(hoje, -364);
   let aReceber: FotoMedx["aReceber"] = null;
   const abertos = await ler("Contas a receber", { tipo: "receber", status: "aberto" }, "vencimentoInicio", "vencimentoFim", inicioAberto, somaDias(hoje, 30));
   if (abertos.length || !avisos.some((a) => a.startsWith("Contas a receber"))) aReceber = agregarAReceber(abertos, hoje);
 
-  // Faturamento por profissional (90 dias) e por procedimento (30 dias, até 150 faturas: cada uma é uma leitura).
+  // Faturas dos 12 meses (janelas de 89 dias: o MedX aceita no máximo 90 com os dois dias incluídos).
+  // Servem para o faturamento por profissional (90 dias), por procedimento (30 dias, até 150 faturas:
+  // cada uma é uma leitura) e para as entradas quando o MedX não tem recebimentos baixados.
   let profissionais: FotoMedx["profissionais"] = null;
   let procedimentos: FotoMedx["procedimentos"] = null;
-  const ini90 = somaDias(hoje, -89);
-  try {
-    const faturas: FaturaResumo[] = [];
-    for await (const f of medx.faturas({ dataInicio: `${ini90}T00:00:00-03:00`, dataFim: `${hoje}T23:59:59-03:00`, tipo: "fatura" })) faturas.push(f);
-    profissionais = agregarFaturas(faturas);
+  const faturas: FaturaResumo[] = [];
+  let faturasOk = true;
+  for (const [a, b] of janelas(ini, hoje, 89)) {
+    try {
+      for await (const f of medx.faturas({ dataInicio: `${a}T00:00:00-03:00`, dataFim: `${b}T23:59:59-03:00`, tipo: "fatura", limit: 100 }))
+        if (!faturas.some((x) => x.id === f.id)) faturas.push(f);
+    } catch (e) {
+      faturasOk = false;
+      avisos.push(`Faturas de ${a.split("-").reverse().join("/")} a ${b.split("-").reverse().join("/")} não foram lidas (${erroCurto(e)}).`);
+    }
+  }
+  if (faturas.length || faturasOk) {
+    const ini90 = somaDias(hoje, -89);
+    profissionais = agregarFaturas(faturas.filter((f) => f.data.slice(0, 10) >= ini90));
     const ini30 = somaDias(hoje, -29);
     const recentes = faturas.filter((f) => f.data.slice(0, 10) >= ini30 && !/cancel/i.test(f.status ?? "")).slice(0, 150);
     const itens: ItemFatura[] = [];
@@ -252,20 +309,30 @@ export async function atualizarFotoMedx(db: Db, medx: MedxCliente, agora = new D
       }
     }
     procedimentos = agregarItens(itens);
-  } catch (e) {
-    avisos.push(`Faturas do MedX não foram lidas (${erroCurto(e)}): profissional e procedimento ficam de fora.`);
   }
+  // Sem nenhum recebimento com valor no MedX: as entradas viram o faturado (avisado na tela).
+  let fonteEntradas: FotoMedx["fonteEntradas"] = "recebimentos";
+  if (!Object.keys(receitas.receitasDia).length && faturas.length) {
+    receitas = receitasDasFaturas(faturas);
+    fonteEntradas = "faturas";
+    avisos.push(
+      "O MedX não tem recebimentos baixados no período (as parcelas pagas continuam “em aberto” lá). Por isso as entradas mostram o valor das faturas da clínica (faturado), pela data da fatura, e não o dinheiro que caiu na conta.",
+    );
+  }
+  const contagens = { recebimentos: recebidos.length, despesas: pagos.length, aReceberAbertos: abertos.length, faturas: faturas.length };
 
   const foto: FotoMedx = {
     geradoEm: new Date().toISOString(),
     hoje,
     ...receitas,
     ...despesas,
+    fonteEntradas,
+    contagens,
     aReceber,
     profissionais,
     procedimentos,
     periodos: {
-      receitas: `pagamentos de ${ini.split("-").reverse().join("/")} a ${hoje.split("-").reverse().join("/")}`,
+      receitas: `${fonteEntradas === "faturas" ? "faturas" : "pagamentos"} de ${ini.split("-").reverse().join("/")} a ${hoje.split("-").reverse().join("/")}`,
       aReceber: `parcelas em aberto com vencimento nos últimos 12 meses e nos próximos 30 dias`,
       profissionais: `faturas dos últimos 90 dias`,
       procedimentos: `itens das faturas dos últimos 30 dias`,
@@ -462,7 +529,7 @@ export function calcularVisao(e: Entrada) {
   return {
     hoje,
     centro,
-    medx: foto ? { geradoEm: foto.geradoEm, avisos: foto.avisos, periodos: foto.periodos } : null,
+    medx: foto ? { geradoEm: foto.geradoEm, avisos: foto.avisos, periodos: foto.periodos, fonteEntradas: foto.fonteEntradas ?? "recebimentos", contagens: foto.contagens ?? null } : null,
     blocos,
     mesAMes,
     categorias,
@@ -475,5 +542,5 @@ export function calcularVisao(e: Entrada) {
 export async function aReceber(db: Db) {
   const foto = await lerFotoMedx(db);
   if (!foto) return { medx: null, aReceber: null, ranking: [] };
-  return { medx: { geradoEm: foto.geradoEm, avisos: foto.avisos, periodos: foto.periodos }, aReceber: foto.aReceber, ranking: foto.ranking };
+  return { medx: { geradoEm: foto.geradoEm, avisos: foto.avisos, periodos: foto.periodos, fonteEntradas: foto.fonteEntradas ?? "recebimentos" }, aReceber: foto.aReceber, ranking: foto.ranking };
 }

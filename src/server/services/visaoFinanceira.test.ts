@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Lancamento } from "../connectors/medx/tipos.js";
-import { agregarAReceber, agregarDespesas, agregarReceitas, calcularVisao, janelas, mesAnterior, type FotoMedx } from "./visaoFinanceira.js";
+import { agregarAReceber, agregarDespesas, agregarReceitas, receitasDasFaturas, calcularVisao, janelas, mesAnterior, type FotoMedx } from "./visaoFinanceira.js";
 
 const lanc = (p: Partial<Lancamento> & { id: number }): Lancamento => ({ vencimento: "2026-12-01", valorOriginal: 0, valorPago: 0, saldo: 0, ...p });
 
@@ -105,5 +105,20 @@ describe("visão geral do financeiro", () => {
     expect(socia.blocos.saidas.valor).toBe(500);
     expect(socia.saude).toBeNull();
     expect(socia.origem).toBeNull();
+  });
+
+  it("sem recebimentos baixados, as entradas vêm das faturas (sem canceladas nem repetidas)", () => {
+    const f = (id: number, data: string, valor: number, pac: number, status = "fechada") =>
+      ({ id, data, valor, status, tipo: "fatura", paciente: { id: pac, nome: `P${pac}` }, profissional: { id: 1, nome: "Dra. A" } }) as never;
+    const r = receitasDasFaturas([f(1, "2026-11-03T10:00:00-03:00", 500, 9), f(1, "2026-11-03T10:00:00-03:00", 500, 9), f(2, "2026-12-02", 1500, 9), f(3, "2026-12-05", 300, 7, "cancelada")]);
+    expect(r.receitasDia).toEqual({ "2026-11-03": 500, "2026-12-02": 1500 });
+    expect(r.receitasMesTipo["2026-12"]).toEqual({ "Dra. A": 1500 });
+    expect(r.pagamentosMes).toEqual({ "2026-11": 1, "2026-12": 1 });
+    expect(r.ranking[0]).toMatchObject({ nome: "P9", total: 2000, pagamentos: 2, ultimo: "2026-12-02" });
+  });
+
+  it("recebimento com valor pago zerado usa o valor original", () => {
+    const r = agregarReceitas([lanc({ id: 5, pagamento: "2026-12-01", valorPago: 0, valorOriginal: 250 })]);
+    expect(r.receitasDia).toEqual({ "2026-12-01": 250 });
   });
 });

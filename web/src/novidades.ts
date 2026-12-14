@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-14-financeiro-faturado",
+    data: "2026-12-14",
+    titulo: "Financeiro: entradas pelo faturado quando o MedX não tem baixas",
+    tela: "/financeiro",
+    paraQue: "Não ver as entradas zeradas quando a clínica não dá baixa dos pagamentos no MedX.",
+    comoFunciona: "Se o MedX não tiver nenhum pagamento baixado, as entradas mostram o valor das faturas (\"faturado\"), pela data da fatura, e a tela avisa. A leitura das faturas também foi corrigida.",
+  },
+  {
     id: "2026-12-14-busca-menu-listas",
     data: "2026-12-14",
     titulo: "Busca que entende erros, menu que recolhe e telas mais arrumadas",

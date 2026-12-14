@@ -156,7 +156,7 @@ export const financeiro = {
     titulo: "Resumo do mês",
     paraQue: "Mostra quanto entrou, quanto saiu, quanto sobrou e a margem no mês até hoje, comparando com o mesmo período do mês passado.",
     comoUsar: [
-      "Entradas: o que os pacientes pagaram, pela data do pagamento registrado no MedX.",
+      "Entradas: o que os pacientes pagaram, pela data do pagamento registrado no MedX. Se o MedX não tiver nenhum pagamento baixado, as entradas mostram o valor das faturas (\"faturado\") e a tela avisa.",
       "Saídas: as despesas pagas (as do MedX e as pagas aqui no painel que ainda não foram lançadas nele).",
       "Resultado: entradas menos saídas. Margem: quanto do que entrou virou sobra.",
       "A seta mostra a mudança contra o mês passado até o mesmo dia. Verde é bom, vermelho é ruim. Atenção: despesa subindo fica vermelha.",
@@ -232,6 +232,7 @@ export const financeiro = {
     titulo: "Vencido e não recebido",
     paraQue: "Soma das parcelas de pacientes que já venceram e ainda estão em aberto no MedX.",
     comoUsar: ["Veja abaixo quem são e há quanto tempo está vencido.", "Depois de receber, dê a baixa no MedX: o valor sai daqui na próxima leitura."],
+    dica: "Se a clínica não dá baixa dos pagamentos no MedX, parcelas já pagas continuam aparecendo aqui como vencidas. Confira com a equipe antes de cobrar.",
   },
   "financeiro.receber.faixas": {
     titulo: "Há quanto tempo está vencido",
@@ -248,6 +249,7 @@ export const financeiro = {
     titulo: "Pacientes que mais pagaram",
     paraQue: "Mostra os 30 pacientes que mais pagaram à clínica nos últimos 12 meses.",
     comoUsar: ["Veja o total pago, quantos pagamentos e a data do último.", "Use para cuidar melhor de quem mais confia na clínica."],
+    dica: "Se o MedX não tiver pagamentos baixados, a lista usa as faturas: mostra quem mais faturou, quantas faturas e a data da última.",
   },
   "financeiro.filtroStatus": {
     titulo: "Abertas / Pagas / Todas",

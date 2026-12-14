@@ -11,6 +11,8 @@ interface InfoMedx {
   geradoEm: string;
   avisos: string[];
   periodos: { receitas: string; aReceber: string; profissionais: string; procedimentos: string };
+  /** "faturas": o MedX não tem recebimentos baixados e as entradas mostram o faturado. */
+  fonteEntradas?: "recebimentos" | "faturas";
 }
 interface Comparacao {
   valor: number | null;
@@ -140,7 +142,7 @@ export function VisaoGeral({ centro }: { centro: Centro }) {
       <div className="kpis kpis-dinheiro">
         <div className="kpi">
           <Valor texto={reais(b.entradas.valor)} />
-          <span>entradas (recebido)</span>
+          <span>{v.medx?.fonteEntradas === "faturas" ? "entradas (faturado)" : "entradas (recebido)"}</span>
           <Variacao v={b.entradas.variacao} bomSubir comparado={comparado} />
         </div>
         <div className="kpi">
@@ -624,6 +626,7 @@ export function AReceber() {
   const d = q.data!;
   const r = d.aReceber;
   const maxFaixa = Math.max(...(r?.faixas.map((f) => f.valor) ?? [1]), 1);
+  const faturado = d.medx?.fonteEntradas === "faturas";
   return (
     <>
       {!d.medx && <div className="aviso info" style={{ marginBottom: 12 }}>Os dados vêm do MedX e ainda não foram lidos. Clique em "Atualizar agora" no fim da tela.</div>}
@@ -697,7 +700,7 @@ export function AReceber() {
       )}
       <div className="cartao" style={{ marginBottom: 16 }}>
         <h2>
-          Pacientes que mais pagaram nos últimos 12 meses <Ajuda id="financeiro.receber.ranking" />
+          {faturado ? "Pacientes com mais faturas nos últimos 12 meses" : "Pacientes que mais pagaram nos últimos 12 meses"} <Ajuda id="financeiro.receber.ranking" />
         </h2>
         {d.ranking.length === 0 ? (
           <div className="vazio">Aparece depois da primeira leitura do MedX.</div>
@@ -705,7 +708,7 @@ export function AReceber() {
           <div className="rolagem">
             <table className="tabela">
               <thead>
-                <tr><th className="num">#</th><th>Paciente</th><th className="num">Total pago</th><th className="num">Pagamentos</th><th>Último pagamento</th></tr>
+                <tr><th className="num">#</th><th>Paciente</th><th className="num">{faturado ? "Total faturado" : "Total pago"}</th><th className="num">{faturado ? "Faturas" : "Pagamentos"}</th><th>{faturado ? "Última fatura" : "Último pagamento"}</th></tr>
               </thead>
               <tbody>
                 {d.ranking.map((x, i) => (
