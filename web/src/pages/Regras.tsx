@@ -179,7 +179,7 @@ export function Regras({ pode }: { pode: (p: string) => boolean }) {
       <div className="topo">
         <div>
           <h1>
-            Base de regras <Ajuda id="sistema.regras" />
+            Base de <span className="sem-quebra">regras <Ajuda id="sistema.regras" /></span>
           </h1>
           <div className="sub">Sinal, lembretes, vaga, voz do Dr. João e o que a IA pode ver. Toda alteração fica na auditoria.</div>
         </div>

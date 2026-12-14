@@ -189,7 +189,7 @@ export function Usuarios({ eu }: { eu: Eu }) {
       <div className="topo">
         <div>
           <h1>
-            Usuários e perfis <Ajuda id="geral.usuarios" />
+            Usuários e <span className="sem-quebra">perfis <Ajuda id="geral.usuarios" /></span>
           </h1>
           <div className="sub">
             Conta individual por pessoa. Cada perfil vê só as telas que usa.

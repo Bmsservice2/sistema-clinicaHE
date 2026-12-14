@@ -193,7 +193,7 @@ export function Integracoes({ pode, souAdmin }: { pode: (p: string) => boolean; 
       <div className="topo">
         <div>
           <h1>
-            S12 · Integrações e LGPD <Ajuda id="sistema.integracoes" />
+            S12 · Integrações e <span className="sem-quebra">LGPD <Ajuda id="sistema.integracoes" /></span>
           </h1>
           <div className="sub">Status dos conectores, fila de erros e proteção do dado de saúde</div>
         </div>

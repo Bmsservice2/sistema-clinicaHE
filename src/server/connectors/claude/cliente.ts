@@ -72,6 +72,8 @@ export interface UsoIa {
 // Gravar no cache custa 1,25× a entrada (cache de 5 min); ler do cache tem preço próprio por modelo.
 const PRECOS: Record<string, { entrada: number; saida: number; cacheLido: number }> = {
   "claude-sonnet-5-5": { entrada: 2, saida: 10, cacheLido: 0.1 },
+  // Haiku 5.5: preço para pedidos de até 100 mil tokens (a classificação manda no máximo 12 mensagens).
+  "claude-haiku-5-5": { entrada: 0.1, saida: 0.5, cacheLido: 0.01 },
   "claude-haiku-4-5": { entrada: 1, saida: 5, cacheLido: 0.1 },
   "claude-opus-5-5": { entrada: 4, saida: 20, cacheLido: 0.2 },
   "claude-fable-5-2": { entrada: 8, saida: 40, cacheLido: 0.2 },
@@ -79,9 +81,12 @@ const PRECOS: Record<string, { entrada: number; saida: number; cacheLido: number
 
 /** Custo em US$ de uma chamada (pura). Modelo fora da tabela conta pelo preço do Fable 5.2 (o mais caro), para não subestimar. */
 export function custoUsd(modelo: string, u: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }) {
-  const p = PRECOS[modelo] ?? PRECOS["claude-fable-5-2"]!;
+  const base = PRECOS[modelo] ?? PRECOS["claude-fable-5-2"]!;
   const lidos = u.cache_read_input_tokens ?? 0;
   const gravados = u.cache_creation_input_tokens ?? 0;
+  // Haiku 5.5: pedido com mais de 100 mil tokens de entrada (ex.: PDF grande) paga 5× (US$ 0,50 / 2,50).
+  const fator = modelo === "claude-haiku-5-5" && u.input_tokens + lidos + gravados > 100_000 ? 5 : 1;
+  const p = { entrada: base.entrada * fator, saida: base.saida * fator, cacheLido: base.cacheLido * fator };
   return Number(((u.input_tokens * p.entrada + gravados * p.entrada * 1.25 + lidos * p.cacheLido + u.output_tokens * p.saida) / 1e6).toFixed(6));
 }
 
@@ -147,7 +152,8 @@ export class ClaudeCliente {
     const inicio = Date.now();
     const r = await this.client.messages.parse({
       model: this.modelos.classificacao,
-      max_tokens: 512,
+      // O Haiku 5.5 pensa antes de responder e o pensamento conta em max_tokens: folga para não cortar a resposta.
+      max_tokens: 2048,
       system: SISTEMA_CLASSIFICACAO,
       messages: [
         {
@@ -155,7 +161,8 @@ export class ClaudeCliente {
           content: `Conversa (mais recente por último):\n<conversa>\n${conversaComoTexto(args.turnos.slice(-12))}\n</conversa>\nClassifique a ÚLTIMA mensagem do paciente.`,
         },
       ],
-      output_config: { format: zodOutputFormat(Classificacao) },
+      // effort baixo: classificação é tarefa simples; o modelo pensa pouco ou nada e responde mais rápido e barato.
+      output_config: { effort: "low", format: zodOutputFormat(Classificacao) },
     });
     const u = uso(this.modelos.classificacao, r.usage, inicio, r.stop_reason);
     if (r.stop_reason === "refusal" || !r.parsed_output) throw new IaRecusou(u);
@@ -295,10 +302,11 @@ export class ClaudeCliente {
     });
     const r = await this.client.messages.parse({
       model: this.modelos.classificacao,
-      max_tokens: 1024,
+      // Folga para o pensamento do Haiku 5.5; esforço médio (o padrão do modelo): ler boleto e nota pede atenção aos números.
+      max_tokens: 4096,
       system: SISTEMA_CONTA,
       messages: [{ role: "user", content: blocos }],
-      output_config: { format: zodOutputFormat(ContaExtraida) },
+      output_config: { effort: "medium", format: zodOutputFormat(ContaExtraida) },
     });
     const u = uso(this.modelos.classificacao, r.usage, inicio, r.stop_reason);
     if (r.stop_reason === "refusal" || !r.parsed_output) throw new IaRecusou(u);

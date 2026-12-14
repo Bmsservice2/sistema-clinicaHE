@@ -718,3 +718,12 @@ button.link { background: none; border: 0; padding: 0; color: var(--ouro); curso
 .cartao-sinal .pilula::before { align-self: center; }
 /* Blocos empilhados sem a classe .grade (Direção e outras): o mesmo espaço de 18px da grade entre eles. */
 :is(.g2, .g3, .g-larga, .g-inicio):not(.grade) > :is(.cartao, section) + :is(.cartao, section) { margin-top: 18px; }
+/* O "?" do título fica grudado na última palavra (não cai sozinho para a linha de baixo). */
+.sem-quebra { white-space: nowrap; }
+/* Barra de cada aba (texto + botão, ex.: "Atualizar lote", "Ler o MedX agora"): o botão fica na mesma linha do texto, à direita. */
+.topo.topo-aba { flex-wrap: nowrap; align-items: center; }
+.topo.topo-aba > div:first-child { flex: 1 1 auto; min-width: 0; }
+.topo.topo-aba > .acoes { flex: none; }
+@media (max-width: 860px) {
+  .topo.topo-aba { flex-wrap: wrap; }
+}

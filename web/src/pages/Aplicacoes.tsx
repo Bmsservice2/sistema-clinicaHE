@@ -89,7 +89,7 @@ export function Aplicacoes({ pode }: { pode: (p: string) => boolean }) {
       <div className="topo">
         <div>
           <h1>
-            S8 · Aplicações <Ajuda id="estoque.aplic" />
+            S8 · <span className="sem-quebra">Aplicações <Ajuda id="estoque.aplic" /></span>
           </h1>
           <div className="sub">Sessões dos protocolos na agenda da enfermagem. A baixa de cada sessão é no Controle de Sessões do MedX; o painel lê o andamento.</div>
         </div>

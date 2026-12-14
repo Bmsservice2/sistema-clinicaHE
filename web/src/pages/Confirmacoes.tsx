@@ -83,7 +83,7 @@ export function Confirmacoes({ pode }: { pode: (p: string) => boolean }) {
       <div className="topo">
         <div>
           <h1>
-            S4 · Confirmações e vagas <Ajuda id="agenda.confirmacoes" />
+            S4 · Confirmações e <span className="sem-quebra">vagas <Ajuda id="agenda.confirmacoes" /></span>
           </h1>
           <div className="sub">Lembretes com o sinal, remarcação, vagas para a lista de espera, retorno no ciclo e as faltas evitadas.</div>
         </div>
@@ -173,7 +173,7 @@ function Lembretes({ pode, remarcar }: { pode: (p: string) => boolean; remarcar:
 
   return (
     <>
-      <div className="topo">
+      <div className="topo topo-aba">
         <div>
           <div className="sub">
             Lote diário de lembretes das consultas de daqui a {d.regra.antecedencia} {d.regra.antecedencia === 1 ? "dia" : "dias"}, com o Pix do sinal de quem ainda não pagou. “Sim” confirma, Pix pago

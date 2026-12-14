@@ -72,7 +72,7 @@ export function Reabordagem({ pode }: { pode: (p: string) => boolean }) {
     <>
       <div className="topo">
         <div>
-          <h1>S6 · Reabordagem <Ajuda id="retorno.reabordagem" /></h1>
+          <h1>S6 · <span className="sem-quebra">Reabordagem <Ajuda id="retorno.reabordagem" /></span></h1>
           <div className="sub">Quem não fechou entra numa cadência. Cada envio passa pela sua aprovação; se o paciente responder, a cadência para.</div>
         </div>
         <div className="acoes">

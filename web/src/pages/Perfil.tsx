@@ -158,7 +158,7 @@ export function Perfil({ eu }: { eu: Eu }) {
       <div className="topo">
         <div>
           <h1>
-            Meu perfil <Ajuda id="geral.perfil" />
+            Meu <span className="sem-quebra">perfil <Ajuda id="geral.perfil" /></span>
           </h1>
           <div className="sub">Sua foto e as informações da sua conta.</div>
         </div>

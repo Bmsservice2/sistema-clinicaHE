@@ -26,7 +26,7 @@ export function Roteiro({ eu, pode }: { eu: Eu; pode: (p: string) => boolean }) 
       <div className="topo">
         <div>
           <h1>
-            Roteiro de operação <Ajuda id="sistema.roteiro" />
+            Roteiro de <span className="sem-quebra">operação <Ajuda id="sistema.roteiro" /></span>
           </h1>
           <div className="sub">O que cada perfil faz no dia e como voltar ao manual se alguma peça cair.</div>
         </div>

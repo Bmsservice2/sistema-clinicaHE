@@ -91,7 +91,7 @@ export function Objecoes({ pode }: { pode: (p: string) => boolean }) {
       <div className="topo">
         <div>
           <h1>
-            S5 · Banco de quebra de objeções <Ajuda id="atendimento.objecoes" />
+            S5 · Banco de quebra de <span className="sem-quebra">objeções <Ajuda id="atendimento.objecoes" /></span>
           </h1>
           <div className="sub">Respostas aprovadas pelo Dr. João. A IA só usa o que está aprovado; recepção e comercial usam pela tela de Conversas.</div>
         </div>

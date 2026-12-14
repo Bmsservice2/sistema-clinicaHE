@@ -4,11 +4,11 @@ O painel usa a Claude API em 5 pontos. Em todos, a IA só produz texto ou dados 
 
 | Uso | Modelo | Quando roda | Custo típico |
 |---|---|---|---|
-| Classificar mensagem recebida (S2) | Haiku 4.5 | cada mensagem do WhatsApp | ~US$ 0,001 |
+| Classificar mensagem recebida (S2) | Haiku 5.5 | cada mensagem do WhatsApp | ~US$ 0,0002 |
 | Rascunho de resposta na voz do Dr. João (S2) | Sonnet 5.5 | após a classificação, ou "outra versão" | ~US$ 0,005–0,01 (menos com cache) |
 | Sugestão de resposta a objeção (S5) | Sonnet 5.5 | botão na tela Objeções | ~US$ 0,005 |
 | Frase do lote de reativação (R2) | Sonnet 5.5 | ao montar o lote (50 contatos por chamada) | ~US$ 0,02 por chamada |
-| Ler conta a pagar do e-mail/arquivo (C1) | Haiku 4.5 | a cada 30 min / upload | ~US$ 0,002–0,01 |
+| Ler conta a pagar do e-mail/arquivo (C1) | Haiku 5.5 | a cada 30 min / upload | ~US$ 0,0005–0,002 |
 
 Cada chamada fica em `ia_chamadas` (modelo, tokens, custo, campos da ficha enviados — nomes, não valores). Prontuário nunca vai para a IA (regra `ia.ficha.campos`).
 

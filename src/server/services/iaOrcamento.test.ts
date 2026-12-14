@@ -7,6 +7,11 @@ describe("custo da IA", () => {
     // 1.000 entrada × 2 + 4.000 lidos × 0,1 + 2.000 gravados × 2,5 + 300 saída × 10 (por milhão)
     expect(custoUsd("claude-sonnet-5-5", { input_tokens: 1000, output_tokens: 300, cache_read_input_tokens: 4000, cache_creation_input_tokens: 2000 })).toBeCloseTo(0.0104, 6);
   });
+  it("Haiku 5.5: US$ 0,10 / 0,50 até 100 mil tokens e 5× acima disso", () => {
+    expect(custoUsd("claude-haiku-5-5", { input_tokens: 800, output_tokens: 60 })).toBeCloseTo(0.00011, 6);
+    expect(custoUsd("claude-haiku-5-5", { input_tokens: 120_000, output_tokens: 1000 })).toBeCloseTo(0.0625, 6);
+  });
+
   it("Haiku 4.5", () => {
     expect(custoUsd("claude-haiku-4-5", { input_tokens: 800, output_tokens: 60 })).toBeCloseTo(0.0011, 6);
   });

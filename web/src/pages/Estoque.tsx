@@ -60,7 +60,7 @@ export function Estoque({ pode }: { pode: (p: string) => boolean }) {
       <div className="topo">
         <div>
           <h1>
-            S9 · Estoque e compras <Ajuda id="estoque.pagina" />
+            S9 · Estoque e <span className="sem-quebra">compras <Ajuda id="estoque.pagina" /></span>
           </h1>
           <div className="sub">Saldo e consumo lidos do MedX, pedido de compra com aprovação da direção, envio ao fornecedor e entrega.</div>
         </div>
@@ -131,7 +131,7 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
 
   return (
     <>
-      <div className="topo">
+      <div className="topo topo-aba">
         <div>
           <div className="sub">Saldo, mínimo e lotes lidos do MedX; consumo por dia, cobertura e mínimo sugerido calculados pelo painel.</div>
         </div>

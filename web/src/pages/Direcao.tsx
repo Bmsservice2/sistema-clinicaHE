@@ -109,7 +109,7 @@ export function Direcao() {
       <div className="topo">
         <div>
           <h1>
-            S11 · Painel da direção <Ajuda id="sistema.direcao" />
+            S11 · Painel da <span className="sem-quebra">direção <Ajuda id="sistema.direcao" /></span>
           </h1>
           <div className="sub">A medição de cada etapa. Todo número abre a base de cálculo: de onde vem, a conta e o período.</div>
         </div>

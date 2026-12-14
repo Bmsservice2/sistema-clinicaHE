@@ -98,7 +98,7 @@ export function Reativacao() {
     <>
       <div className="topo">
         <div>
-          <h1>S7 · Reativação <Ajuda id="retorno.reativacao" /></h1>
+          <h1>S7 · <span className="sem-quebra">Reativação <Ajuda id="retorno.reativacao" /></span></h1>
           <div className="sub">Etapa 1 · pacientes sem retorno, lote diário na voz do Dr. João, aprovado antes de sair.</div>
         </div>
         <div className="acoes">
@@ -127,7 +127,7 @@ export function Reativacao() {
           </div>
           <div className="mudo" style={{ fontSize: 12, marginTop: 8 }}>Elegível = sem consulta marcada, com telefone e sem opt-out.</div>
         </div>
-        <div className="cartao escuro">
+        <div className="cartao escuro" style={{ alignSelf: "start" }}>
           <h2>Respostas classificadas <small className="mudo" style={{ fontWeight: 500 }}>pela IA</small> <Ajuda id="retorno.reativacao.respostas" claro /></h2>
           {totalRespostas === 0 ? (
             <div className="mudo">Nenhuma resposta ainda.</div>

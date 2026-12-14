@@ -91,7 +91,7 @@ export function Agenda({ pode }: { pode: (p: string) => boolean }) {
       <div className="topo">
         <div>
           <h1>
-            S3 · Agenda e sinal <Ajuda id="agenda.sinal" />
+            S3 · Agenda e <span className="sem-quebra">sinal <Ajuda id="agenda.sinal" /></span>
           </h1>
           <div className="sub">Horário livre do MedX, pré-reserva, Pix do sinal com prazo e confirmação no MedX quando o pagamento cai.</div>
         </div>

@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-14-haiku55-ajustes",
+    data: "2026-12-14",
+    titulo: "IA mais nova para classificar e três ajustes de tela",
+    tela: "/conversas",
+    paraQue: "Classificar as mensagens e ler as contas do e-mail com um modelo de IA mais novo e mais barato, e deixar três telas mais arrumadas.",
+    comoFunciona: "A classificação das conversas e a leitura das contas do e-mail passaram a usar o Claude Haiku 5.5. Na Reativação, o card escuro das respostas não estica mais. Em Confirmações e no Estoque, os botões \"Atualizar lote\" e \"Ler o MedX agora\" ficam na linha do texto. O \"?\" dos títulos não cai mais sozinho para a linha de baixo.",
+  },
+  {
     id: "2026-12-14-espacos-etiquetas",
     data: "2026-12-14",
     titulo: "Blocos com espaço entre si e etiquetas dentro do cartão",
