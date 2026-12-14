@@ -75,3 +75,29 @@ describe("Microsoft 365 (Graph simulada)", () => {
     expect(await caixa.perfil()).toEqual({ emailAddress: "suporte02@bmsservice.com.br", messagesTotal: 42 });
   });
 });
+
+describe("envio do resumo pela caixa", () => {
+  it("monta a mensagem do Gmail em UTF-8 com assunto acentuado", async () => {
+    const { mensagemCrua } = await import("../gmail/cliente.js");
+    const raw = mensagemCrua("clinica@gmail.com", ["a@x.com", "b@x.com"], "Resumo: 2 contas vencendo", "<p>Olá, direção</p>");
+    const txt = Buffer.from(raw.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+    expect(txt).toContain("To: a@x.com, b@x.com");
+    expect(txt).toContain("Subject: Resumo: 2 contas vencendo");
+    const corpo = txt.split("\r\n\r\n")[1]!.replace(/\r\n/g, "");
+    expect(Buffer.from(corpo, "base64").toString("utf8")).toBe("<p>Olá, direção</p>");
+    const acento = Buffer.from(mensagemCrua("c@gmail.com", ["a@x.com"], "Previsão", "x").replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+    expect(acento).toContain("Subject: =?UTF-8?B?");
+  });
+
+  it("Gmail e Microsoft enviam pela mesma caixa da regra", async () => {
+    const enviados: unknown[] = [];
+    const gmail = { enviar: async (...a: unknown[]) => void enviados.push(["gmail", ...a]) } as never;
+    const microsoft = { enviar: async (...a: unknown[]) => void enviados.push(["ms", ...a]) } as never;
+    await escolherCaixa({ gmail, microsoft: null }, "clinica@gmail.com")!.enviar(["d@x.com"], "A", "<p/>");
+    await escolherCaixa({ gmail, microsoft }, "contas@clinica.com.br")!.enviar(["d@x.com"], "B", "<p/>");
+    expect(enviados).toEqual([
+      ["gmail", "clinica@gmail.com", ["d@x.com"], "A", "<p/>"],
+      ["ms", "contas@clinica.com.br", ["d@x.com"], "B", "<p/>"],
+    ]);
+  });
+});

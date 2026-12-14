@@ -10,6 +10,52 @@ http.createServer((req, res) => {
   if (p === "/_log") return json(log);
   if (p === "/financas/subgrupos") return json({ categoria: "subgrupos", subgrupos: [{ id: 101, nome: "Aluguel", grupoId: 1 }, { id: 102, nome: "Energia Elétrica", grupoId: 1 }, { id: 103, nome: "Despesas com Pessoal", grupoId: 2 }, { id: 104, nome: "Despesas Gerais", grupoId: 3 }, { id: -5, nome: "Impostos e Taxas", grupoId: 4 }], page: { hasMore: false } });
   if (p === "/financas/contas-correntes") return json({ categoria: "contas", contasCorrentes: [{ id: 7, nome: "Caixa", tipo: "caixa" }, { id: 8, nome: "Banco Itaú", tipo: "banco" }], page: { hasMore: false } });
+  // Visão geral do Financeiro: recebimentos e despesas fictícios de 13 meses (determinísticos), parcelas em aberto, faturas e itens.
+  if (p === "/financas/lancamentos" && u.searchParams.get("tipo") === "receber") {
+    const q = u.searchParams;
+    const nomes = ["Ana Souza", "Bruno Lima", "Carla Dias", "Diego Rocha", "Elisa Prado", "Fábio Nunes", "Gabi Torres", "Hugo Melo"];
+    const contas = [{ id: 1, nome: "Mercado Pago" }, { id: 8, nome: "Banco Itaú" }, { id: 7, nome: "Caixa" }];
+    const tipos = [{ id: 501, nome: "Consultas" }, { id: 502, nome: "Protocolos e aplicações" }, { id: 503, nome: "Exames" }];
+    const items = [];
+    if (q.get("status") === "pago") {
+      for (let d = q.get("pagamentoInicio"); d <= q.get("pagamentoFim") && d <= hoje; d = new Date(Date.parse(d + "T12:00:00Z") + 864e5).toISOString().slice(0, 10)) {
+        const n = Number(d.replaceAll("-", ""));
+        if (new Date(d + "T12:00:00Z").getUTCDay() === 0) continue;
+        for (let k = 0; k < 3; k++) {
+          const s = (n * 7 + k * 13) % 97;
+          items.push({ id: n * 10 + k, vencimento: d, pagamento: d + "T10:00:00", valorOriginal: 350 + s * 9, valorPago: 350 + s * 9, saldo: 0,
+            paciente: { id: (s % 8) + 1, nome: nomes[s % 8] }, conta: contas[s % 3], subgrupo: tipos[k % 3] });
+        }
+      }
+    } else {
+      for (let k = 1; k <= 9; k++) {
+        const v = dia(-k * 13 + 20);
+        if (v < q.get("vencimentoInicio") || v > q.get("vencimentoFim")) continue;
+        items.push({ id: 900 + k, vencimento: v, valorOriginal: 600 + k * 50, valorPago: 0, saldo: 600 + k * 50, paciente: { id: (k % 5) + 1, nome: nomes[k % 5] }, descricao: `Parcela ${k}/10` });
+      }
+    }
+    return json({ items, page: { hasMore: false } });
+  }
+  if (p === "/financas/lancamentos" && u.searchParams.get("pagamentoInicio") && u.searchParams.get("pagamentoInicio") < dia(-100)) {
+    // Despesas antigas (janelas da visão geral): aluguel, pessoal e insumos de cada mês.
+    const q = u.searchParams, items = [];
+    for (let d = q.get("pagamentoInicio"); d <= q.get("pagamentoFim"); d = new Date(Date.parse(d + "T12:00:00Z") + 864e5).toISOString().slice(0, 10)) {
+      const n = Number(d.replaceAll("-", ""));
+      if (d.endsWith("-10")) items.push({ id: n * 10 + 1, vencimento: d, pagamento: d, valorOriginal: -4500, valorPago: -4500, saldo: 0, subgrupo: { id: 101, nome: "Aluguel" } });
+      if (d.endsWith("-05")) items.push({ id: n * 10 + 2, vencimento: d, pagamento: d, valorOriginal: -14000, valorPago: -14000, saldo: 0, subgrupo: { id: 103, nome: "Despesas com Pessoal" } });
+      if (d.endsWith("-15")) items.push({ id: n * 10 + 3, vencimento: d, pagamento: d, valorOriginal: -(3000 + (n % 9) * 300), valorPago: -(3000 + (n % 9) * 300), saldo: 0, subgrupo: { id: 105, nome: "Medicamentos e insumos" } });
+    }
+    return json({ items, page: { hasMore: false } });
+  }
+  if (p === "/financas/faturas") {
+    const profs = [{ id: 1, nome: "Dr. João" }, { id: 2, nome: "Dra. Renata" }, { id: 3, nome: "Enfermagem HE" }];
+    return json({ items: Array.from({ length: 40 }, (_, i) => ({ id: 3000 + i, data: dia(-i * 2) + "T10:00:00-03:00", paciente: { id: (i % 8) + 1 }, profissional: profs[i % 3], tipo: "fatura", status: "fechada", valor: 400 + (i % 6) * 250, convertido: false })), page: { hasMore: false } });
+  }
+  if (/^\/financas\/faturas\/\d+\/itens$/.test(p)) {
+    const id = Number(p.split("/")[3]);
+    const procs = ["Consulta", "Soroterapia", "Implante hormonal", "Injetável vitamina D", "Bioimpedância"];
+    return json({ items: [{ id: id * 10, procedimentoId: 70 + (id % 5), procedimento: procs[id % 5], quantidade: 1, valorUnitario: 400 + (id % 6) * 250, valorTotal: 400 + (id % 6) * 250 }], page: { hasMore: false } });
+  }
   if (p === "/financas/lancamentos") return json({ items: [
     { id: 1, vencimento: hoje, valorOriginal: -100, valorPago: -100, saldo: 0, conta: { id: 8, nome: "Banco Itaú" }, subgrupo: { id: 104, nome: "Despesas Gerais" } },
     { id: 2, vencimento: hoje, valorOriginal: -100, valorPago: -100, saldo: 0, conta: { id: 8, nome: "Banco Itaú" }, subgrupo: { id: 104, nome: "Despesas Gerais" } },

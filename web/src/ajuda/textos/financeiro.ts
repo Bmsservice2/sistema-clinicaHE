@@ -6,15 +6,15 @@ export const financeiro = {
   "financeiro.tela": {
     titulo: "Financeiro",
     paraQue:
-      "É onde a clínica controla as contas que precisa pagar: boletos, faturas e notas. Mostra o que vence, quem aprovou, o que já foi pago e confere tudo com o extrato do Mercado Pago.",
+      "Mostra a saúde do dinheiro da clínica: quanto entrou, quanto saiu e quanto sobrou, para onde foi e de onde veio. Também é onde a equipe controla as contas a pagar, vê quem deve à clínica e acompanha o caixa dos próximos dias.",
     comoUsar: [
-      'As contas chegam sozinhas pelo e-mail de cobranças. Se alguma chegou de outro jeito, use "Enviar boleto" ou "+ Conta".',
-      "Clique numa conta da lista para conferir os dados e corrigir o que estiver errado.",
-      "A direção aprova o pagamento.",
-      "Pague (pelo app do Mercado Pago ou pelo banco) e marque a conta como paga.",
-      "Depois de paga, a conta da clínica é lançada no MedX sozinha.",
+      "Comece pela aba Visão geral: ela resume o mês e compara com o mês passado.",
+      "Use Contas a pagar no dia a dia: conferir, aprovar e pagar os boletos.",
+      "Em A receber, veja quem está com parcela vencida e quem mais paga.",
+      "Em Caixa, informe o saldo da conta e veja se vai faltar dinheiro nos próximos dias.",
+      "Use a chave Clínica / Sócia / Tudo, ao lado das abas, para escolher de quem são os números.",
     ],
-    dica: "Rotina sugerida: olhar a tela todo dia e aprovar as contas da semana. A tela se atualiza sozinha a cada 30 segundos.",
+    dica: "As entradas vêm do MedX e são lidas a cada 3 horas. As contas a pagar se atualizam sozinhas a cada 30 segundos.",
   },
   "financeiro.lerEmail": {
     titulo: "Ler e-mail agora",
@@ -63,12 +63,12 @@ export const financeiro = {
     titulo: "Abas do Financeiro",
     paraQue: "Cada aba é uma parte do financeiro. Clique para trocar.",
     comoUsar: [
-      "Contas a pagar: a lista do dia a dia, para conferir, aprovar e pagar.",
-      "Contas fixas: as contas que se repetem todo mês (aluguel, energia, contador…).",
-      "Previsão de caixa: quanto deve entrar e sair nos próximos 60 dias.",
-      "Categorias do mês: em que tipo de despesa o dinheiro foi gasto.",
-      "Fechamento e resumo: o arquivo do mês para o contador e o e-mail de resumo para a direção.",
-      "Lançamento no MedX: em que lugar do MedX cada conta paga é registrada.",
+      "Visão geral: o resumo para o dono da clínica: entradas, saídas, lucro, gráficos e indicadores.",
+      "Contas a pagar: a lista do dia a dia, para conferir, aprovar e pagar. Os botões de enviar boleto, cadastrar conta e importar o relatório do Mercado Pago ficam nela.",
+      "A receber: quem está devendo à clínica e quem mais pagou nos últimos 12 meses.",
+      "Caixa: o saldo em conta, a previsão dos próximos 60 dias e a conciliação do Mercado Pago.",
+      "Relatórios: os gastos por categoria, o fechamento do mês para o contador e o resumo por e-mail.",
+      "Ajustes: as contas fixas do mês e onde cada conta paga é lançada no MedX.",
     ],
   },
 
@@ -141,12 +141,113 @@ export const financeiro = {
     dica: 'Uma conta da lista: etiqueta "fixa" = veio das contas fixas; etiqueta "sócia" = é da sócia, não da clínica.',
   },
   "financeiro.filtroCentro": {
-    titulo: "Clínica e sócia / Clínica / Sócia",
+    titulo: "Clínica / Sócia / Tudo",
     paraQue:
-      "Separa as contas da clínica das contas da sócia, que são controladas aqui mas não são despesas da clínica.",
+      "Escolhe de quem são os números da tela: só da clínica, só da sócia (contas pessoais controladas aqui, que não vão para o MedX) ou os dois juntos.",
     comoUsar: [
-      'Clique em Clínica ou Sócia para ver só um tipo. "Clínica e sócia" mostra tudo.',
+      "Clínica: as entradas dos pacientes e as despesas da clínica. É a visão certa para saber o lucro da clínica.",
+      "Sócia: só as contas da sócia.",
+      "Tudo: soma as duas. A lista de contas a pagar mostra as duas juntas.",
+      "A escolha vale para a Visão geral e para a lista de Contas a pagar.",
     ],
+  },
+  // ── Visão geral (para o dono da clínica) ──
+  "financeiro.visao.blocos": {
+    titulo: "Resumo do mês",
+    paraQue: "Mostra quanto entrou, quanto saiu, quanto sobrou e a margem no mês até hoje, comparando com o mesmo período do mês passado.",
+    comoUsar: [
+      "Entradas: o que os pacientes pagaram, pela data do pagamento registrado no MedX.",
+      "Saídas: as despesas pagas (as do MedX e as pagas aqui no painel que ainda não foram lançadas nele).",
+      "Resultado: entradas menos saídas. Margem: quanto do que entrou virou sobra.",
+      "A seta mostra a mudança contra o mês passado até o mesmo dia. Verde é bom, vermelho é ruim. Atenção: despesa subindo fica vermelha.",
+      "O último bloco é o saldo previsto daqui a 30 dias (vem da aba Caixa).",
+    ],
+    dica: "Comparar até o mesmo dia é mais justo: no dia 14, compara 14 dias com 14 dias.",
+  },
+  "financeiro.visao.meses": {
+    titulo: "Entradas × saídas, mês a mês",
+    paraQue: "Mostra os últimos 12 meses lado a lado: se a clínica está ganhando mais ou menos e se o lucro está subindo ou caindo.",
+    comoUsar: [
+      "A barra dourada é o que entrou; a roxa, o que saiu.",
+      "A linha rosa é o resultado (entradas menos saídas). Abaixo da linha do zero, o mês deu prejuízo.",
+      "Passe o mouse (ou toque) num mês para ver os valores.",
+      'Clique em "Ver em tabela" para ver os números de todos os meses, com a margem.',
+    ],
+    dica: "O mês atual aparece mais claro porque ainda não terminou.",
+  },
+  "financeiro.visao.caixa": {
+    titulo: "Caixa nos próximos 60 dias",
+    paraQue: "Mostra, dia a dia, quanto deve ter na conta, para ver antes se vai faltar dinheiro.",
+    comoUsar: [
+      "A linha é o saldo previsto. A faixa vermelha, abaixo do zero, é quando falta dinheiro.",
+      "O ponto marcado é o dia de menor saldo.",
+      "Passe o mouse pela linha para ver as entradas, as saídas e o saldo de cada dia.",
+      "Para a linha partir do valor certo, informe o saldo em conta na aba Caixa.",
+    ],
+    dica: "Se a linha entra no vermelho, antecipe recebimentos ou combine novo prazo com fornecedores antes do dia.",
+  },
+  "financeiro.visao.categorias": {
+    titulo: "Para onde foi o dinheiro",
+    paraQue: "Mostra em que tipo de despesa o dinheiro está indo neste mês e se algum gasto está acima do normal.",
+    comoUsar: [
+      "A barra dourada é o gasto do mês (o que já foi pago e o que ainda vence no mês).",
+      "A marca escura sobre a barra é a média dos 3 meses anteriores.",
+      'Quando a barra passa muito da marca, aparece "acima do normal" em vermelho.',
+    ],
+    dica: "A categoria de cada conta pode ser corrigida na própria conta, em Contas a pagar.",
+  },
+  "financeiro.visao.origem": {
+    titulo: "De onde veio o dinheiro",
+    paraQue: "Mostra o que mais gera receita para a clínica.",
+    comoUsar: [
+      "Tipo de receita: consultas, protocolos e o que mais estiver lançado no MedX.",
+      "Por onde entrou: a conta onde o dinheiro caiu (Mercado Pago, banco, caixa).",
+      "Profissional: quanto cada profissional faturou nos últimos 90 dias.",
+      "Procedimento: os procedimentos que mais faturaram nos últimos 30 dias.",
+    ],
+    dica: "Os números vêm do MedX: se algo estiver faltando aqui, confira se foi lançado lá.",
+  },
+  "financeiro.visao.saude": {
+    titulo: "Saúde financeira",
+    paraQue: "Indicadores que mostram se a clínica está equilibrada, com base nos 3 últimos meses completos.",
+    comoUsar: [
+      "Ponto de equilíbrio: quanto precisa entrar por mês para não ter prejuízo.",
+      "Custo fixo ÷ receita: quanto da receita já está comprometido com custos fixos.",
+      "Insumos ÷ receita: quanto da receita vai para insumos e medicamentos.",
+      "Ticket médio: quanto cada paciente deixa, em média, por mês.",
+      'Clique em "como foi calculado" em cada número para ver a conta.',
+    ],
+  },
+  "financeiro.visao.atualizar": {
+    titulo: "Atualizar agora",
+    paraQue: "Lê de novo, no MedX, os pagamentos recebidos, as despesas pagas, as parcelas em aberto e as faturas.",
+    comoUsar: [
+      "A leitura acontece sozinha a cada 3 horas, das 6h às 21h.",
+      'Se acabou de lançar algo no MedX e quer ver aqui, clique em "Atualizar agora".',
+      "Espere de 1 a 3 minutos: a tela se atualiza sozinha.",
+    ],
+  },
+  // ── A receber ──
+  "financeiro.receber.vencido": {
+    titulo: "Vencido e não recebido",
+    paraQue: "Soma das parcelas de pacientes que já venceram e ainda estão em aberto no MedX.",
+    comoUsar: ["Veja abaixo quem são e há quanto tempo está vencido.", "Depois de receber, dê a baixa no MedX: o valor sai daqui na próxima leitura."],
+  },
+  "financeiro.receber.faixas": {
+    titulo: "Há quanto tempo está vencido",
+    paraQue: "Separa o valor vencido pelo tempo de atraso.",
+    comoUsar: ["Cada barra é uma faixa de atraso, com o valor e quantos pacientes estão nela.", "Priorize a cobrança das faixas mais antigas."],
+  },
+  "financeiro.receber.devedores": {
+    titulo: "Quem deve",
+    paraQue: "Lista os pacientes com parcela vencida, do maior valor para o menor.",
+    comoUsar: ["Veja o valor, quantas parcelas e desde quando está vencido.", "Em vermelho, atrasos de mais de 60 dias."],
+    dica: "Use a lista para combinar a cobrança com a recepção.",
+  },
+  "financeiro.receber.ranking": {
+    titulo: "Pacientes que mais pagaram",
+    paraQue: "Mostra os 30 pacientes que mais pagaram à clínica nos últimos 12 meses.",
+    comoUsar: ["Veja o total pago, quantos pagamentos e a data do último.", "Use para cuidar melhor de quem mais confia na clínica."],
   },
   "financeiro.filtroStatus": {
     titulo: "Abertas / Pagas / Todas",

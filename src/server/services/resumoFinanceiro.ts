@@ -2,7 +2,8 @@ import { and, asc, eq, inArray, lt, lte, ne, sql } from "drizzle-orm";
 import { auditar, type Ator } from "../auditoria.js";
 import type { Db } from "../db/client.js";
 import { contasPagar, sincronizacoes, usuarios } from "../db/schema.js";
-import type { MicrosoftCaixa } from "../connectors/email/microsoft.js";
+import { escolherCaixa } from "../connectors/email/caixa.js";
+import type { Conectores } from "./conectores.js";
 import type { MedxCliente } from "../connectors/medx/cliente.js";
 import { diaNaClinica } from "../lib/datas.js";
 import { previsaoCaixa } from "./previsaoCaixa.js";
@@ -102,7 +103,7 @@ async function registrar(db: Db, ok: boolean, resumo: string) {
 }
 
 /** Rotina (forcar = false: respeita a frequência) ou botão "Enviar agora" (forcar = true). */
-export async function enviarResumo(db: Db, c: { microsoft: MicrosoftCaixa | null; medx: MedxCliente | null }, ator: Ator, forcar = false, agora = new Date()) {
+export async function enviarResumo(db: Db, c: Pick<Conectores, "gmail" | "microsoft" | "medx">, ator: Ator, forcar = false, agora = new Date()) {
   const frequencia = await lerRegra(db, "financeiro.resumo_frequencia");
   if (!forcar && !diaDeEnviar(frequencia, agora)) return { enviado: false, motivo: "fora do dia de envio" };
   const para = await destinatarios(db);
@@ -110,14 +111,14 @@ export async function enviarResumo(db: Db, c: { microsoft: MicrosoftCaixa | null
     await registrar(db, false, "sem destinatários (cadastre a direção ou preencha a regra)");
     return { enviado: false, motivo: "sem destinatários" };
   }
-  if (!c.microsoft) {
-    await registrar(db, false, "não enviado: e-mail do Microsoft 365 não configurado");
-    return { enviado: false, motivo: "Configure o Microsoft 365 (MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET) com a permissão Mail.Send." };
+  const caixa = escolherCaixa(c, await lerRegra(db, "financeiro.email_caixa"));
+  if (!caixa) {
+    await registrar(db, false, "não enviado: e-mail da caixa de cobranças não configurado (Gmail ou Microsoft 365)");
+    return { enviado: false, motivo: "Configure o acesso à caixa de cobranças: Gmail (GMAIL_*, escopos gmail.readonly e gmail.send) ou Microsoft 365 (MS_*, com Mail.Send)." };
   }
-  const de = await lerRegra(db, "financeiro.email_caixa");
   const r = await montarResumo(db, c.medx, agora);
   try {
-    await c.microsoft.enviar(de, para, r.assunto, r.html);
+    await caixa.enviar(para, r.assunto, r.html);
   } catch (e) {
     await registrar(db, false, e instanceof Error ? e.message : String(e));
     throw e;

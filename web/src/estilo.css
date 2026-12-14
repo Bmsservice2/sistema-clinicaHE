@@ -595,3 +595,48 @@ button.link { background: none; border: 0; padding: 0; color: var(--ouro); curso
 .nav-item.atualizando span { opacity: 0.6; }
 .nav-atualizando { margin-left: auto; display: inline-flex; opacity: 0.7; }
 .nav-desligado { font-style: normal; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.7; margin-left: auto; }
+
+/* ── Financeiro · Visão geral (gráficos e indicadores) ── */
+.g-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+@media (max-width: 1100px) { .g-2 { grid-template-columns: 1fr; } }
+.rotulo-secao { font-size: 13px; color: var(--mudo); margin: 4px 0 10px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.link-botao { background: none; border: 0; padding: 0; color: var(--ouro-forte); text-decoration: underline; cursor: pointer; font: inherit; }
+.variacao { order: 3; font-size: 12.5px; font-weight: 600; display: block; line-height: 1.4; }
+.variacao.boa { color: var(--verde); }
+.variacao.ruim { color: var(--vermelho); }
+.variacao.neutra { color: var(--mudo); font-weight: 500; }
+.variacao .seta { font-style: normal; display: inline; color: inherit; }
+.kpi .variacao .sr { position: absolute; }
+.legenda-grafico { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--tinta); margin-bottom: 6px; }
+.legenda-grafico span { display: inline-flex; align-items: center; gap: 6px; }
+.legenda-grafico i, .dica-grafico i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.legenda-grafico i.linha, .dica-grafico i.linha { height: 3px; width: 14px; border-radius: 2px; }
+.grafico { position: relative; }
+.grafico svg { width: 100%; height: auto; display: block; overflow: visible; }
+.grafico .grade-linha { stroke: var(--linha-suave); stroke-width: 1; }
+.grafico .eixo-zero { stroke: var(--mudo); stroke-width: 1; opacity: 0.6; }
+.grafico .rotulo-eixo { fill: var(--mudo); font-size: 12px; font-family: var(--fonte); font-variant-numeric: tabular-nums; }
+.grafico .rotulo-dado { fill: var(--tinta); font-size: 12px; font-weight: 600; font-family: var(--fonte); }
+.grafico .rotulo-negativo { fill: var(--vermelho); font-size: 12px; font-weight: 600; font-family: var(--fonte); }
+.grafico .zona-negativa { fill: var(--vermelho-claro); opacity: 0.7; }
+.grafico .faixa-foco { fill: var(--bege); opacity: 0.6; }
+.grafico .mira { stroke: var(--mudo); stroke-width: 1; stroke-dasharray: 3 3; }
+.dica-grafico { position: absolute; pointer-events: none; background: var(--cartao); border: 1px solid var(--linha); border-radius: 10px; box-shadow: var(--sombra); padding: 8px 10px; font-size: 12.5px; color: var(--tinta); min-width: 170px; z-index: 5; }
+.dica-grafico div { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+.dica-grafico div b { margin-left: auto; padding-left: 10px; font-variant-numeric: tabular-nums; }
+.barras-h { display: grid; gap: 12px; }
+.barras-h.compacta { gap: 9px; }
+.barra-h-topo, .barra-h-pe { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; }
+.barra-h-topo b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.barra-h-pe { font-size: 12px; color: var(--mudo); margin-top: 3px; }
+.barra-h-trilho { position: relative; height: 10px; background: var(--linha-suave); border-radius: 0 4px 4px 0; margin-top: 4px; }
+.barra-h-valor { height: 100%; border-radius: 0 4px 4px 0; min-width: 2px; }
+.barra-h-media { position: absolute; top: -3px; width: 3px; height: 16px; background: var(--tinta); border-radius: 2px; transform: translateX(-1px); box-shadow: 0 0 0 2px var(--cartao); }
+.indicadores { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.indicador { background: var(--creme); border: 1px solid var(--linha); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.indicador > b { font-family: var(--fonte-titulo); font-size: 26px; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
+.indicador > span { color: var(--mudo); font-size: 13px; }
+.indicador details { font-size: 12px; color: var(--mudo); margin-top: 4px; }
+.indicador summary { cursor: pointer; color: var(--ouro-forte); text-decoration: underline; }
+.indicador details p { margin: 6px 0 0; line-height: 1.45; }

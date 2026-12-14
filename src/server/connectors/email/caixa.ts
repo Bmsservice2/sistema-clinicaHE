@@ -4,6 +4,7 @@ import type { MicrosoftCaixa } from "./microsoft.js";
 /**
  * C1 · Caixa de cobranças: o endereço vem da regra financeiro.email_caixa e o provedor é escolhido
  * por ele — @gmail.com (ou Workspace sem credencial Microsoft) pelo Gmail; o resto pelo Microsoft 365.
+ * Os dois provedores fazem o mesmo: ler as cobranças e enviar o resumo da direção.
  * Só o que parece cobrança sai da caixa: e-mails de outros assuntos não são gravados nem vão para a IA.
  */
 
@@ -14,6 +15,8 @@ export interface CaixaCobrancas {
   buscar(palavras: string[], dias: number, max?: number): Promise<string[]>;
   ler(id: string): Promise<EmailCobranca>;
   perfil(): Promise<{ emailAddress: string; messagesTotal?: number }>;
+  /** Envia um e-mail a partir desta mesma caixa (resumo da direção). */
+  enviar(para: string[], assunto: string, html: string): Promise<void>;
 }
 
 const sem = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -44,6 +47,7 @@ export function escolherCaixa(c: { gmail: GmailCliente | null; microsoft: Micros
       endereco,
       buscar: (palavras, dias, max = 50) => g.buscar(consultaGmail(palavras, dias), max),
       ler: (id) => g.ler(id),
+      enviar: (para, assunto, html) => g.enviar(endereco, para, assunto, html),
       // O Gmail só lê a conta que autorizou: o endereço da regra tem de ser o mesmo.
       perfil: async () => {
         const p = await g.perfil();
@@ -65,5 +69,6 @@ export function escolherCaixa(c: { gmail: GmailCliente | null; microsoft: Micros
       return { ...e, id: PREFIXO_MS + e.id };
     },
     perfil: () => m.perfil(endereco),
+    enviar: (para, assunto, html) => m.enviar(endereco, para, assunto, html),
   };
 }

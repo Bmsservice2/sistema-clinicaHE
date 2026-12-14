@@ -15,12 +15,28 @@
 
 | Função | Como funciona | Onde |
 |---|---|---|
-| Categorias | Toda conta tem categoria (pessoal, aluguel, consumo, insumos, marketing, impostos, serviços, manutenção, sistemas, tarifas, outros). Vem da última escolhida para o mesmo fornecedor; senão das palavras do fornecedor/descrição; senão "outros". Corrigível a qualquer momento, inclusive em conta paga. | Financeiro › Categorias do mês |
-| Lançamento no MedX (C4) | Conta corrente (de onde sai o dinheiro) e subgrupo do plano de contas por categoria, escolhidos nas listas lidas da API do MedX (`/financas/contas-correntes`, `/financas/subgrupos`). A sugestão sai das despesas pagas no próprio MedX nos últimos 90 dias. Regras `financeiro.medx_conta_id`, `financeiro.medx_subgrupo_id` (padrão) e `financeiro.categorias_medx`. | Financeiro › Lançamento no MedX |
-| Contas fixas | Aluguel, energia, internet, salários, contador… entram sozinhas em Contas a pagar `financeiro.fixas_antecedencia_dias` (10) dias antes do vencimento (rotina às 6h20 e ao salvar). Dia 31 vira o último dia do mês. Valor variável entra estimado para revisar; o boleto do mês (e-mail ou arquivo) do mesmo fornecedor completa essa conta em vez de criar outra. | Financeiro › Contas fixas |
-| Previsão de caixa | 60 dias, dia a dia (tabela por semana), só centro clínica. Entradas: a receber em aberto no MedX (`/financas/resumo` agrupado por dia — parcelas de protocolos e faturas) e consultas já agendadas pelo valor da consulta/retorno menos o sinal pago (sem sessões de aplicação). Saídas: contas a pagar abertas (vencidas contam hoje) e contas fixas dos meses ainda não gerados. Parte do saldo em conta informado (`financeiro.saldo_atual`). O a receber vencido e o a pagar lançado direto no MedX aparecem como informação, sem somar. | Financeiro › Previsão de caixa |
-| Fechamento do mês | ZIP com `contas-pagas-AAAA-MM.xlsx` (Contas pagas, Resumo por categoria, Em aberto no mês), `documentos/` (boleto/nota) e `comprovantes/` (anexados na conta com "Anexar comprovante"). | Financeiro › Fechamento e resumo |
-| Resumo da direção | E-mail com vencidas, vencendo (7 dias; 14 no semanal), esperando aprovação, pagas sem MedX e a previsão de 30 dias. `financeiro.resumo_frequencia` (diario = dias úteis 7h10; semanal = segunda) e `financeiro.resumo_destinatarios` (vazio = direção e admin). Sai pela caixa da regra `financeiro.email_caixa` no Microsoft 365: o app precisa também da permissão de aplicativo **Mail.Send** (consentida). Sem ela, a prévia mostra o conteúdo. | Financeiro › Fechamento e resumo |
+| Categorias | Toda conta tem categoria (pessoal, aluguel, consumo, insumos, marketing, impostos, serviços, manutenção, sistemas, tarifas, outros). Vem da última escolhida para o mesmo fornecedor; senão das palavras do fornecedor/descrição; senão "outros". Corrigível a qualquer momento, inclusive em conta paga. | Financeiro › Relatórios (e em cada conta) |
+| Lançamento no MedX (C4) | Conta corrente (de onde sai o dinheiro) e subgrupo do plano de contas por categoria, escolhidos nas listas lidas da API do MedX (`/financas/contas-correntes`, `/financas/subgrupos`). A sugestão sai das despesas pagas no próprio MedX nos últimos 90 dias. Regras `financeiro.medx_conta_id`, `financeiro.medx_subgrupo_id` (padrão) e `financeiro.categorias_medx`. | Financeiro › Ajustes |
+| Contas fixas | Aluguel, energia, internet, salários, contador… entram sozinhas em Contas a pagar `financeiro.fixas_antecedencia_dias` (10) dias antes do vencimento (rotina às 6h20 e ao salvar). Dia 31 vira o último dia do mês. Valor variável entra estimado para revisar; o boleto do mês (e-mail ou arquivo) do mesmo fornecedor completa essa conta em vez de criar outra. | Financeiro › Ajustes |
+| Previsão de caixa | 60 dias, dia a dia (tabela por semana), só centro clínica. Entradas: a receber em aberto no MedX (`/financas/resumo` agrupado por dia — parcelas de protocolos e faturas) e consultas já agendadas pelo valor da consulta/retorno menos o sinal pago (sem sessões de aplicação). Saídas: contas a pagar abertas (vencidas contam hoje) e contas fixas dos meses ainda não gerados. Parte do saldo em conta informado (`financeiro.saldo_atual`). O a receber vencido e o a pagar lançado direto no MedX aparecem como informação, sem somar. | Financeiro › Caixa |
+| Fechamento do mês | ZIP com `contas-pagas-AAAA-MM.xlsx` (Contas pagas, Resumo por categoria, Em aberto no mês), `documentos/` (boleto/nota) e `comprovantes/` (anexados na conta com "Anexar comprovante"). | Financeiro › Relatórios |
+| Resumo da direção | E-mail com vencidas, vencendo (7 dias; 14 no semanal), esperando aprovação, pagas sem MedX e a previsão de 30 dias. `financeiro.resumo_frequencia` (diario = dias úteis 7h10; semanal = segunda) e `financeiro.resumo_destinatarios` (vazio = direção e admin). Sai pela própria caixa da regra `financeiro.email_caixa`, no provedor dela: no **Gmail**, o refresh token precisa dos escopos `gmail.readonly` **e** `gmail.send`; no **Microsoft 365**, o app precisa da permissão de aplicativo **Mail.Send** (consentida). Sem a permissão de envio, a prévia mostra o conteúdo. | Financeiro › Relatórios |
+
+## Visão geral e A receber (14/12)
+
+A tela abre em abas: **Visão geral** · Contas a pagar · **A receber** · Caixa · Relatórios · Ajustes, com o filtro Clínica / Sócia / Tudo no topo (vale para todas). Os botões de importar, enviar boleto e “+ Conta” aparecem só em Contas a pagar.
+
+| Parte | De onde vem |
+|---|---|
+| Blocos do mês (entradas, saídas, resultado, margem, saldo em 30 dias) | Mês até hoje × o mesmo período do mês passado, com ▲/▼ (verde = melhorou). Entradas = recebido no MedX (`/financas/lancamentos` tipo receber, status pago, pela data do pagamento). Saídas = pago no MedX (tipo pagar) + contas pagas no painel ainda não lançadas no MedX (as da sócia sempre). |
+| Entradas × saídas, mês a mês | 11 meses fechados + o atual (parcial, mais claro), barras + linha do resultado, com “Ver em tabela”. |
+| Caixa nos próximos 60 dias | A mesma previsão da aba Caixa, em curva; a faixa vermelha é o saldo abaixo de zero. |
+| Para onde foi o dinheiro | Categoria do mês (pago + a vencer) × a média dos 3 meses anteriores; “acima do normal” quando passa de 1,2× e de R$ 200. Despesas do MedX entram pela categoria do de-para (`financeiro.categorias_medx`) ou pelo nome do subgrupo. |
+| De onde veio | Recebido nos 3 meses anteriores + o atual por tipo de receita e por conta corrente (o MedX não informa a forma de pagamento); por profissional (faturas dos últimos 90 dias) e por procedimento (itens de até 150 faturas dos últimos 30 dias). |
+| Saúde financeira | Base: média dos 3 meses completos. Ponto de equilíbrio = custo fixo ÷ (1 − custo variável ÷ receita), com custo variável = insumos + impostos + tarifas; custo fixo ÷ receita; insumos ÷ receita; ticket médio por paciente; pacientes que pagaram no mês. Cada número abre “como foi calculado”. Não aparece no filtro Sócia. |
+| A receber | Parcelas em aberto do MedX (vencimento de 12 meses atrás a 30 dias à frente): total vencido em faixas (1–30, 31–60, 61–90, 90+ dias), quem deve e os 30 pacientes que mais pagaram nos últimos 12 meses. |
+
+**Leitura do MedX:** a rotina `financeiro.visao` lê tudo a cada 3 horas (6h25–21h25) e no início do worker, e guarda em `sincronizacoes` (`financeiro.visao`). Leva cerca de 1 minuto por causa do limite de 50 chamadas/min do MedX. O botão **Atualizar agora** pede uma leitura na hora. Rotas: `GET /api/financeiro/visao?centro=clinica|socia|tudo`, `GET /api/financeiro/a-receber`, `POST /api/financeiro/visao/atualizar`.
 
 ## Pix a fornecedor (C5) · `MP_PAYOUT`
 
@@ -50,11 +66,11 @@ Para testar: mande para a suporte02 um e-mail com "boleto" ou "fatura" no assunt
 
 ## Gmail da caixa de cobranças (D7)
 
-Funciona com Google Workspace ou @gmail.com. O painel só **lê** (escopo `gmail.readonly`) e só os e-mails da busca.
+Funciona com Google Workspace ou @gmail.com. O painel **lê** só os e-mails da busca (escopo `gmail.readonly`) e **envia** o resumo da direção pela mesma conta (escopo `gmail.send`). Nada é apagado nem marcado na caixa.
 
 1. No [Google Cloud Console](https://console.cloud.google.com/), crie um projeto, ative a **Gmail API** e crie uma credencial **OAuth client ID** do tipo *Web application* com o redirecionamento `https://developers.google.com/oauthplayground`.
 2. Na tela de consentimento OAuth, deixe o app como **interno** (Workspace) ou adicione a caixa de cobranças como usuária de teste (@gmail.com) e publique quando for para produção.
-3. No [OAuth Playground](https://developers.google.com/oauthplayground): engrenagem › *Use your own OAuth credentials* (cole client ID e secret) › escopo `https://www.googleapis.com/auth/gmail.readonly` › *Authorize APIs* entrando **com a conta da caixa de cobranças** › *Exchange authorization code for tokens* › copie o **refresh token**.
+3. No [OAuth Playground](https://developers.google.com/oauthplayground): engrenagem › *Use your own OAuth credentials* (cole client ID e secret) › escopos `https://www.googleapis.com/auth/gmail.readonly` e `https://www.googleapis.com/auth/gmail.send` (cole os dois, separados por espaço) › *Authorize APIs* entrando **com a conta da caixa de cobranças** › *Exchange authorization code for tokens* › copie o **refresh token**.
 4. No Coolify: `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`. Reinicie. O status aparece em Integrações e LGPD (Gmail · cobranças).
 5. Na tela Regras: `financeiro.email_caixa` = o mesmo endereço que autorizou (o painel confere); palavras e dias em `financeiro.email_palavras` e `financeiro.email_dias`.
 

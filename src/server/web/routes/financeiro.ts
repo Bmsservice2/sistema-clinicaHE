@@ -34,6 +34,7 @@ import { ErroFixa, gerarContasFixas, listarFixas, salvarFixa } from "../../servi
 import { fechamentoDoMes } from "../../services/fechamento.js";
 import { configuracaoMedx } from "../../services/medxFinanceiro.js";
 import { previsaoCaixa } from "../../services/previsaoCaixa.js";
+import { aReceber, visaoFinanceira } from "../../services/visaoFinanceira.js";
 import { destinatarios, enviarResumo, montarResumo } from "../../services/resumoFinanceiro.js";
 import { auditar } from "../../auditoria.js";
 import { diaNaClinica } from "../../lib/datas.js";
@@ -309,6 +310,19 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
 
   app.post("/api/financeiro/fixas/gerar", aprova, async (req) => gerarContasFixas(db, atorDe(req)));
 
+  // ───────────── visão geral e a receber (para o dono da clínica) ─────────────
+  app.get("/api/financeiro/visao", ler, async (req, reply) => {
+    const q = z.object({ centro: z.enum(["clinica", "socia", "tudo"]).optional() }).safeParse(req.query);
+    if (!q.success) return reply.code(400).send({ erro: "Escolha clínica, sócia ou tudo." });
+    return visaoFinanceira(db, q.data.centro ?? "clinica");
+  });
+  app.get("/api/financeiro/a-receber", ler, async () => aReceber(db));
+  app.post("/api/financeiro/visao/atualizar", ler, async (_req, reply) => {
+    if (!conectores.medx) return reply.code(503).send({ erro: "O MedX não está configurado: a visão geral lê as receitas e despesas dele." });
+    await fila.send(FILAS.financeiroVisao, {}, { singletonKey: "visao", singletonSeconds: 120 });
+    return { ok: true };
+  });
+
   app.get("/api/financeiro/previsao", ler, async (req) => {
     const { dias } = z.object({ dias: z.coerce.number().int().min(7).max(90).optional() }).parse(req.query);
     return previsaoCaixa(db, conectores.medx, new Date(), dias ?? 60);
@@ -359,7 +373,7 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
       destinatarios(db),
       db.select().from(sincronizacoes).where(eq(sincronizacoes.chave, "financeiro.resumo")),
     ]);
-    return { ...r, destinatarios: para, podeEnviar: !!conectores.microsoft, ultimoEnvio: sinc[0] ? { em: sinc[0].executadaEm, ok: sinc[0].ok, resumo: sinc[0].resumo } : null };
+    return { ...r, destinatarios: para, podeEnviar: !!(conectores.gmail || conectores.microsoft), ultimoEnvio: sinc[0] ? { em: sinc[0].executadaEm, ok: sinc[0].ok, resumo: sinc[0].resumo } : null };
   });
 
   app.post("/api/financeiro/resumo/enviar", aprova, async (req, reply) => {

@@ -16,7 +16,7 @@ export const MODULOS = {
     etapa: "Etapa 1",
     telas: ["financeiro"],
     api: ["/api/financeiro"],
-    rotinas: ["Leitura do e-mail de cobranças", "Relatório do Mercado Pago", "Pix a fornecedor", "Lançamento no MedX", "Contas fixas do mês", "Resumo por e-mail para a direção"],
+    rotinas: ["Leitura do e-mail de cobranças", "Relatório do Mercado Pago", "Pix a fornecedor", "Lançamento no MedX", "Contas fixas do mês", "Resumo por e-mail para a direção", "Leitura das receitas e despesas do MedX (visão geral)"],
   },
   aplicacoes: {
     titulo: "Aplicações",

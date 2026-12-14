@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Fragment, useRef, useState } from "react";
 import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
+import { AReceber, VisaoGeral, type Centro } from "./FinanceiroVisao";
 import { CATEGORIAS, ContasFixas, FechamentoEResumo, GastosPorCategoria, LancamentoMedx, PrevisaoCaixa, SeletorCategoria } from "./FinanceiroGestao";
 
 interface Conta {
@@ -79,9 +80,10 @@ const lerArquivo = (f: File, como: "base64" | "texto") =>
 
 export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
   const qc = useQueryClient();
-  const [secao, setSecao] = useState("contas");
+  const [secao, setSecao] = useState("visao");
   const [status, setStatus] = useState("abertas");
-  const [centro, setCentro] = useState("");
+  const [centroTela, setCentroTela] = useState<Centro>("clinica");
+  const centro = centroTela === "tudo" ? "" : centroTela;
   const [aberta, setAberta] = useState<string | null>(null);
   const [nova, setNova] = useState(false);
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro" | "info"; texto: string } | null>(null);
@@ -129,13 +131,64 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
   const d = q.data!;
   const k = d.kpis;
 
+  const cartaoConciliacao = (
+    <div className="cartao escuro">
+      <h2>Conciliação Mercado Pago <small className="mudo" style={{ fontWeight: 500 }}>este mês</small> <Ajuda id="financeiro.conciliacao" claro /></h2>
+      {d.conciliacao.length === 0 ? (
+        <div className="mudo">Nenhum relatório importado neste mês. {d.conectores.mercadoPago ? "A importação roda 3 vezes por dia." : "Importe o CSV do relatório de liberações."}</div>
+      ) : (
+        Object.entries(
+          d.conciliacao.reduce<Record<string, { n: number; total: number; conc: number }>>((a, c) => {
+            const x = (a[c.tipo] ??= { n: 0, total: 0, conc: 0 });
+            x.n += c.n;
+            x.total += c.total;
+            if (c.situacao === "conciliado") x.conc += c.n;
+            return a;
+          }, {}),
+        ).map(([tipo, x]) => (
+          <div className="linha-kv" key={tipo}>
+            <span>
+              {TIPOS_MP[tipo] ?? tipo} · {x.n}
+              {x.conc ? <span className="mudo"> ({x.conc} conciliados)</span> : null}
+            </span>
+            <b>{reais(x.total)}</b>
+          </div>
+        ))
+      )}
+      {d.divergencias.length > 0 && (
+        <>
+          <div className="rotulo-pequeno" style={{ marginTop: 10 }}>Divergências para conferir <Ajuda id="financeiro.divergencias" claro /></div>
+          {d.divergencias.map((v) => (
+            <div className="linha-kv" key={v.id}>
+              <span>
+                {dataHora(v.data)} · {v.descricao ?? TIPOS_MP[v.tipo]}
+                <div className="mudo" style={{ fontSize: 11 }}>{v.valor > 0 ? "entrada sem cobrança do painel ligada" : "saída sem conta a pagar com o mesmo valor"}</div>
+              </span>
+              <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                <b>{reais(v.valor)}</b>
+                <button className="botao" onClick={() => acao.mutateAsync({ rota: `/api/financeiro/movimentos/${v.id}/ignorar` }).then(recarregar)}>
+                  Ignorar
+                </button>
+              </span>
+            </div>
+          ))}
+        </>
+      )}
+      <div className="mudo" style={{ fontSize: 12, marginTop: 8 }}>
+        {d.sincronizacao.mercadoPago ? `Última importação automática: ${dataHora(d.sincronizacao.mercadoPago.em)} · ${d.sincronizacao.mercadoPago.resumo}` : ""}
+        {d.sincronizacao.email ? ` · E-mail: ${dataHora(d.sincronizacao.email.em)} · ${d.sincronizacao.email.resumo}` : ""}
+      </div>
+    </div>
+  );
+
   return (
     <>
       <div className="topo">
         <div>
-          <h1>S10 · Financeiro <Ajuda id="financeiro.tela" /></h1>
-          <div className="sub">Contas lidas do e-mail, vencimentos, conciliação do Mercado Pago e lançamento no MedX só depois de pago.</div>
+          <h1>Financeiro <Ajuda id="financeiro.tela" /></h1>
+          <div className="sub">Quanto entra, quanto sai e o que sobra; as contas a pagar e a receber; o caixa dos próximos dias.</div>
         </div>
+        {secao === "contas" && (
         <div className="acoes" style={{ flexWrap: "wrap" }}>
           <input ref={pdfRef} type="file" accept="application/pdf,image/png,image/jpeg" hidden onChange={(e) => e.target.files?.[0] && enviarArquivo(e.target.files[0]).finally(() => (e.target.value = ""))} />
           <input ref={csvRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => e.target.files?.[0] && importarCsv(e.target.files[0]).finally(() => (e.target.value = ""))} />
@@ -158,28 +211,58 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
           </button>
           <Ajuda id="financeiro.novaConta" />
         </div>
+        )}
       </div>
       {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
       <div className="abas" role="tablist" style={{ marginBottom: 12, flexWrap: "wrap" }}>
         {[
+          ["visao", "Visão geral"],
           ["contas", "Contas a pagar"],
-          ["fixas", "Contas fixas"],
-          ["previsao", "Previsão de caixa"],
-          ["categorias", "Categorias do mês"],
-          ["fechamento", "Fechamento e resumo"],
-          ["medx", "Lançamento no MedX"],
+          ["receber", "A receber"],
+          ["caixa", "Caixa"],
+          ["relatorios", "Relatórios"],
+          ["ajustes", "Ajustes"],
         ].map(([k, r]) => (
           <button key={k} role="tab" aria-selected={secao === k} className={`aba ${secao === k ? "ativa" : ""}`} onClick={() => setSecao(k!)}>
             {r}
           </button>
         ))}
         <Ajuda id="financeiro.abas" />
+        <span className="chips" style={{ marginLeft: "auto" }}>
+          {(
+            [
+              ["clinica", "Clínica"],
+              ["socia", "Sócia"],
+              ["tudo", "Tudo"],
+            ] as const
+          ).map(([c, r]) => (
+            <button key={c} className={`chip ${centroTela === c ? "ativo" : ""}`} onClick={() => setCentroTela(c)}>
+              {r}
+            </button>
+          ))}
+          <Ajuda id="financeiro.filtroCentro" />
+        </span>
       </div>
-      {secao === "fixas" && <ContasFixas pode={pode} recarregarContas={recarregar} />}
-      {secao === "previsao" && <PrevisaoCaixa pode={pode} />}
-      {secao === "categorias" && <GastosPorCategoria />}
-      {secao === "fechamento" && <FechamentoEResumo pode={pode} />}
-      {secao === "medx" && <LancamentoMedx pode={pode} />}
+      {secao === "visao" && <VisaoGeral centro={centroTela} />}
+      {secao === "receber" && <AReceber />}
+      {secao === "caixa" && (
+        <div style={{ display: "grid", gap: 16 }}>
+          <PrevisaoCaixa pode={pode} />
+          {cartaoConciliacao}
+        </div>
+      )}
+      {secao === "relatorios" && (
+        <div style={{ display: "grid", gap: 16 }}>
+          <GastosPorCategoria />
+          <FechamentoEResumo pode={pode} />
+        </div>
+      )}
+      {secao === "ajustes" && (
+        <div style={{ display: "grid", gap: 16 }}>
+          <ContasFixas pode={pode} recarregarContas={recarregar} />
+          <LancamentoMedx pode={pode} />
+        </div>
+      )}
       {secao === "contas" && (
       <>
       {!d.conectores.email && (
@@ -221,14 +304,6 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
         <div className="cartao">
           <h2 style={{ flexWrap: "wrap" }}>
             Contas a pagar <Ajuda id="financeiro.contas" />
-            <span className="chips" style={{ marginLeft: "auto" }}>
-              {[["", "Clínica e sócia"], ["clinica", "Clínica"], ["socia", "Sócia"]].map(([c, r]) => (
-                <button key={c} className={`chip ${centro === c ? "ativo" : ""}`} onClick={() => setCentro(c!)}>
-                  {r}
-                </button>
-              ))}
-              <Ajuda id="financeiro.filtroCentro" />
-            </span>
           </h2>
           <div className="abas" role="tablist" style={{ marginTop: 0 }}>
             {[["abertas", "Abertas"], ["pagas", "Pagas"], ["todas", "Todas"]].map(([s, r]) => (
@@ -298,53 +373,6 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
 
         <div style={{ display: "grid", gap: 14 }}>
           <Calendario painel={d} />
-          <div className="cartao escuro">
-            <h2>Conciliação Mercado Pago <small className="mudo" style={{ fontWeight: 500 }}>este mês</small> <Ajuda id="financeiro.conciliacao" claro /></h2>
-            {d.conciliacao.length === 0 ? (
-              <div className="mudo">Nenhum relatório importado neste mês. {d.conectores.mercadoPago ? "A importação roda 3 vezes por dia." : "Importe o CSV do relatório de liberações."}</div>
-            ) : (
-              Object.entries(
-                d.conciliacao.reduce<Record<string, { n: number; total: number; conc: number }>>((a, c) => {
-                  const x = (a[c.tipo] ??= { n: 0, total: 0, conc: 0 });
-                  x.n += c.n;
-                  x.total += c.total;
-                  if (c.situacao === "conciliado") x.conc += c.n;
-                  return a;
-                }, {}),
-              ).map(([tipo, x]) => (
-                <div className="linha-kv" key={tipo}>
-                  <span>
-                    {TIPOS_MP[tipo] ?? tipo} · {x.n}
-                    {x.conc ? <span className="mudo"> ({x.conc} conciliados)</span> : null}
-                  </span>
-                  <b>{reais(x.total)}</b>
-                </div>
-              ))
-            )}
-            {d.divergencias.length > 0 && (
-              <>
-                <div className="rotulo-pequeno" style={{ marginTop: 10 }}>Divergências para conferir <Ajuda id="financeiro.divergencias" claro /></div>
-                {d.divergencias.map((v) => (
-                  <div className="linha-kv" key={v.id}>
-                    <span>
-                      {dataHora(v.data)} · {v.descricao ?? TIPOS_MP[v.tipo]}
-                      <div className="mudo" style={{ fontSize: 11 }}>{v.valor > 0 ? "entrada sem cobrança do painel ligada" : "saída sem conta a pagar com o mesmo valor"}</div>
-                    </span>
-                    <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                      <b>{reais(v.valor)}</b>
-                      <button className="botao" onClick={() => acao.mutateAsync({ rota: `/api/financeiro/movimentos/${v.id}/ignorar` }).then(recarregar)}>
-                        Ignorar
-                      </button>
-                    </span>
-                  </div>
-                ))}
-              </>
-            )}
-            <div className="mudo" style={{ fontSize: 12, marginTop: 8 }}>
-              {d.sincronizacao.mercadoPago ? `Última importação automática: ${dataHora(d.sincronizacao.mercadoPago.em)} · ${d.sincronizacao.mercadoPago.resumo}` : ""}
-              {d.sincronizacao.email ? ` · E-mail: ${dataHora(d.sincronizacao.email.em)} · ${d.sincronizacao.email.resumo}` : ""}
-            </div>
-          </div>
         </div>
       </div>
       <CaixaCobrancas abrirConta={(id) => { setStatus("todas"); setAberta(id); window.scrollTo({ top: 0, behavior: "smooth" }); }} recarregarContas={recarregar} />

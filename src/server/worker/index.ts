@@ -21,6 +21,7 @@ import { rotinaReabordagem } from "../services/reabordagem.js";
 import { montarBaseReativacao, rotinaReativacao } from "../services/reativacao.js";
 import { gerarContasFixas } from "../services/contasFixas.js";
 import { enviarResumo } from "../services/resumoFinanceiro.js";
+import { atualizarFotoMedx } from "../services/visaoFinanceira.js";
 import { lancarNoMedx, caixaDeCobrancas, lerCaixaDeCobrancas, sincronizarRelatorioMp } from "../services/financeiro.js";
 import { sincronizarAgenda, sincronizarContatos } from "../services/sincronizacao.js";
 import { moduloLigado, type Modulo } from "../services/modulos.js";
@@ -46,6 +47,7 @@ const TITULOS: Partial<Record<NomeFila, string>> = {
   [FILAS.financeiroPayouts]: "Financeiro · conferência do Pix a fornecedor",
   [FILAS.financeiroFixas]: "Financeiro · contas fixas do mês",
   [FILAS.financeiroResumo]: "Financeiro · resumo por e-mail para a direção",
+  [FILAS.financeiroVisao]: "Financeiro · receitas e despesas do MedX (visão geral)",
 };
 
 export async function iniciarWorker(ctx: Contexto) {
@@ -197,6 +199,11 @@ export async function iniciarWorker(ctx: Contexto) {
     if (!(await ligado("financeiro"))) return;
     console.log("[financeiro] resumo", await enviarResumo(db, c, { tipo: "sistema" }));
   });
+  await trabalhar(FILAS.financeiroVisao, async () => {
+    if (!c.medx || !(await ligado("financeiro"))) return;
+    const f = await atualizarFotoMedx(db, c.medx);
+    console.log("[financeiro] visão geral", f.avisos.length ? f.avisos : "ok");
+  });
   await trabalhar(FILAS.reativacaoRotina, async () => {
     if (!(await ligado("reativacao"))) return;
     const r = await rotinaReativacao(db);
@@ -237,6 +244,11 @@ export async function iniciarWorker(ctx: Contexto) {
   // Contas fixas do mês (aluguel, energia…) e o resumo da direção (dias úteis ou segunda, pela regra).
   await fila.schedule(FILAS.financeiroFixas, "20 6 * * *", {}, { tz });
   await fila.schedule(FILAS.financeiroResumo, "10 7 * * *", {}, { tz });
+  // Visão geral do Financeiro: receitas, despesas e contas a receber do MedX, a cada 3 horas.
+  if (c.medx) {
+    await fila.schedule(FILAS.financeiroVisao, "25 6-21/3 * * *", {}, { tz });
+    await fila.send(FILAS.financeiroVisao, {}, { singletonKey: "visao", singletonSeconds: 300 });
+  }
   await fila.send(FILAS.financeiroFixas, {}, { singletonKey: "fixas", singletonSeconds: 300 });
   await fila.send(FILAS.saudeConectores, {}, { singletonKey: "saude", singletonSeconds: 30 });
 

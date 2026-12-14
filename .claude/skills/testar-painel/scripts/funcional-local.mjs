@@ -222,6 +222,40 @@ try {
   confere("ligado de novo, a direção volta a abrir o Financeiro", st === 200 && stF2 === 200, { st, stF2 });
   [st] = await A("PUT", "/api/modulos/nao-existe", { ativo: false });
   confere("módulo inexistente (404)", st === 404, st);
+
+  // ───── 10. Financeiro: visão geral e a receber ─────
+  etapa("Financeiro: visão geral e a receber");
+  const R = await conta("recepcao", "Rec Fin Skill");
+  [st] = await R.chama("GET", "/api/financeiro/visao");
+  confere("recepção não abre a visão geral (403)", st === 403, st);
+  [st] = await R.chama("POST", "/api/financeiro/visao/atualizar", {});
+  confere("recepção não pede a leitura do MedX (403)", st === 403, st);
+  const [stAt, at] = await D.chama("POST", "/api/financeiro/visao/atualizar", {});
+  confere("direção pede a leitura do MedX (Atualizar agora)", stAt === 200 && at?.ok === true, { stAt, at });
+  const [stC, vc] = await D.chama("GET", "/api/financeiro/visao?centro=clinica");
+  confere("visão da clínica responde", stC === 200 && vc?.blocos && Array.isArray(vc.mesAMes), { stC, vc });
+  if (stC === 200 && vc?.blocos) {
+    const b = vc.blocos;
+    confere("resultado = entradas − saídas", Math.abs(b.resultado.valor - (b.entradas.valor - b.saidas.valor)) < 0.01, b);
+    confere("12 meses: 11 fechados + o mês atual (parcial)", vc.mesAMes.length === 12 && vc.mesAMes.at(-1).parcial === true, vc.mesAMes.map((m) => m.mes));
+    confere("cada mês: resultado = entradas − saídas", vc.mesAMes.every((m) => Math.abs(m.resultado - (m.entradas - m.saidas)) < 0.01));
+    if (vc.medx) confere("com a leitura do MedX há receitas no ano", vc.mesAMes.some((m) => m.entradas > 0), vc.medx);
+    else aviso("sem leitura do MedX ainda: rode o worker ou foto-medx para conferir as receitas");
+  }
+  const [stS, vs] = await D.chama("GET", "/api/financeiro/visao?centro=socia");
+  confere("visão da sócia não mostra receitas da clínica", stS === 200 && vs.blocos.entradas.valor === 0 && vs.saude == null, { stS, entradas: vs?.blocos?.entradas, saude: vs?.saude });
+  const [stT, vt] = await D.chama("GET", "/api/financeiro/visao?centro=tudo");
+  confere("visão de tudo: saídas ≥ saídas da clínica", stT === 200 && vt.blocos.saidas.valor >= (vc?.blocos?.saidas.valor ?? 0) - 0.01, { tudo: vt?.blocos?.saidas, clinica: vc?.blocos?.saidas });
+  [st] = await D.chama("GET", "/api/financeiro/visao?centro=xyz");
+  confere("centro inválido é recusado (400)", st === 400, st);
+  const [stR, ar] = await D.chama("GET", "/api/financeiro/a-receber");
+  confere("a receber responde", stR === 200 && Array.isArray(ar?.ranking), { stR, ar });
+  if (ar?.aReceber) {
+    const somaFaixas = ar.aReceber.faixas.reduce((t, f) => t + f.valor, 0);
+    confere("as faixas de atraso somam o total vencido", Math.abs(somaFaixas - ar.aReceber.totalVencido) < 0.01, { somaFaixas, vencido: ar.aReceber.totalVencido });
+    const r = ar.ranking.map((x) => x.total);
+    confere("ranking em ordem do maior para o menor", r.every((v, i) => i === 0 || r[i - 1] >= v), r);
+  }
 } catch (e) {
   confere("o teste rodou até o fim", false, e.stack || String(e));
 } finally {

@@ -542,7 +542,7 @@ export function FechamentoEResumo({ pode }: { pode: (p: string) => boolean }) {
             )}
             {!r.podeEnviar && (
               <div className="aviso info" style={{ marginTop: 8 }}>
-                O envio usa o Microsoft 365 da caixa de cobranças, com a permissão Mail.Send no mesmo app. Até lá, a prévia mostra o que seria enviado.
+                O e-mail sai pela própria caixa de cobranças, seja Gmail ou Microsoft 365, assim que o acesso a ela estiver configurado com permissão de envio. Até lá, a prévia mostra o que seria enviado.
               </div>
             )}
             <div className="acoes-linha" style={{ marginTop: 8 }}>

@@ -14,6 +14,15 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-14-financeiro-visao",
+    data: "2026-12-14",
+    titulo: "Financeiro com visão geral para a direção",
+    tela: "/financeiro",
+    paraQue: "Ver numa tela só quanto entrou, quanto saiu, o que sobrou e para onde vai o caixa, sem abrir o MedX nem planilhas.",
+    comoFunciona:
+      "O Financeiro agora abre na Visão geral: entradas, saídas, lucro e margem do mês com a seta de alta ou baixa em relação ao mês passado, o gráfico dos últimos 12 meses, o caixa dos próximos 60 dias, os gastos por categoria comparados com a média, de onde veio o dinheiro e os indicadores de saúde. A nova aba A receber mostra quem está devendo e há quanto tempo, e os pacientes que mais pagaram. As outras partes ficaram nas abas Contas a pagar, Caixa, Relatórios e Ajustes, e o filtro Clínica, Sócia ou Tudo vale para todas. O resumo por e-mail para a direção também sai pelo Gmail.",
+  },
+  {
     id: "2026-12-14-previsao-numeros",
     data: "2026-12-14",
     titulo: "Números da previsão de caixa sempre dentro do bloco",

@@ -26,6 +26,7 @@ export const FILAS = {
   financeiroPayouts: "financeiro.payouts",
   financeiroFixas: "financeiro.fixas",
   financeiroResumo: "financeiro.resumo",
+  financeiroVisao: "financeiro.visao",
   saudeConectores: "sistema.saude-conectores",
   limpeza: "sistema.limpeza",
   falhas: "sistema.falhas",

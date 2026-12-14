@@ -1,0 +1,728 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { Ajuda } from "../ajuda/Ajuda";
+import { api, dataHora } from "../api";
+
+/** Visão geral do Financeiro (para o dono da clínica) e a aba "A receber". */
+
+export type Centro = "clinica" | "socia" | "tudo";
+
+interface InfoMedx {
+  geradoEm: string;
+  avisos: string[];
+  periodos: { receitas: string; aReceber: string; profissionais: string; procedimentos: string };
+}
+interface Comparacao {
+  valor: number | null;
+  anterior: number | null;
+  variacao: number | null;
+}
+interface Visao {
+  hoje: string;
+  centro: Centro;
+  medx: InfoMedx | null;
+  blocos: {
+    periodo: { mes: string; ateDia: number; comparadoCom: string; ateDiaComparado: number };
+    entradas: Comparacao;
+    saidas: Comparacao;
+    resultado: Comparacao;
+    margem: Comparacao;
+  };
+  mesAMes: { mes: string; rotulo: string; entradas: number; saidas: number; resultado: number; parcial: boolean }[];
+  categorias: { categoria: string; nome: string; atual: number; media: number; variacao: number | null; estourou: boolean }[];
+  origem: {
+    porTipo: { nome: string; total: number }[];
+    porConta: { nome: string; total: number }[];
+    porProfissional: { nome: string; total: number; faturas: number }[] | null;
+    porProcedimento: { nome: string; total: number; quantidade: number }[] | null;
+  } | null;
+  saude: {
+    base: string;
+    receitaMedia: number;
+    custoFixoMedio: number;
+    custoVariavelMedio: number;
+    contasFixasCadastradas: number;
+    pontoEquilibrio: number | null;
+    custoFixoPct: number | null;
+    insumosPct: number | null;
+    ticketMedio: number | null;
+    pacientesMes: number;
+    pacientesMesAnterior: number;
+  } | null;
+}
+interface Previsao {
+  hoje: string;
+  saldoAtual: { valor: number; data: string } | null;
+  serie: { dia: string; entradas: number; saidas: number; saldo: number }[];
+  em30: { entradas: number; saidas: number; saldoFinal: number };
+  menorSaldo: { dia: string; saldo: number };
+}
+
+// Paleta validada (contraste, daltonismo e separação) sobre o fundo dos cartões #fffdf9.
+const COR = { entradas: "#a87a35", saidas: "#5b4fa3", resultado: "#d0457a" };
+
+const reais = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
+const reaisCurto = (v: number) => {
+  const a = Math.abs(v);
+  const s = a >= 1_000_000 ? `${(a / 1_000_000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi` : a >= 1000 ? `${(a / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : a.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+  return `${v < 0 ? "−" : ""}R$ ${s}`;
+};
+const pct = (v: number | null | undefined, casas = 1) => (v == null ? "—" : `${v.toLocaleString("pt-BR", { maximumFractionDigits: casas })}%`);
+const dataBr = (d: string) => d.split("-").reverse().join("/");
+const NOMES_MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const nomeMes = (m: string) => NOMES_MES[Number(m.slice(5, 7)) - 1] ?? m;
+
+/** Linha "▲ 20% vs novembro": a cor diz se a mudança é boa ou ruim (despesa subindo é ruim). */
+function Variacao({ v, bomSubir, sufixo, comparado }: { v: number | null; bomSubir: boolean; sufixo?: string; comparado: string }) {
+  if (v == null) return <div className="variacao neutra">sem base para comparar com {comparado}</div>;
+  if (v === 0) return <div className="variacao neutra">= igual a {comparado}</div>;
+  const subiu = v > 0;
+  const bom = subiu === bomSubir;
+  return (
+    <div className={`variacao ${bom ? "boa" : "ruim"}`}>
+      <i className="seta" aria-hidden="true">{subiu ? "▲" : "▼"}</i>{" "}
+      {`${subiu ? "+" : "−"}${Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}${sufixo ?? "%"} vs ${comparado}`}{" "}
+      <span className="sr">({bom ? "melhor" : "pior"})</span>
+    </div>
+  );
+}
+
+function Rodape({ medx, children }: { medx: InfoMedx | null; children?: ReactNode }) {
+  const qc = useQueryClient();
+  const [aviso, setAviso] = useState<string | null>(null);
+  const atualizar = useMutation({
+    mutationFn: () => api("/api/financeiro/visao/atualizar", { corpo: {} }),
+    onSuccess: () => {
+      setAviso("Leitura do MedX iniciada. Leva de 1 a 3 minutos; a tela se atualiza sozinha.");
+      setTimeout(() => qc.invalidateQueries({ queryKey: ["fin-visao"] }), 90_000);
+      setTimeout(() => qc.invalidateQueries({ queryKey: ["fin-receber"] }), 90_000);
+    },
+    onError: (e) => setAviso((e as Error).message),
+  });
+  return (
+    <div className="mudo" style={{ fontSize: 12, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <span>{medx ? `Dados do MedX lidos em ${dataHora(medx.geradoEm)} (a leitura se repete a cada 3 horas).` : "Os dados do MedX ainda não foram lidos."}</span>
+      <button className="botao" onClick={() => atualizar.mutate()} disabled={atualizar.isPending}>
+        Atualizar agora
+      </button>
+      <Ajuda id="financeiro.visao.atualizar" />
+      {children}
+      {aviso && <span>{aviso}</span>}
+    </div>
+  );
+}
+
+export function VisaoGeral({ centro }: { centro: Centro }) {
+  const q = useQuery({ queryKey: ["fin-visao", centro], queryFn: () => api<Visao>(`/api/financeiro/visao?centro=${centro}`), refetchInterval: 5 * 60_000 });
+  const p = useQuery({ queryKey: ["fin-previsao"], queryFn: () => api<Previsao>("/api/financeiro/previsao") });
+  if (q.isLoading) return <div className="cartao"><div className="vazio">Montando a visão geral…</div></div>;
+  if (q.error) return <div className="aviso erro">{(q.error as Error).message}</div>;
+  const v = q.data!;
+  const b = v.blocos;
+  const comparado = `${nomeMes(b.periodo.comparadoCom)} até o dia ${b.periodo.ateDiaComparado}`;
+  return (
+    <>
+      {!v.medx && centro !== "socia" && (
+        <div className="aviso info" style={{ marginBottom: 12 }}>
+          As entradas vêm do MedX e ainda não foram lidas. Clique em "Atualizar agora" no fim da tela (leva de 1 a 3 minutos). Até lá, só as contas pagas aqui no painel aparecem nas saídas.
+        </div>
+      )}
+      {centro === "socia" && (
+        <div className="aviso info" style={{ marginBottom: 12 }}>
+          Visão da sócia: só as contas dela pagas aqui no painel. As entradas (pacientes) são da clínica e aparecem em "Clínica" ou "Tudo".
+        </div>
+      )}
+      {v.medx?.avisos.length ? <div className="aviso" style={{ marginBottom: 12 }}>{v.medx.avisos.join(" ")}</div> : null}
+
+      <div className="rotulo-secao">
+        {nomeMes(b.periodo.mes)} até o dia {b.periodo.ateDia}, comparado com o mesmo período de {nomeMes(b.periodo.comparadoCom)} <Ajuda id="financeiro.visao.blocos" />
+      </div>
+      <div className="kpis kpis-dinheiro">
+        <div className="kpi">
+          <Valor texto={reais(b.entradas.valor)} />
+          <span>entradas (recebido)</span>
+          <Variacao v={b.entradas.variacao} bomSubir comparado={comparado} />
+        </div>
+        <div className="kpi">
+          <Valor texto={reais(b.saidas.valor)} />
+          <span>saídas (pago)</span>
+          <Variacao v={b.saidas.variacao} bomSubir={false} comparado={comparado} />
+        </div>
+        <div className={`kpi ${(b.resultado.valor ?? 0) < 0 ? "destaque" : ""}`}>
+          <Valor texto={reais(b.resultado.valor)} />
+          <span>resultado (lucro)</span>
+          <Variacao v={b.resultado.variacao} bomSubir comparado={comparado} />
+        </div>
+        <div className="kpi">
+          <Valor texto={pct(b.margem.valor)} />
+          <span>margem (lucro ÷ entradas)</span>
+          <Variacao v={b.margem.variacao} bomSubir sufixo=" ponto(s)" comparado={comparado} />
+        </div>
+        <div className={`kpi ${p.data && p.data.em30.saldoFinal < 0 ? "destaque" : ""}`}>
+          <Valor texto={p.data ? reais(p.data.saldoAtual ? p.data.em30.saldoFinal : p.data.em30.entradas - p.data.em30.saidas) : "…"} />
+          <span>{!p.data || p.data.saldoAtual ? "saldo previsto em 30 dias" : "resultado previsto em 30 dias"}</span>
+          <div className="variacao neutra">{!p.data ? "calculando…" : p.data.saldoAtual ? `a partir do saldo de ${dataBr(p.data.saldoAtual.data)}` : "informe o saldo na aba Caixa"}</div>
+        </div>
+      </div>
+
+      <div className="cartao" style={{ marginBottom: 16 }}>
+        <h2>
+          Entradas × saídas, mês a mês <Ajuda id="financeiro.visao.meses" />
+        </h2>
+        <GraficoMeses dados={v.mesAMes} ateDia={b.periodo.ateDia} />
+      </div>
+
+      <div className="cartao" style={{ marginBottom: 16 }}>
+        <h2>
+          Caixa nos próximos 60 dias <Ajuda id="financeiro.visao.caixa" />
+        </h2>
+        {centro !== "clinica" && <div className="mudo" style={{ fontSize: 13, marginBottom: 6 }}>A curva é sempre da conta da clínica.</div>}
+        {p.isLoading ? <div className="vazio">Calculando…</div> : p.data ? <CurvaCaixa p={p.data} /> : <div className="vazio">Previsão indisponível agora.</div>}
+      </div>
+
+      <div className="grade g-2" style={{ marginBottom: 16 }}>
+        <div className="cartao">
+          <h2>
+            Para onde foi o dinheiro <Ajuda id="financeiro.visao.categorias" />
+          </h2>
+          <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>
+            {nomeMes(b.periodo.mes)} (pago e a vencer no mês) × a média dos 3 meses anteriores. A marca escura na barra é a média.
+          </div>
+          <Categorias itens={v.categorias} />
+        </div>
+        <div className="cartao">
+          <h2>
+            De onde veio o dinheiro <Ajuda id="financeiro.visao.origem" />
+          </h2>
+          {!v.origem ? (
+            <div className="vazio">{centro === "socia" ? "A sócia não tem entradas de pacientes." : "Aparece depois da primeira leitura do MedX."}</div>
+          ) : (
+            <Origem o={v.origem} periodos={v.medx?.periodos} />
+          )}
+        </div>
+      </div>
+
+      {v.saude && (
+        <div className="cartao" style={{ marginBottom: 16 }}>
+          <h2>
+            Saúde financeira <Ajuda id="financeiro.visao.saude" />
+          </h2>
+          <div className="mudo" style={{ fontSize: 13, marginBottom: 10 }}>Base: a média de {v.saude.base} (os 3 últimos meses completos).</div>
+          <Saude s={v.saude} />
+        </div>
+      )}
+      <Rodape medx={v.medx} />
+    </>
+  );
+}
+
+/** Mesmo componente do valor em reais da previsão: a letra diminui para caber no bloco. */
+function Valor({ texto }: { texto: string }) {
+  return <b style={{ whiteSpace: "nowrap", ["--digitos" as string]: Math.max(texto.length, 9) }}>{texto}</b>;
+}
+
+// ───────────── gráficos ─────────────
+
+/** Escala "bonita" para o eixo: 0 e mais 3 ou 4 marcas redondas. */
+function marcas(min: number, max: number) {
+  const alcance = Math.max(max - Math.min(min, 0), 1);
+  const bruto = alcance / 4;
+  const pot = 10 ** Math.floor(Math.log10(bruto));
+  const passo = [1, 2, 2.5, 5, 10].map((m) => m * pot).find((x) => x >= bruto)!;
+  const ini = Math.floor(Math.min(min, 0) / passo) * passo;
+  const fim = Math.ceil(Math.max(max, 0) / passo) * passo;
+  const out: number[] = [];
+  for (let x = ini; x <= fim + passo / 2; x += passo) out.push(Math.round(x));
+  return out;
+}
+
+function Dica({ x, y, largura, children }: { x: number; y: number; largura: number; children: ReactNode }) {
+  const esquerda = x > largura * 0.6;
+  return (
+    <div className="dica-grafico" style={{ left: `${(x / largura) * 100}%`, top: y, transform: esquerda ? "translate(calc(-100% - 12px), 0)" : "translate(12px, 0)" }}>
+      {children}
+    </div>
+  );
+}
+
+function Legenda({ itens }: { itens: { cor: string; nome: string; linha?: boolean }[] }) {
+  return (
+    <div className="legenda-grafico">
+      {itens.map((i) => (
+        <span key={i.nome}>
+          <i className={i.linha ? "linha" : ""} style={{ background: i.cor }} />
+          {i.nome}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function GraficoMeses({ dados, ateDia }: { dados: Visao["mesAMes"]; ateDia: number }) {
+  const [foco, setFoco] = useState<number | null>(null);
+  const [tabela, setTabela] = useState(false);
+  const L = 960;
+  const A = 300;
+  const m = { e: 64, d: 12, t: 12, b: 34 };
+  const valores = dados.flatMap((d) => [d.entradas, d.saidas, d.resultado]);
+  const ticks = marcas(Math.min(...valores, 0), Math.max(...valores, 1));
+  const lo = ticks[0]!;
+  const hi = ticks[ticks.length - 1]!;
+  const y = (v: number) => m.t + ((hi - v) / (hi - lo || 1)) * (A - m.t - m.b);
+  const passo = (L - m.e - m.d) / dados.length;
+  const barra = Math.min(22, (passo - 14) / 2);
+  const cx = (i: number) => m.e + passo * i + passo / 2;
+  const caminho = (r: (d: Visao["mesAMes"][number]) => number) => dados.map((d, i) => `${i ? "L" : "M"}${cx(i)},${y(r(d))}`).join(" ");
+  const ret = (x: number, v: number, cor: string, opac: number) => {
+    const y0 = y(0);
+    const y1 = y(v);
+    const h = Math.abs(y1 - y0);
+    if (h < 0.5) return null;
+    const topo = Math.min(y0, y1);
+    const raio = Math.min(4, h);
+    // Cantos arredondados só na ponta do dado (longe da linha do zero).
+    const d = v >= 0
+      ? `M${x},${y0} V${topo + raio} Q${x},${topo} ${x + raio},${topo} H${x + barra - raio} Q${x + barra},${topo} ${x + barra},${topo + raio} V${y0} Z`
+      : `M${x},${y0} V${y1 - raio} Q${x},${y1} ${x + raio},${y1} H${x + barra - raio} Q${x + barra},${y1} ${x + barra},${y1 - raio} V${y0} Z`;
+    return <path d={d} fill={cor} opacity={opac} />;
+  };
+  if (!dados.some((d) => d.entradas || d.saidas)) return <div className="vazio">Ainda não há entradas nem saídas registradas nos últimos 12 meses.</div>;
+  return (
+    <>
+      <Legenda itens={[{ cor: COR.entradas, nome: "Entradas" }, { cor: COR.saidas, nome: "Saídas" }, { cor: COR.resultado, nome: "Resultado (entradas − saídas)", linha: true }]} />
+      <div className="grafico" onMouseLeave={() => setFoco(null)}>
+        <svg viewBox={`0 0 ${L} ${A}`} role="img" aria-label="Entradas, saídas e resultado de cada mês nos últimos 12 meses">
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={m.e} x2={L - m.d} y1={y(t)} y2={y(t)} className={t === 0 ? "eixo-zero" : "grade-linha"} />
+              <text x={m.e - 8} y={y(t) + 4} textAnchor="end" className="rotulo-eixo">
+                {reaisCurto(t)}
+              </text>
+            </g>
+          ))}
+          {dados.map((d, i) => (
+            <g key={d.mes}>
+              {foco === i && <rect x={m.e + passo * i + 2} y={m.t} width={passo - 4} height={A - m.t - m.b} className="faixa-foco" rx={6} />}
+              {ret(cx(i) - barra - 1, d.entradas, COR.entradas, d.parcial ? 0.55 : 1)}
+              {ret(cx(i) + 1, d.saidas, COR.saidas, d.parcial ? 0.55 : 1)}
+              <text x={cx(i)} y={A - 12} textAnchor="middle" className="rotulo-eixo">
+                {d.rotulo}
+                {d.parcial ? "*" : ""}
+              </text>
+            </g>
+          ))}
+          <path d={caminho((d) => d.resultado)} fill="none" stroke={COR.resultado} strokeWidth={2} />
+          {dados.map((d, i) => (
+            <circle key={d.mes} cx={cx(i)} cy={y(d.resultado)} r={foco === i ? 5.5 : 4} fill={COR.resultado} stroke="#fffdf9" strokeWidth={2} />
+          ))}
+          {dados.map((d, i) => (
+            <rect key={d.mes} x={m.e + passo * i} y={0} width={passo} height={A} fill="transparent" onMouseEnter={() => setFoco(i)} onClick={() => setFoco(i)} />
+          ))}
+        </svg>
+        {foco != null && (
+          <Dica x={cx(foco)} y={20} largura={L}>
+            <b>
+              {nomeMes(dados[foco]!.mes)} {dados[foco]!.mes.slice(0, 4)}
+              {dados[foco]!.parcial ? ` (até o dia ${ateDia})` : ""}
+            </b>
+            <div><i style={{ background: COR.entradas }} />Entradas <b>{reais(dados[foco]!.entradas)}</b></div>
+            <div><i style={{ background: COR.saidas }} />Saídas <b>{reais(dados[foco]!.saidas)}</b></div>
+            <div><i className="linha" style={{ background: COR.resultado }} />Resultado <b>{reais(dados[foco]!.resultado)}</b></div>
+          </Dica>
+        )}
+      </div>
+      <div className="mudo" style={{ fontSize: 12, display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+        <span>* mês atual, até o dia {ateDia} (barras mais claras). Passe o mouse (ou toque) num mês para ver os valores.</span>
+        <button className="link-botao" onClick={() => setTabela(!tabela)}>{tabela ? "Esconder tabela" : "Ver em tabela"}</button>
+      </div>
+      {tabela && (
+        <div className="rolagem" style={{ marginTop: 8 }}>
+          <table className="tabela">
+            <thead>
+              <tr><th>Mês</th><th className="num">Entradas</th><th className="num">Saídas</th><th className="num">Resultado</th><th className="num">Margem</th></tr>
+            </thead>
+            <tbody>
+              {dados.map((d) => (
+                <tr key={d.mes}>
+                  <td>{d.rotulo}{d.parcial ? ` (até o dia ${ateDia})` : ""}</td>
+                  <td className="num">{reais(d.entradas)}</td>
+                  <td className="num">{reais(d.saidas)}</td>
+                  <td className={`num ${d.resultado < 0 ? "texto-vermelho" : ""}`}>{reais(d.resultado)}</td>
+                  <td className="num">{d.entradas ? pct((d.resultado / d.entradas) * 100) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
+function CurvaCaixa({ p }: { p: Previsao }) {
+  const [foco, setFoco] = useState<number | null>(null);
+  const L = 960;
+  const A = 240;
+  const m = { e: 64, d: 12, t: 14, b: 30 };
+  const s = p.serie;
+  if (!s.length) return <div className="vazio">Sem dados.</div>;
+  const ticks = marcas(Math.min(...s.map((d) => d.saldo), 0), Math.max(...s.map((d) => d.saldo), 1));
+  const lo = ticks[0]!;
+  const hi = ticks[ticks.length - 1]!;
+  const y = (v: number) => m.t + ((hi - v) / (hi - lo || 1)) * (A - m.t - m.b);
+  const x = (i: number) => m.e + (i / Math.max(s.length - 1, 1)) * (L - m.e - m.d);
+  const linha = s.map((d, i) => `${i ? "L" : "M"}${x(i)},${y(d.saldo)}`).join(" ");
+  const area = `${linha} L${x(s.length - 1)},${y(0)} L${x(0)},${y(0)} Z`;
+  const menor = s.findIndex((d) => d.dia === p.menorSaldo.dia);
+  const negativo = lo < 0;
+  const marcasX = s.map((d, i) => ({ d, i })).filter(({ i }) => i % 7 === 0);
+  return (
+    <>
+      <div className="mudo" style={{ fontSize: 13, marginBottom: 4 }}>
+        {p.saldoAtual ? `Saldo dia a dia, a partir de ${reais(p.saldoAtual.valor)} informado em ${dataBr(p.saldoAtual.data)}.` : "Sem o saldo em conta, a linha parte de zero e mostra só o acumulado de entradas menos saídas."}{" "}
+        Menor ponto: <b className={p.menorSaldo.saldo < 0 ? "texto-vermelho" : ""}>{reais(p.menorSaldo.saldo)}</b> em {dataBr(p.menorSaldo.dia)}.
+      </div>
+      <div className="grafico" onMouseLeave={() => setFoco(null)}>
+        <svg viewBox={`0 0 ${L} ${A}`} role="img" aria-label="Saldo previsto do caixa dia a dia nos próximos 60 dias">
+          {negativo && <rect x={m.e} y={y(0)} width={L - m.e - m.d} height={y(lo) - y(0)} className="zona-negativa" />}
+          {negativo && (
+            <text x={L - m.d - 6} y={y(0) + 16} textAnchor="end" className="rotulo-negativo">
+              ⚠ abaixo de zero: falta dinheiro
+            </text>
+          )}
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={m.e} x2={L - m.d} y1={y(t)} y2={y(t)} className={t === 0 ? "eixo-zero" : "grade-linha"} />
+              <text x={m.e - 8} y={y(t) + 4} textAnchor="end" className="rotulo-eixo">
+                {reaisCurto(t)}
+              </text>
+            </g>
+          ))}
+          {marcasX.map(({ d, i }) => (
+            <text key={d.dia} x={x(i)} y={A - 10} textAnchor="middle" className="rotulo-eixo">
+              {dataBr(d.dia).slice(0, 5)}
+            </text>
+          ))}
+          <path d={area} fill={COR.entradas} opacity={0.12} />
+          <path d={linha} fill="none" stroke={COR.entradas} strokeWidth={2} />
+          {menor >= 0 && (
+            <g>
+              <circle cx={x(menor)} cy={y(s[menor]!.saldo)} r={5} fill={COR.entradas} stroke="#fffdf9" strokeWidth={2} />
+              <text x={x(menor)} y={y(s[menor]!.saldo) - 10} textAnchor={menor > s.length * 0.7 ? "end" : "middle"} className="rotulo-dado">
+                menor: {reaisCurto(s[menor]!.saldo)}
+              </text>
+            </g>
+          )}
+          {foco != null && (
+            <g>
+              <line x1={x(foco)} x2={x(foco)} y1={m.t} y2={A - m.b} className="mira" />
+              <circle cx={x(foco)} cy={y(s[foco]!.saldo)} r={5} fill={COR.entradas} stroke="#fffdf9" strokeWidth={2} />
+            </g>
+          )}
+          <rect
+            x={m.e}
+            y={0}
+            width={L - m.e - m.d}
+            height={A}
+            fill="transparent"
+            onMouseMove={(e) => {
+              const r = (e.currentTarget.ownerSVGElement ?? e.currentTarget).getBoundingClientRect();
+              const px = ((e.clientX - r.left) / r.width) * L;
+              setFoco(Math.max(0, Math.min(s.length - 1, Math.round(((px - m.e) / (L - m.e - m.d)) * (s.length - 1)))));
+            }}
+          />
+        </svg>
+        {foco != null && (
+          <Dica x={x(foco)} y={20} largura={L}>
+            <b>{dataBr(s[foco]!.dia)}</b>
+            <div>Entradas <b>{reais(s[foco]!.entradas)}</b></div>
+            <div>Saídas <b>{reais(s[foco]!.saidas)}</b></div>
+            <div>Saldo <b className={s[foco]!.saldo < 0 ? "texto-vermelho" : ""}>{reais(s[foco]!.saldo)}</b></div>
+          </Dica>
+        )}
+      </div>
+      <div className="mudo" style={{ fontSize: 12 }}>A tabela por semana e o saldo em conta ficam na aba Caixa.</div>
+    </>
+  );
+}
+
+function Categorias({ itens }: { itens: Visao["categorias"] }) {
+  if (!itens.length) return <div className="vazio">Nenhuma despesa nos últimos meses.</div>;
+  const max = Math.max(...itens.flatMap((i) => [i.atual, i.media]), 1);
+  return (
+    <div className="barras-h">
+      {itens.map((i) => (
+        <div key={i.categoria} className="barra-h" title={`${i.nome}: ${reais(i.atual)} este mês · média ${reais(i.media)}`}>
+          <div className="barra-h-topo">
+            <span>{i.nome}</span>
+            <b>{reais(i.atual)}</b>
+          </div>
+          <div className="barra-h-trilho">
+            <div className="barra-h-valor" style={{ width: `${(i.atual / max) * 100}%`, background: COR.entradas }} />
+            {i.media > 0 && <div className="barra-h-media" style={{ left: `${(i.media / max) * 100}%` }} />}
+          </div>
+          <div className="barra-h-pe">
+            <span>média {reais(i.media)}</span>
+            {i.variacao == null ? (
+              <span className="variacao neutra">novo este mês</span>
+            ) : (
+              <span className={`variacao ${i.estourou ? "ruim" : i.variacao < 0 ? "boa" : "neutra"}`}>
+                <i className="seta" aria-hidden="true">{i.variacao > 0 ? "▲" : i.variacao < 0 ? "▼" : "="}</i> {i.variacao > 0 ? "+" : ""}
+                {i.variacao.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}% {i.estourou ? "· acima do normal" : ""}
+              </span>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ListaBarras({ itens, max = 8, extra }: { itens: { nome: string; total: number }[]; max?: number; extra?: (i: { nome: string; total: number }) => string }) {
+  if (!itens.length) return <div className="mudo" style={{ fontSize: 13 }}>Sem dados no período.</div>;
+  const mostrar = itens.slice(0, max);
+  const resto = itens.slice(max).reduce((s, i) => s + i.total, 0);
+  const lista = resto > 0 ? [...mostrar, { nome: `Outros (${itens.length - max})`, total: resto }] : mostrar;
+  const topo = Math.max(...lista.map((i) => i.total), 1);
+  const soma = itens.reduce((s, i) => s + i.total, 0);
+  return (
+    <div className="barras-h compacta">
+      {lista.map((i) => (
+        <div key={i.nome} className="barra-h">
+          <div className="barra-h-topo">
+            <span>{i.nome}</span>
+            <b>
+              {reais(i.total)} <span className="mudo" style={{ fontWeight: 400 }}>· {pct((i.total / (soma || 1)) * 100, 0)}{extra ? ` · ${extra(i)}` : ""}</span>
+            </b>
+          </div>
+          <div className="barra-h-trilho">
+            <div className="barra-h-valor" style={{ width: `${(i.total / topo) * 100}%`, background: COR.entradas }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Origem({ o, periodos }: { o: NonNullable<Visao["origem"]>; periodos?: InfoMedx["periodos"] }) {
+  const [aba, setAba] = useState<"tipo" | "conta" | "profissional" | "procedimento">("tipo");
+  const abas = [
+    ["tipo", "Tipo de receita"],
+    ["conta", "Por onde entrou"],
+    ["profissional", "Profissional"],
+    ["procedimento", "Procedimento"],
+  ] as const;
+  return (
+    <>
+      <div className="chips" style={{ marginBottom: 8 }}>
+        {abas.map(([k, r]) => (
+          <button key={k} className={`chip ${aba === k ? "ativo" : ""}`} onClick={() => setAba(k)}>
+            {r}
+          </button>
+        ))}
+      </div>
+      {aba === "tipo" && (
+        <>
+          <div className="mudo" style={{ fontSize: 12, marginBottom: 6 }}>Recebido nos 3 últimos meses e no mês atual, pelo tipo lançado no MedX.</div>
+          <ListaBarras itens={o.porTipo} />
+        </>
+      )}
+      {aba === "conta" && (
+        <>
+          <div className="mudo" style={{ fontSize: 12, marginBottom: 6 }}>Em que conta o dinheiro entrou (Mercado Pago, banco, caixa…), nos 3 últimos meses e no mês atual. A API do MedX não informa a forma de pagamento (Pix, cartão, dinheiro); a conta de entrada é o mais próximo disso.</div>
+          <ListaBarras itens={o.porConta} />
+        </>
+      )}
+      {aba === "profissional" &&
+        (o.porProfissional ? (
+          <>
+            <div className="mudo" style={{ fontSize: 12, marginBottom: 6 }}>Valor das {periodos?.profissionais ?? "faturas recentes"}, por profissional.</div>
+            <ListaBarras itens={o.porProfissional} extra={(i) => `${(i as unknown as { faturas: number }).faturas} fatura(s)`} />
+          </>
+        ) : (
+          <div className="mudo">As faturas do MedX não foram lidas.</div>
+        ))}
+      {aba === "procedimento" &&
+        (o.porProcedimento ? (
+          <>
+            <div className="mudo" style={{ fontSize: 12, marginBottom: 6 }}>Os que mais faturaram nos {periodos?.procedimentos ?? "itens das faturas recentes"}.</div>
+            <ListaBarras itens={o.porProcedimento} max={10} extra={(i) => `${(i as unknown as { quantidade: number }).quantidade} vendido(s)`} />
+          </>
+        ) : (
+          <div className="mudo">As faturas do MedX não foram lidas.</div>
+        ))}
+    </>
+  );
+}
+
+function Indicador({ valor, titulo, explica, alerta }: { valor: string; titulo: string; explica: string; alerta?: string | null }) {
+  return (
+    <div className="indicador">
+      <b>{valor}</b>
+      <span>{titulo}</span>
+      {alerta && <div className="variacao ruim"><i className="seta" aria-hidden="true">⚠</i> {alerta}</div>}
+      <details>
+        <summary>como foi calculado</summary>
+        <p>{explica}</p>
+      </details>
+    </div>
+  );
+}
+
+function Saude({ s }: { s: NonNullable<Visao["saude"]> }) {
+  const folga = s.pontoEquilibrio != null ? s.receitaMedia - s.pontoEquilibrio : null;
+  return (
+    <div className="indicadores">
+      <Indicador
+        valor={reais(s.pontoEquilibrio)}
+        titulo="ponto de equilíbrio por mês"
+        alerta={folga != null && folga < 0 ? `a receita média está ${reais(-folga)} abaixo` : null}
+        explica={`Quanto a clínica precisa receber por mês para pagar todas as despesas sem lucro nem prejuízo. Conta: custo fixo médio (${reais(s.custoFixoMedio)}) ÷ (1 − custo variável ÷ receita). Custo variável = insumos, impostos e tarifas (${reais(s.custoVariavelMedio)} por mês); o resto é custo fixo. Receita média: ${reais(s.receitaMedia)}.`}
+      />
+      <Indicador
+        valor={pct(s.custoFixoPct)}
+        titulo="custo fixo ÷ receita"
+        alerta={s.custoFixoPct != null && s.custoFixoPct > 70 ? "custo fixo alto para a receita" : null}
+        explica={`Quanto da receita vai só para os custos fixos (aluguel, pessoal, contador, sistemas…). Custo fixo médio ${reais(s.custoFixoMedio)} ÷ receita média ${reais(s.receitaMedia)}. As contas fixas cadastradas no painel somam ${reais(s.contasFixasCadastradas)} por mês.`}
+      />
+      <Indicador
+        valor={pct(s.insumosPct)}
+        titulo="insumos ÷ receita"
+        explica="Quanto da receita foi gasto com insumos, medicamentos e materiais (categoria Insumos) nos 3 meses da base. Se subir de um mês para o outro sem a receita subir junto, vale olhar compras e perdas no estoque."
+      />
+      <Indicador
+        valor={reais(s.ticketMedio)}
+        titulo="ticket médio por paciente"
+        explica="Receita dos 3 meses ÷ número de pacientes que pagaram em cada mês (somados). É quanto, em média, cada paciente deixou na clínica por mês."
+      />
+      <Indicador
+        valor={String(s.pacientesMes)}
+        titulo="pacientes que pagaram neste mês"
+        explica={`Pacientes diferentes com pelo menos um pagamento registrado no MedX neste mês, até hoje. No mês passado inteiro foram ${s.pacientesMesAnterior}.`}
+      />
+    </div>
+  );
+}
+
+// ───────────── aba A receber ─────────────
+
+interface DadosReceber {
+  medx: InfoMedx | null;
+  aReceber: {
+    totalVencido: number;
+    aVencer30: number;
+    faixas: { faixa: string; valor: number; pacientes: number }[];
+    devedores: { id: number | null; nome: string; valor: number; parcelas: number; maisAntigo: string; dias: number }[];
+  } | null;
+  ranking: { id: number; nome: string; total: number; pagamentos: number; ultimo: string }[];
+}
+
+export function AReceber() {
+  const q = useQuery({ queryKey: ["fin-receber"], queryFn: () => api<DadosReceber>("/api/financeiro/a-receber"), refetchInterval: 5 * 60_000 });
+  if (q.isLoading) return <div className="cartao"><div className="vazio">Carregando…</div></div>;
+  if (q.error) return <div className="aviso erro">{(q.error as Error).message}</div>;
+  const d = q.data!;
+  const r = d.aReceber;
+  const maxFaixa = Math.max(...(r?.faixas.map((f) => f.valor) ?? [1]), 1);
+  return (
+    <>
+      {!d.medx && <div className="aviso info" style={{ marginBottom: 12 }}>Os dados vêm do MedX e ainda não foram lidos. Clique em "Atualizar agora" no fim da tela.</div>}
+      {d.medx?.avisos.length ? <div className="aviso" style={{ marginBottom: 12 }}>{d.medx.avisos.join(" ")}</div> : null}
+      {r && (
+        <>
+          <div className="kpis kpis-dinheiro">
+            <div className={`kpi ${r.totalVencido ? "destaque" : ""}`}>
+              <Valor texto={reais(r.totalVencido)} />
+              <span>vencido e não recebido <Ajuda id="financeiro.receber.vencido" /></span>
+            </div>
+            <div className="kpi">
+              <Valor texto={reais(r.aVencer30)} />
+              <span>a receber nos próximos 30 dias</span>
+            </div>
+            <div className="kpi">
+              <Valor texto={String(r.devedores.length)} />
+              <span>pacientes com parcela vencida</span>
+            </div>
+          </div>
+          <div className="grade g-2" style={{ marginBottom: 16 }}>
+            <div className="cartao">
+              <h2>
+                Há quanto tempo está vencido <Ajuda id="financeiro.receber.faixas" />
+              </h2>
+              <div className="barras-h">
+                {r.faixas.map((f) => (
+                  <div className="barra-h" key={f.faixa}>
+                    <div className="barra-h-topo">
+                      <span>{f.faixa}</span>
+                      <b>
+                        {reais(f.valor)} <span className="mudo" style={{ fontWeight: 400 }}>· {f.pacientes} paciente(s)</span>
+                      </b>
+                    </div>
+                    <div className="barra-h-trilho">
+                      <div className="barra-h-valor" style={{ width: `${(f.valor / maxFaixa) * 100}%`, background: COR.saidas }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="mudo" style={{ fontSize: 12, marginTop: 8 }}>Quanto mais antigo, mais difícil de receber: comece a cobrança pelas faixas de baixo.</div>
+            </div>
+            <div className="cartao">
+              <h2>
+                Quem deve <Ajuda id="financeiro.receber.devedores" />
+              </h2>
+              {r.devedores.length === 0 ? (
+                <div className="vazio">Nenhuma parcela vencida. 🎉</div>
+              ) : (
+                <div className="rolagem" style={{ maxHeight: 360 }}>
+                  <table className="tabela">
+                    <thead>
+                      <tr><th>Paciente</th><th className="num">Valor</th><th className="num">Parcelas</th><th>Venceu em</th></tr>
+                    </thead>
+                    <tbody>
+                      {r.devedores.map((x) => (
+                        <tr key={`${x.id}-${x.nome}`}>
+                          <td>{x.nome}</td>
+                          <td className="num">{reais(x.valor)}</td>
+                          <td className="num">{x.parcelas}</td>
+                          <td className={x.dias > 60 ? "texto-vermelho" : ""}>{dataBr(x.maisAntigo)} · há {x.dias} dias</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+      <div className="cartao" style={{ marginBottom: 16 }}>
+        <h2>
+          Pacientes que mais pagaram nos últimos 12 meses <Ajuda id="financeiro.receber.ranking" />
+        </h2>
+        {d.ranking.length === 0 ? (
+          <div className="vazio">Aparece depois da primeira leitura do MedX.</div>
+        ) : (
+          <div className="rolagem">
+            <table className="tabela">
+              <thead>
+                <tr><th className="num">#</th><th>Paciente</th><th className="num">Total pago</th><th className="num">Pagamentos</th><th>Último pagamento</th></tr>
+              </thead>
+              <tbody>
+                {d.ranking.map((x, i) => (
+                  <tr key={x.id}>
+                    <td className="num">{i + 1}</td>
+                    <td>{x.nome}</td>
+                    <td className="num">{reais(x.total)}</td>
+                    <td className="num">{x.pagamentos}</td>
+                    <td>{dataBr(x.ultimo)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      <Rodape medx={d.medx} />
+    </>
+  );
+}
