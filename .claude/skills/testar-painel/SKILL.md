@@ -54,7 +54,7 @@ node .claude/skills/testar-painel/scripts/funcional-local.mjs
 Senha sugerida, ver, redefinir (escolhida e aleatória), troca obrigatória no 1º acesso, bloqueio após 5 erros,
 novidades vistas por conta, o que a direção não pode (senha, 2FA, demonstração, Meus registros), contas admin
 iguais e trava do último admin, ordem da lista de usuários, auditoria (admin escondido, filtro, busca, Meus
-registros, banco recusando apagar/alterar/esvaziar), módulos (só admin liga e desliga; desligado some do menu, a API recusa e a fila do Início esconde), barra da IA (soma exata, estimativa, tabela por tarefa).
+registros, banco recusando apagar/alterar/esvaziar), módulos (só admin liga e desliga; desligado fica no menu como "em atualização", a API recusa e a fila do Início esconde), barra da IA (soma exata, estimativa, tabela por tarefa).
 Limpa tudo no fim (contas `@teste.local` e chamadas de IA `erro='teste-skill'`).
 
 ### 5. Telas (local e produção)

@@ -30,7 +30,7 @@ export function Modulos() {
   });
   const alternar = (m: Modulo) => {
     const pergunta = m.ativo
-      ? `Desligar o módulo "${m.titulo}"?\n\nEle some do menu da equipe, as rotinas automáticas dele param e os itens dele saem da fila do Início. Nada é apagado: ao ligar de novo, tudo volta como estava.`
+      ? `Desligar o módulo "${m.titulo}"?\n\nA equipe passa a ver a tela como "em atualização", as rotinas automáticas dele param e os itens dele saem da fila do Início. Nada é apagado: ao ligar de novo, tudo volta como estava.`
       : `Ligar o módulo "${m.titulo}"?\n\nEle aparece no menu de quem tem acesso e as rotinas automáticas dele voltam a rodar.`;
     if (confirm(pergunta)) mudar.mutate({ chave: m.chave, ativo: !m.ativo });
   };

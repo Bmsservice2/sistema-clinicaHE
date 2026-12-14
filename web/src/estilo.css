@@ -588,4 +588,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--ouro); curso
 .interruptor { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .interruptor input { width: 18px; height: 18px; accent-color: #6f8a2a; cursor: pointer; }
 .nav-item.desligado span { opacity: 0.55; text-decoration: line-through; }
+.nav-item.atualizando span { opacity: 0.6; }
+.nav-atualizando { margin-left: auto; display: inline-flex; opacity: 0.7; }
 .nav-desligado { font-style: normal; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.7; margin-left: auto; }

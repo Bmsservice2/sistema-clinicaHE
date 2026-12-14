@@ -443,9 +443,9 @@ export const sistema = {
     titulo: "Ligar e desligar",
     paraQue: "Mostra o que acontece com cada módulo quando ele fica desligado.",
     comoUsar: [
-      "Desligado: a tela some do menu de toda a equipe e quem tentar abrir vê o aviso de módulo desligado.",
+      "Desligado: a tela continua no menu da equipe, com o ícone de atualização, e abre só um aviso de que está em atualização.",
       "Desligado: o que roda sozinho (coluna \"O que roda sozinho\") para, e os itens dele saem da fila do Início.",
-      "A conta admin BMS continua vendo a tela, riscada no menu, para testar antes de ligar.",
+      "A conta admin BMS continua vendo a tela de verdade, riscada no menu, para testar antes de ligar.",
       "Ligado: tudo volta a funcionar na hora para quem tem acesso pelo perfil.",
     ],
     dica: "A coluna \"Última mudança\" mostra quando e quem mudou. A auditoria guarda o histórico completo.",

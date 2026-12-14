@@ -203,7 +203,7 @@ try {
   const [stF, rF] = await D.chama("GET", "/api/financeiro");
   confere("com o módulo desligado, a API do Financeiro recusa a direção (403 modulo_desligado)", stF === 403 && rF?.codigo === "modulo_desligado", { stF, rF });
   const [, euD2] = await D.chama("GET", "/api/auth/eu");
-  confere("o Financeiro some do menu da direção", !euD2.telas.some((t) => t.chave === "financeiro"), euD2.telas.map((t) => t.chave));
+  confere("o Financeiro fica no menu da direção, marcado (tela \"Em atualização\")", euD2.telas.some((t) => t.chave === "financeiro" && t.desligada === true), euD2.telas.map((t) => t.chave));
   const [, euA2] = await A("GET", "/api/auth/eu");
   confere("o admin ainda vê o Financeiro, marcado como desligado", euA2.telas.some((t) => t.chave === "financeiro" && t.desligada === true));
   [st] = await A("GET", "/api/financeiro");

@@ -17,9 +17,9 @@ export const NOVIDADES: Novidade[] = [
     id: "2026-12-14-modulos",
     data: "2026-12-14",
     titulo: "Telas entram em operação aos poucos",
-    paraQue: "Deixar no menu só o que a clínica já usa de verdade, começando pelo Financeiro.",
+    paraQue: "Deixar em uso só o que a clínica já usa de verdade, começando pelo Financeiro.",
     comoFunciona:
-      "A BMS agora liga cada parte do painel quando ela entra em operação. Uma tela que ainda não começou não aparece no seu menu e o que ela faz sozinha fica parado. Se faltar alguma tela que você usa, fale com a BMS.",
+      "A BMS agora liga cada parte do painel quando ela entra em operação. Uma tela que ainda não começou aparece no menu com o ícone de atualização e, ao abrir, mostra só o aviso “em atualização”; o que ela faz sozinha fica parado. Se precisar de alguma dessas telas, fale com a BMS.",
   },
   {
     id: "2026-12-11-uso-ia-porcentagem",

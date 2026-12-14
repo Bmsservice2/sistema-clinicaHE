@@ -70,6 +70,15 @@ export const geral = {
     dica: "Em cima, à direita, aparece há quanto tempo o painel leu o MedX pela última vez.",
   },
   // ── Topo e menu ──
+  "geral.em-atualizacao": {
+    titulo: "Em atualização",
+    paraQue: "Avisa que esta parte do painel está sendo preparada e ainda não está em uso na clínica.",
+    comoUsar: [
+      "Use as outras telas do menu normalmente.",
+      "Volte a esta tela mais tarde: quando a atualização terminar, ela abre sozinha com o conteúdo.",
+    ],
+    dica: "Nada foi perdido. Se precisar desta tela com urgência, fale com a BMS.",
+  },
   "geral.busca": {
     titulo: "Buscar conversa",
     paraQue: "Encontra rápido a conversa de um paciente no WhatsApp, sem precisar procurar na lista.",

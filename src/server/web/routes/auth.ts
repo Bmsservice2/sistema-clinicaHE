@@ -34,14 +34,13 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
     expires: expira,
   });
 
-  // Módulo desligado: some do menu; o admin BMS continua vendo, marcado como desligado.
+  // Módulo desligado: fica no menu marcado; a equipe vê o aviso "Em atualização" e o admin BMS segue vendo a tela.
   const telasDe = (u: Usuario, desligados: ReadonlySet<string>) =>
     telasDoPerfil(u.perfil)
       .map((t) => {
         const m = moduloDaTela(t);
         return { chave: t, ...TELAS[t], ...(m && desligados.has(m) ? { desligada: true } : {}) };
-      })
-      .filter((t) => u.perfil === "admin" || !("desligada" in t));
+      });
   const perfilPublico = (u: Usuario, desligados: ReadonlySet<string> = new Set()) => ({
     id: u.id,
     nome: u.nome,

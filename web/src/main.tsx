@@ -28,6 +28,7 @@ import { Roteiro } from "./pages/Roteiro";
 import { Usuarios } from "./pages/Usuarios";
 import { Perfil } from "./pages/Perfil";
 import { Modulos } from "./pages/Modulos";
+import { EmAtualizacao } from "./pages/EmAtualizacao";
 
 interface Menu {
   contadores: Record<string, number>;
@@ -66,6 +67,9 @@ function Painel({ eu }: { eu: Eu }) {
   const navegar = useNavigate();
   const pode = (p: string) => eu.permissoes.includes(p);
   const config = CONFIG.filter((c) => pode(c.perm) && (!c.soAdmin || eu.perfil === "admin"));
+  const souAdmin = eu.perfil === "admin";
+  // Módulo desligado: para a equipe, a tela mostra o aviso "Em atualização" no lugar do conteúdo.
+  const emAtualizacao = souAdmin ? undefined : eu.telas.find((t) => t.desligada && (loc.pathname === `/${t.chave}` || loc.pathname.startsWith(`/${t.chave}/`)));
   const ativa = (chave: string) => loc.pathname === `/${chave}` || loc.pathname.startsWith(`/${chave}/`);
   const inicial = eu.telas[0] ? `/${eu.telas[0].chave}` : "/regras";
   const menu = useQuery({ queryKey: ["menu"], queryFn: () => api<Menu>("/api/menu"), refetchInterval: 30_000 });
@@ -95,10 +99,10 @@ function Painel({ eu }: { eu: Eu }) {
         <Marca />
         <div className="nav-lista">
           {eu.telas.map((t) => (
-            <button type="button" key={t.chave} onClick={() => navegar(`/${t.chave}`)} className={`nav-item ${ativa(t.chave) ? "ativo" : ""} ${t.desligada ? "desligado" : ""}`} title={t.desligada ? "Módulo desligado: só a conta admin BMS vê" : undefined}>
+            <button type="button" key={t.chave} onClick={() => navegar(`/${t.chave}`)} className={`nav-item ${ativa(t.chave) ? "ativo" : ""} ${t.desligada ? (souAdmin ? "desligado" : "atualizando") : ""}`} title={t.desligada ? (souAdmin ? "Módulo desligado: a equipe vê o aviso de atualização" : "Em atualização") : undefined}>
               <Icone nome={t.chave} />
               <span>{CURTO[t.chave] ?? t.titulo}</span>
-              {t.desligada ? <i className="nav-desligado">desligado</i> : cont[t.chave] ? <i className="nav-contador">{cont[t.chave]}</i> : null}
+              {t.desligada ? (souAdmin ? <i className="nav-desligado">desligado</i> : <i className="nav-atualizando" aria-label="Em atualização"><Icone nome="atualizar" tamanho={14} /></i>) : cont[t.chave] ? <i className="nav-contador">{cont[t.chave]}</i> : null}
             </button>
           ))}
           {config.length > 0 && <div className="nav-sep">Configuração</div>}
@@ -179,6 +183,9 @@ function Painel({ eu }: { eu: Eu }) {
             )}
           </div>
         </header>
+        {emAtualizacao ? (
+          <EmAtualizacao tela={emAtualizacao} />
+        ) : (
         <Routes>
           <Route path="/" element={<Navigate to={inicial} replace />} />
           <Route path="/inicio" element={<Inicio pode={pode} telas={eu.telas.map((t) => t.chave)} />} />
@@ -206,6 +213,7 @@ function Painel({ eu }: { eu: Eu }) {
             ))}
           <Route path="*" element={<div className="vazio">Página não encontrada ou sem acesso para o seu perfil.</div>} />
         </Routes>
+        )}
       </main>
     </div>
   );
