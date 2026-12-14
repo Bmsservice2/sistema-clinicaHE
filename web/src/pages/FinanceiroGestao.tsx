@@ -394,25 +394,25 @@ export function PrevisaoCaixa({ pode }: { pode: (p: string) => boolean }) {
         )}
         <span className="mudo" style={{ fontSize: 12 }}>{d.saldoAtual ? `informado para ${dataBr(d.saldoAtual.data)}` : "ainda não informado"}</span>
       </div>
-      <div className="kpis">
+      <div className="kpis kpis-dinheiro">
         <div className="kpi">
-          <b style={{ whiteSpace: "nowrap" }}>{reais(d.em30.entradas)}</b>
+          <Valor texto={reais(d.em30.entradas)} />
           <span>entradas previstas em 30 dias <Ajuda id="financeiro.previsao.entradas" /></span>
         </div>
         <div className="kpi">
-          <b style={{ whiteSpace: "nowrap" }}>{reais(d.em30.saidas)}</b>
+          <Valor texto={reais(d.em30.saidas)} />
           <span>saídas previstas em 30 dias <Ajuda id="financeiro.previsao.saidas" /></span>
         </div>
         <div className="kpi">
-          <b style={{ whiteSpace: "nowrap" }}>{d.saldoAtual ? reais(d.em30.saldoFinal) : reais(d.em30.entradas - d.em30.saidas)}</b>
+          <Valor texto={d.saldoAtual ? reais(d.em30.saldoFinal) : reais(d.em30.entradas - d.em30.saidas)} />
           <span>{d.saldoAtual ? "saldo previsto em 30 dias" : "resultado dos 30 dias"} <Ajuda id="financeiro.previsao.saldoFuturo" /></span>
         </div>
         <div className="kpi">
-          <b style={{ whiteSpace: "nowrap" }}>{d.saldoAtual ? reais(d.em60.saldoFinal) : reais(d.em60.entradas - d.em60.saidas)}</b>
+          <Valor texto={d.saldoAtual ? reais(d.em60.saldoFinal) : reais(d.em60.entradas - d.em60.saidas)} />
           <span>{d.saldoAtual ? "saldo previsto em 60 dias" : "resultado dos 60 dias"} <Ajuda id="financeiro.previsao.saldoFuturo" /></span>
         </div>
         <div className={`kpi ${negativo ? "destaque" : ""}`}>
-          <b style={{ whiteSpace: "nowrap" }}>{d.saldoAtual ? reais(d.menorSaldo.saldo) : "—"}</b>
+          <Valor texto={d.saldoAtual ? reais(d.menorSaldo.saldo) : "—"} />
           <span>menor saldo · {dataBr(d.menorSaldo.dia)} <Ajuda id="financeiro.previsao.menor" /></span>
         </div>
       </div>
@@ -711,4 +711,9 @@ export function LancamentoMedx({ pode }: { pode: (p: string) => boolean }) {
       <Mensagem msg={msg} />
     </div>
   );
+}
+
+// Valor em reais num bloco: a letra diminui conforme a quantidade de dígitos, para nunca invadir o bloco vizinho.
+function Valor({ texto }: { texto: string }) {
+  return <b style={{ whiteSpace: "nowrap", ["--digitos" as string]: Math.max(texto.length, 9) }}>{texto}</b>;
 }

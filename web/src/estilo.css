@@ -199,6 +199,10 @@ button.sino { cursor: pointer; padding: 0; font: inherit; }
 .kpi span { order: 2; color: var(--mudo); font-size: 13.5px; }
 .kpi::before { content: ""; order: 1; display: block; height: 1px; background: var(--linha); margin: 2px 0 2px; }
 .kpi b { order: 0; display: block; font-family: var(--fonte-titulo); font-weight: 600; font-size: 40px; line-height: 1.1; color: var(--tinta); font-variant-numeric: lining-nums tabular-nums; }
+/* Valores em reais: o número diminui para caber no bloco, sem invadir o vizinho. */
+.kpis-dinheiro { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.kpis-dinheiro .kpi { container-type: inline-size; min-width: 0; }
+.kpis-dinheiro .kpi b { font-size: min(40px, calc(100cqi / (var(--digitos, 12) * 0.6))); }
 .kpi.destaque { border-color: #ecc790; background: linear-gradient(180deg, #fffaf1, #fdf1dd); }
 .kpi.destaque::after { content: ""; position: absolute; top: 20px; right: 20px; width: 10px; height: 10px; border-radius: 50%; background: var(--laranja); box-shadow: 0 0 0 4px var(--laranja-claro); }
 

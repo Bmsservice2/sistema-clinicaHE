@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-14-previsao-numeros",
+    data: "2026-12-14",
+    titulo: "Números da previsão de caixa sempre dentro do bloco",
+    tela: "/financeiro",
+    paraQue: "Os valores grandes da Previsão de caixa passavam por cima do bloco ao lado.",
+    comoFunciona: "Agora o número diminui um pouco quando o valor é grande ou a tela é estreita, e fica sempre inteiro dentro do seu bloco.",
+  },
+  {
     id: "2026-12-14-modulos",
     data: "2026-12-14",
     titulo: "Telas entram em operação aos poucos",
