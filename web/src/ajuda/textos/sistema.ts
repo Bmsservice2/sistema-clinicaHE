@@ -428,6 +428,29 @@ export const sistema = {
     dica: "Mude uma regra por vez e só se tiver certeza: vale na hora para todo o sistema. A etiqueta mostra se é a recomendação inicial ou quando foi ajustada. Toda mudança fica na auditoria. Só a direção e a administração veem o botão Salvar; os outros perfis só consultam.",
   },
 
+  // ── Módulos (só admin BMS) ──
+  "sistema.modulos": {
+    titulo: "Módulos",
+    paraQue: "Liga e desliga cada parte do painel, para a clínica usar só o que já está em operação. Ex.: só o Financeiro ligado na primeira semana.",
+    comoUsar: [
+      "Veja na lista quais módulos estão ligados.",
+      "Clique na caixinha do módulo que quer ligar ou desligar.",
+      "Confirme na pergunta que aparece.",
+    ],
+    dica: "Só a conta admin BMS vê esta tela. Nada é apagado ao desligar: ao ligar de novo, tudo volta como estava.",
+  },
+  "sistema.modulos.chave": {
+    titulo: "Ligar e desligar",
+    paraQue: "Mostra o que acontece com cada módulo quando ele fica desligado.",
+    comoUsar: [
+      "Desligado: a tela some do menu de toda a equipe e quem tentar abrir vê o aviso de módulo desligado.",
+      "Desligado: o que roda sozinho (coluna \"O que roda sozinho\") para, e os itens dele saem da fila do Início.",
+      "A conta admin BMS continua vendo a tela, riscada no menu, para testar antes de ligar.",
+      "Ligado: tudo volta a funcionar na hora para quem tem acesso pelo perfil.",
+    ],
+    dica: "A coluna \"Última mudança\" mostra quando e quem mudou. A auditoria guarda o histórico completo.",
+  },
+
   // ── Roteiro de operação ──
   "sistema.roteiro": {
     titulo: "Roteiro de operação",

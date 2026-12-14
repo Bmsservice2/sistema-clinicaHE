@@ -23,6 +23,7 @@ import { gerarContasFixas } from "../services/contasFixas.js";
 import { enviarResumo } from "../services/resumoFinanceiro.js";
 import { lancarNoMedx, caixaDeCobrancas, lerCaixaDeCobrancas, sincronizarRelatorioMp } from "../services/financeiro.js";
 import { sincronizarAgenda, sincronizarContatos } from "../services/sincronizacao.js";
+import { moduloLigado, type Modulo } from "../services/modulos.js";
 import type { Contexto } from "../web/contexto.js";
 
 const TITULOS: Partial<Record<NomeFila, string>> = {
@@ -49,6 +50,8 @@ const TITULOS: Partial<Record<NomeFila, string>> = {
 
 export async function iniciarWorker(ctx: Contexto) {
   const { db, fila, env, conectores: c } = ctx;
+  // Módulo desligado na tela Módulos: as rotinas dele não rodam (a fila segue agendada e só pula).
+  const ligado = (m: Modulo) => moduloLigado(db, m);
 
   /** Registra o handler; na última tentativa que falhar, abre uma exceção no S12. */
   async function trabalhar<D extends object>(nome: NomeFila, fn: (dados: D) => Promise<void>, simultaneos = 1) {
@@ -83,35 +86,46 @@ export async function iniciarWorker(ctx: Contexto) {
     2,
   );
   await trabalhar(FILAS.agendaSinal, async () => {
-    const r = await rotinaSinal(db, { medx: c.medx, escrita: c.medxEscrita, mp: c.mercadopago });
-    if (r.confirmadas || r.expiradas) console.log("[sinal]", r);
-    const l = await rotinaLembretes(db, { medx: c.medx, escrita: c.medxEscrita });
-    if (l.gravadas) console.log("[lembretes] confirmações gravadas no MedX", l.gravadas);
-    const v = await rotinaVagas(db);
-    if (v.novas) console.log("[vagas]", v);
-    await rotinaRetornos(db);
-    await rotinaBaixas(db);
+    if (await ligado("agenda")) {
+      const r = await rotinaSinal(db, { medx: c.medx, escrita: c.medxEscrita, mp: c.mercadopago });
+      if (r.confirmadas || r.expiradas) console.log("[sinal]", r);
+    }
+    if (await ligado("confirmacoes")) {
+      const l = await rotinaLembretes(db, { medx: c.medx, escrita: c.medxEscrita });
+      if (l.gravadas) console.log("[lembretes] confirmações gravadas no MedX", l.gravadas);
+      const v = await rotinaVagas(db);
+      if (v.novas) console.log("[vagas]", v);
+      await rotinaRetornos(db);
+    }
+    if (await ligado("aplicacoes")) await rotinaBaixas(db);
   });
   await trabalhar(FILAS.lembretesLote, async () => {
+    if (!(await ligado("confirmacoes"))) return;
     // Relê a agenda antes de montar, para pegar o que foi marcado ou desmarcado agora.
     if (c.medx) await sincronizarAgenda(db, c.medx);
     console.log("[lembretes] lote", await montarLote(db, c.medx));
   });
   await trabalhar(FILAS.estoqueSinc, async () => {
-    if (c.medx) console.log("[estoque]", await sincronizarEstoque(db, c.medx));
+    if (c.medx && (await ligado("estoque"))) console.log("[estoque]", await sincronizarEstoque(db, c.medx));
   });
   await trabalhar(FILAS.aplicacaoSinc, async () => {
-    if (c.medx) console.log("[aplicacao]", await sincronizarTratamentos(db, c.medx));
+    if (c.medx && (await ligado("aplicacoes"))) console.log("[aplicacao]", await sincronizarTratamentos(db, c.medx));
   });
   await trabalhar(FILAS.posvendaRotina, async () => {
-    if (!c.medx) return;
+    if (!c.medx || !(await ligado("reabordagem"))) return;
     console.log("[posvenda]", await rotinaPosvenda(db, c.medx));
   });
-  await trabalhar<{ mensagemId: string }>(FILAS.iaClassificar, (d) => classificarMensagem(db, fila, c.claude, d.mensagemId), 4);
+  await trabalhar<{ mensagemId: string }>(
+    FILAS.iaClassificar,
+    async (d) => {
+      if (await ligado("conversas")) await classificarMensagem(db, fila, c.claude, d.mensagemId);
+    },
+    4,
+  );
   await trabalhar<{ conversaId: string; mensagemId?: string; classificacao?: never; instrucao?: string }>(
     FILAS.iaRascunhar,
     async (d) => {
-      await gerarRascunho(db, c.medx, c.claude, d);
+      if (await ligado("conversas")) await gerarRascunho(db, c.medx, c.claude, d);
     },
     4,
   );
@@ -152,38 +166,44 @@ export async function iniciarWorker(ctx: Contexto) {
   });
   await trabalhar(FILAS.saudeConectores, () => verificarConectores(db, env, c));
   await trabalhar(FILAS.reativacaoBase, async () => {
+    if (!(await ligado("reativacao"))) return;
     if (!c.medx) throw new Error("MedX não configurado: a base de reativação vem da agenda do MedX.");
     console.log("[reativacao] base", await montarBaseReativacao(db, c.medx));
   });
   await trabalhar(FILAS.financeiroEmail, async () => {
-    if (!c.gmail && !c.microsoft) return;
+    if ((!c.gmail && !c.microsoft) || !(await ligado("financeiro"))) return;
     console.log("[financeiro] e-mail", await lerCaixaDeCobrancas(db, await caixaDeCobrancas(db, c), c.claude));
   });
   await trabalhar<{ contaId: string }>(FILAS.financeiroMedx, async ({ contaId }) => {
+    if (!(await ligado("financeiro"))) return;
     await lancarNoMedx(db, c.medxEscrita, { tipo: "sistema" }, contaId);
   });
   await trabalhar(FILAS.financeiroRelatorioMp, async () => {
-    if (!c.mercadopago) return;
+    if (!c.mercadopago || !(await ligado("financeiro"))) return;
     console.log("[financeiro] mercado pago", await sincronizarRelatorioMp(db, c.mercadopago, (id) => fila.send(FILAS.financeiroMedx, { contaId: id })));
   });
   await trabalhar(FILAS.financeiroPayouts, async () => {
-    if (!c.mercadopago) return;
+    if (!c.mercadopago || !(await ligado("financeiro"))) return;
     const r = await conferirPayouts(db, c.mercadopago, async (id) => {
       if (await lerRegra(db, "financeiro.lancar_medx_automatico")) await fila.send(FILAS.financeiroMedx, { contaId: id });
     });
     if (r.pagas) console.log("[financeiro] Pix a fornecedor pagos", r.pagas);
   });
   await trabalhar(FILAS.financeiroFixas, async () => {
+    if (!(await ligado("financeiro"))) return;
     console.log("[financeiro] contas fixas", await gerarContasFixas(db, { tipo: "sistema" }));
   });
   await trabalhar(FILAS.financeiroResumo, async () => {
+    if (!(await ligado("financeiro"))) return;
     console.log("[financeiro] resumo", await enviarResumo(db, c, { tipo: "sistema" }));
   });
   await trabalhar(FILAS.reativacaoRotina, async () => {
+    if (!(await ligado("reativacao"))) return;
     const r = await rotinaReativacao(db);
     if (r.agendaram) console.log("[reativacao]", r);
   });
   await trabalhar(FILAS.reabordagemRotina, async () => {
+    if (!(await ligado("reabordagem"))) return;
     const r = await rotinaReabordagem(db);
     if (r.criadas || r.voltaram || r.paraAprovar) console.log("[reabordagem]", r);
   });

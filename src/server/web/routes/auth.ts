@@ -19,6 +19,7 @@ import {
 } from "../../auth/sessoes.js";
 import { usuarios, type Usuario } from "../../db/schema.js";
 import { atorDe, type Contexto } from "../contexto.js";
+import { moduloDaTela, modulosDesligados } from "../../services/modulos.js";
 
 const MAX_FALHAS = 5;
 const BLOQUEIO_MIN = 15;
@@ -33,7 +34,15 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
     expires: expira,
   });
 
-  const perfilPublico = (u: Usuario) => ({
+  // Módulo desligado: some do menu; o admin BMS continua vendo, marcado como desligado.
+  const telasDe = (u: Usuario, desligados: ReadonlySet<string>) =>
+    telasDoPerfil(u.perfil)
+      .map((t) => {
+        const m = moduloDaTela(t);
+        return { chave: t, ...TELAS[t], ...(m && desligados.has(m) ? { desligada: true } : {}) };
+      })
+      .filter((t) => u.perfil === "admin" || !("desligada" in t));
+  const perfilPublico = (u: Usuario, desligados: ReadonlySet<string> = new Set()) => ({
     id: u.id,
     nome: u.nome,
     email: u.email,
@@ -46,7 +55,7 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
     ultimoAcesso: u.ultimoAcesso,
     criadoEm: u.criadoEm,
     novidadeVista: u.novidadeVista ?? null,
-    telas: telasDoPerfil(u.perfil).map((t) => ({ chave: t, ...TELAS[t] })),
+    telas: telasDe(u, desligados),
     permissoes: permissoesDoPerfil(u.perfil),
   });
 
@@ -85,7 +94,7 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
     if (semCodigo) {
       await db.update(usuarios).set({ tentativasFalhas: 0, ultimoAcesso: new Date() }).where(eq(usuarios.id, u.id));
       await auditar(db, { tipo: "usuario", usuarioId: u.id, ip: req.ip }, lembrado ? "auth.entrou_navegador_lembrado" : "auth.entrou_sem_2fa");
-      return { etapa: "pronto" as const, usuario: perfilPublico(u) };
+      return { etapa: "pronto" as const, usuario: perfilPublico(u, await modulosDesligados(db)) };
     }
     return { etapa: u.totpAtivo ? "verificar_2fa" : "configurar_2fa" };
   });
@@ -141,12 +150,12 @@ export function rotasAuth(app: FastifyInstance, ctx: Contexto) {
     }
     await db.update(usuarios).set({ ultimoAcesso: new Date() }).where(eq(usuarios.id, u.id));
     await auditar(db, atorDe(req), "auth.entrou");
-    return { ok: true, usuario: perfilPublico({ ...u, totpAtivo: true }) };
+    return { ok: true, usuario: perfilPublico({ ...u, totpAtivo: true }, await modulosDesligados(db)) };
   });
 
   app.get("/api/auth/eu", async (req, reply) => {
     if (!req.usuario || !req.mfaOk) return reply.code(401).send({ erro: "Sem sessão." });
-    return perfilPublico(req.usuario);
+    return perfilPublico(req.usuario, await modulosDesligados(db));
   });
 
   app.post("/api/auth/senha", async (req, reply) => {

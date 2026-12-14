@@ -17,6 +17,7 @@ await db.connect();
 const { chama: A, eu } = await entrarAdmin();
 const marca = Date.now();
 const criados = [];
+let modulosAntes = [];
 
 /** Cria uma conta (senha senhainicial123), troca a senha e devolve { id, email, chama }. */
 async function conta(perfil, nome) {
@@ -187,10 +188,45 @@ try {
   } else confere("sem estimativa só no 1º dia do mês", uso1.diasCorridos < 1, uso1.diasCorridos);
   const somaFin = uso1.porFinalidade.reduce((t, f) => t + f.custoUsd, 0);
   confere("a tabela por tarefa soma o gasto do mês", Math.abs(somaFin - uso1.gastoUsd) < 1e-6, { somaFin, gasto: uso1.gastoUsd });
+
+  // ───── 9. Módulos (ligar e desligar) ─────
+  etapa("Módulos");
+  const [stM0, mods0] = await A("GET", "/api/modulos");
+  confere("admin lista os módulos", stM0 === 200 && Array.isArray(mods0) && mods0.some((m) => m.chave === "financeiro"), mods0);
+  modulosAntes = Array.isArray(mods0) ? mods0 : [];
+  [st] = await D.chama("GET", "/api/modulos");
+  confere("direção não abre a tela Módulos (403)", st === 403, st);
+  [st] = await D.chama("PUT", "/api/modulos/financeiro", { ativo: false });
+  confere("direção não desliga módulo (403)", st === 403, st);
+  [st] = await A("PUT", "/api/modulos/financeiro", { ativo: false });
+  confere("admin desliga o Financeiro", st === 200, st);
+  const [stF, rF] = await D.chama("GET", "/api/financeiro");
+  confere("com o módulo desligado, a API do Financeiro recusa a direção (403 modulo_desligado)", stF === 403 && rF?.codigo === "modulo_desligado", { stF, rF });
+  const [, euD2] = await D.chama("GET", "/api/auth/eu");
+  confere("o Financeiro some do menu da direção", !euD2.telas.some((t) => t.chave === "financeiro"), euD2.telas.map((t) => t.chave));
+  const [, euA2] = await A("GET", "/api/auth/eu");
+  confere("o admin ainda vê o Financeiro, marcado como desligado", euA2.telas.some((t) => t.chave === "financeiro" && t.desligada === true));
+  [st] = await A("GET", "/api/financeiro");
+  confere("o admin ainda abre a API do Financeiro (para testar)", st === 200, st);
+  [st] = await D.chama("GET", "/api/regras");
+  confere("as telas da base seguem abertas (Regras)", st === 200, st);
+  const [, inicioD] = await D.chama("GET", "/api/inicio");
+  confere("a fila do Início não traz itens do Financeiro", !(inicioD.fila ?? []).some((i) => i.acao?.destino?.startsWith("/financeiro")));
+  const [, mods1] = await A("GET", "/api/modulos");
+  const fin1 = mods1.find((m) => m.chave === "financeiro");
+  confere("a tela Módulos mostra quem desligou e quando", fin1 && fin1.ativo === false && !!fin1.alteradoEm && !!fin1.alteradoPor, fin1);
+  const { rows: aud } = await db.query("select acao from auditoria where acao = 'modulo.desligado' and entidade_id = 'financeiro' order by em desc limit 1");
+  confere("a mudança vai para a auditoria", aud.length === 1, aud);
+  [st] = await A("PUT", "/api/modulos/financeiro", { ativo: true });
+  const [stF2] = await D.chama("GET", "/api/financeiro");
+  confere("ligado de novo, a direção volta a abrir o Financeiro", st === 200 && stF2 === 200, { st, stF2 });
+  [st] = await A("PUT", "/api/modulos/nao-existe", { ativo: false });
+  confere("módulo inexistente (404)", st === 404, st);
 } catch (e) {
   confere("o teste rodou até o fim", false, e.stack || String(e));
 } finally {
   etapa("Limpeza");
+  for (const m of modulosAntes) await A("PUT", `/api/modulos/${m.chave}`, { ativo: m.ativo });
   for (const id of criados) await A("DELETE", `/api/usuarios/${id}`);
   const [, resto] = await A("GET", "/api/usuarios");
   for (const x of resto.filter((x) => x.email?.endsWith("@teste.local"))) await A("DELETE", `/api/usuarios/${x.id}`);

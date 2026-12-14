@@ -10,7 +10,7 @@ const raiz = process.cwd();
 const { pode } = await import(pathToFileURL(path.join(raiz, "dist/server/auth/permissoes.js")).href);
 
 // Rotas que o código restringe à conta admin dentro da própria rota (além da permissão).
-const SO_ADMIN = new Set(["/api/auditoria/minhas"]);
+const SO_ADMIN = new Set(["/api/auditoria/minhas", "/api/modulos"]);
 // Em produção não chamamos rotas que gravam registro de acesso a dados de paciente (LGPD).
 const PULAR_EM_PRODUCAO = new Set(["/api/lgpd/titular", "/api/lgpd/titular/exportar"]);
 

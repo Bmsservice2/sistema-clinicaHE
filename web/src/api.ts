@@ -33,7 +33,8 @@ export interface Eu {
   criadoEm: string;
   /** Última novidade que esta conta já viu (guardada no servidor, por conta). */
   novidadeVista: string | null;
-  telas: { chave: string; codigo: string; titulo: string }[];
+  /** desligada: módulo desligado na tela Módulos (só o admin BMS ainda vê, marcado). */
+  telas: { chave: string; codigo: string; titulo: string; desligada?: boolean }[];
   permissoes: string[];
 }
 

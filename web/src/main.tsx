@@ -27,6 +27,7 @@ import { Regras } from "./pages/Regras";
 import { Roteiro } from "./pages/Roteiro";
 import { Usuarios } from "./pages/Usuarios";
 import { Perfil } from "./pages/Perfil";
+import { Modulos } from "./pages/Modulos";
 
 interface Menu {
   contadores: Record<string, number>;
@@ -48,7 +49,8 @@ function App() {
   return <Painel eu={eu.data!} />;
 }
 
-const CONFIG: { chave: string; titulo: string; perm: string; icone: string }[] = [
+const CONFIG: { chave: string; titulo: string; perm: string; icone: string; soAdmin?: boolean }[] = [
+  { chave: "modulos", titulo: "Módulos", perm: "integracoes:gerir", icone: "modulos", soAdmin: true },
   { chave: "regras", titulo: "Base de regras", perm: "regras:ler", icone: "regras" },
   { chave: "usuarios", titulo: "Usuários e perfis", perm: "usuarios:gerir", icone: "usuarios" },
   { chave: "auditoria", titulo: "Auditoria", perm: "auditoria:ler", icone: "auditoria" },
@@ -63,6 +65,7 @@ function Painel({ eu }: { eu: Eu }) {
   const loc = useLocation();
   const navegar = useNavigate();
   const pode = (p: string) => eu.permissoes.includes(p);
+  const config = CONFIG.filter((c) => pode(c.perm) && (!c.soAdmin || eu.perfil === "admin"));
   const ativa = (chave: string) => loc.pathname === `/${chave}` || loc.pathname.startsWith(`/${chave}/`);
   const inicial = eu.telas[0] ? `/${eu.telas[0].chave}` : "/regras";
   const menu = useQuery({ queryKey: ["menu"], queryFn: () => api<Menu>("/api/menu"), refetchInterval: 30_000 });
@@ -92,14 +95,14 @@ function Painel({ eu }: { eu: Eu }) {
         <Marca />
         <div className="nav-lista">
           {eu.telas.map((t) => (
-            <button type="button" key={t.chave} onClick={() => navegar(`/${t.chave}`)} className={`nav-item ${ativa(t.chave) ? "ativo" : ""}`}>
+            <button type="button" key={t.chave} onClick={() => navegar(`/${t.chave}`)} className={`nav-item ${ativa(t.chave) ? "ativo" : ""} ${t.desligada ? "desligado" : ""}`} title={t.desligada ? "Módulo desligado: só a conta admin BMS vê" : undefined}>
               <Icone nome={t.chave} />
               <span>{CURTO[t.chave] ?? t.titulo}</span>
-              {cont[t.chave] ? <i className="nav-contador">{cont[t.chave]}</i> : null}
+              {t.desligada ? <i className="nav-desligado">desligado</i> : cont[t.chave] ? <i className="nav-contador">{cont[t.chave]}</i> : null}
             </button>
           ))}
-          {CONFIG.some((c) => pode(c.perm)) && <div className="nav-sep">Configuração</div>}
-          {CONFIG.filter((c) => pode(c.perm)).map((c) => (
+          {config.length > 0 && <div className="nav-sep">Configuração</div>}
+          {config.map((c) => (
             <button type="button" key={c.chave} onClick={() => navegar(`/${c.chave}`)} className={`nav-item ${ativa(c.chave) ? "ativo" : ""}`}>
               <Icone nome={c.icone} />
               <span>{c.titulo}</span>
@@ -192,6 +195,7 @@ function Painel({ eu }: { eu: Eu }) {
           <Route path="/roteiro" element={<Roteiro eu={eu} pode={pode} />} />
           <Route path="/integracoes" element={<Integracoes pode={pode} souAdmin={eu.perfil === "admin"} />} />
           <Route path="/regras" element={<Regras pode={pode} />} />
+          {eu.perfil === "admin" && <Route path="/modulos" element={<Modulos />} />}
           <Route path="/usuarios" element={<Usuarios eu={eu} />} />
           <Route path="/perfil" element={<Perfil eu={eu} />} />
           <Route path="/auditoria" element={<Auditoria eu={eu} />} />

@@ -8,6 +8,7 @@ import fastifyStatic from "@fastify/static";
 import { sql } from "drizzle-orm";
 import Fastify from "fastify";
 import { carregarSessao, ErroHttp, type Contexto } from "./contexto.js";
+import { MODULOS, moduloDaRota, moduloLigado } from "../services/modulos.js";
 import { rotasAdmin } from "./routes/admin.js";
 import { rotasAgenda } from "./routes/agenda.js";
 import { rotasEtapa2 } from "./routes/etapa2.js";
@@ -87,6 +88,14 @@ export async function criarApp(ctx: Contexto) {
     }
   });
   app.addHook("preHandler", carregarSessao(ctx));
+  // Módulo desligado na tela Módulos: a API dele recusa todos, menos o admin BMS (que testa antes de ligar).
+  app.addHook("preHandler", async (req, reply) => {
+    if (!req.url.startsWith("/api/") || !req.usuario || req.usuario.perfil === "admin") return;
+    const m = moduloDaRota(req.url);
+    if (m && !(await moduloLigado(ctx.db, m))) {
+      return reply.code(403).send({ erro: `O módulo "${MODULOS[m].titulo}" está desligado no momento.`, codigo: "modulo_desligado" });
+    }
+  });
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof ErroHttp) return reply.code(err.status).send({ erro: err.message });

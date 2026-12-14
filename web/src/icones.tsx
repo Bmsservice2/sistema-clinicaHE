@@ -17,6 +17,7 @@ const P: Record<string, string> = {
   direcao: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10ZM6 12h3l1.5-2.5 2 5 1.5-2.5H18",
   integracoes: "M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0V8Zm5 8v5",
   regras: "M5 4h10l4 4v12H5zM14 4v5h5M8 13h8M8 17h6",
+  modulos: "M3 8h10M17 8h4M3 16h4M11 16h10M15 6v4M9 14v4",
   usuarios: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-6 10a6 6 0 0 1 12 0M16 3.5a4 4 0 0 1 0 7M18 21a6 6 0 0 0-3-5.2",
   auditoria: "M4 5h16M4 10h16M4 15h10M4 20h7M18 15l2 2 3-4",
   sino: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2Zm4 4a2 2 0 0 0 4 0",

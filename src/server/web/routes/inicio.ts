@@ -8,6 +8,7 @@ import { filaEnfermagem } from "../../services/aplicacao.js";
 import { pedidosParaAprovar } from "../../services/compras.js";
 import { itensParaRepor } from "../../services/estoque.js";
 import { carregarInicio } from "../../services/inicio.js";
+import { moduloDaTela, modulosDesligados } from "../../services/modulos.js";
 import { exigir, type Contexto } from "../contexto.js";
 
 const conta = (n: { n: number }[]) => n[0]?.n ?? 0;
@@ -15,9 +16,17 @@ const contar = sql<number>`count(*)::int`;
 
 export function rotasInicio(app: FastifyInstance, ctx: Contexto) {
   const { db } = ctx;
-  app.get("/api/inicio", { preHandler: exigir("conversas:ler") }, async (req) =>
-    carregarInicio(db, { aprovaObjecoes: pode(req.usuario!.perfil, "objecoes:aprovar"), financeiro: pode(req.usuario!.perfil, "financeiro:ler") }),
-  );
+  app.get("/api/inicio", { preHandler: exigir("conversas:ler") }, async (req) => {
+    const r = await carregarInicio(db, { aprovaObjecoes: pode(req.usuario!.perfil, "objecoes:aprovar"), financeiro: pode(req.usuario!.perfil, "financeiro:ler") });
+    // Itens de módulo desligado saem da fila do dia (o destino diz de que tela é o item).
+    const desligados = await modulosDesligados(db);
+    if (!desligados.size) return r;
+    const fila = r.fila.filter((i) => {
+      const m = moduloDaTela(i.acao.destino.replace(/^\//, "").split(/[/?#]/)[0] ?? "");
+      return !m || !desligados.has(m);
+    });
+    return { ...r, fila, contagens: { ...r.contagens, atrasados: fila.filter((i) => i.atrasado).length } };
+  });
 
   /** Contadores do menu lateral (o que pede ação em cada tela) e status do MedX. */
   app.get("/api/menu", { preHandler: exigir() }, async (req) => {

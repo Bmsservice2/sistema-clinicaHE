@@ -56,4 +56,5 @@ Legenda: ✅ pronto e testado · 🟡 pronto, falta validar com credencial real 
 | Demonstração pelo painel | ✅ carregar e remover em Integrações, só admin BMS (tela e API) |
 | Contas | ✅ Meu perfil com foto e troca da própria senha; administrador edita, exclui e redefine senhas; contas admin iguais |
 | Auditoria | ✅ permanente (só inserção), busca por pessoa e palavras, abas "Eventos" e "Registro de ações"; admin BMS apaga só os próprios registros pelo link discreto "Meus registros" |
+| Módulos (14/12) | ✅ Configuração › Módulos, só admin BMS: liga e desliga cada parte (Financeiro, Aplicações, Estoque, Direção, Conversas, Objeções, Agenda, Confirmações, Reabordagem, Reativação). Desligado some do menu dos outros perfis, a API recusa e as rotinas automáticas param; admin continua vendo para testar; toda mudança vai para a auditoria |
 | Bateria de testes | ✅ skill `testar-painel`: permissões de cada perfil, funcionalidades (local), todas as telas com todos os "?" no computador e no celular, conferência só de leitura da produção — aprovada no simulador2 em 11/12 |

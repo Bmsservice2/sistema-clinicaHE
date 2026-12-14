@@ -23,6 +23,7 @@ import { gastoIaHoje, usoIaMes } from "../../services/iaOrcamento.js";
 import { carregarDemo, limparDemo } from "../../services/demo.js";
 import { anonimizar, dadosDoTitular, ErroTitular, pararContato } from "../../services/titular.js";
 import { atorDe, exigir, type Contexto } from "../contexto.js";
+import { ehModulo, gravarModulo, listarModulos, MODULOS } from "../../services/modulos.js";
 
 const senhaTemporaria = () => tokenAleatorio(9).replace(/[-_]/g, "x") + "7a";
 
@@ -101,6 +102,22 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
   };
   const ULTIMO_ADMIN = "Esta é a única conta de administrador ativa: crie ou reative outro administrador antes.";
   const ehAdmin = (req: { usuario?: { perfil: string } | null }) => req.usuario?.perfil === "admin";
+
+  // Módulos: o admin BMS liga e desliga cada parte do painel (só ele vê esta tela).
+  app.get("/api/modulos", { preHandler: exigir() }, async (req, reply) => {
+    if (!ehAdmin(req)) return reply.code(403).send({ erro: "Só a conta admin BMS liga e desliga módulos." });
+    return listarModulos(db);
+  });
+  app.put("/api/modulos/:chave", { preHandler: exigir() }, async (req, reply) => {
+    if (!ehAdmin(req)) return reply.code(403).send({ erro: "Só a conta admin BMS liga e desliga módulos." });
+    const { chave } = req.params as { chave: string };
+    if (!ehModulo(chave)) return reply.code(404).send({ erro: "Módulo não encontrado." });
+    const c = z.object({ ativo: z.boolean() }).safeParse(req.body);
+    if (!c.success) return reply.code(400).send({ erro: "Dados inválidos." });
+    await gravarModulo(db, chave, c.data.ativo, req.usuario!.id);
+    await auditar(db, atorDe(req), c.data.ativo ? "modulo.ligado" : "modulo.desligado", { entidade: "modulo", entidadeId: chave, dados: { titulo: MODULOS[chave].titulo } });
+    return { ok: true };
+  });
 
   app.patch("/api/usuarios/:id", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
     const { id } = req.params as { id: string };

@@ -182,6 +182,14 @@ export const regras = pgTable("regras", {
   atualizadoEm: agora(),
 });
 
+/** Módulos ligados ou desligados pelo admin BMS (sem linha = ligado). */
+export const modulos = pgTable("modulos", {
+  chave: text().primaryKey(),
+  ativo: boolean().notNull(),
+  atualizadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+  atualizadoEm: agora(),
+});
+
 // ───────────────────────── Espelho do MedX (B6) ─────────────────────────
 
 export const pacientes = pgTable(
