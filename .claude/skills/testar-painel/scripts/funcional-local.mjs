@@ -256,6 +256,29 @@ try {
     const r = ar.ranking.map((x) => x.total);
     confere("ranking em ordem do maior para o menor", r.every((v, i) => i === 0 || r[i - 1] >= v), r);
   }
+
+  // ───── 11. Busca que tolera erros (conversas e auditoria) ─────
+  etapa("Busca que tolera erros de digitação");
+  const [, todas] = await A("GET", "/api/conversas?estado=todas");
+  const alvoConv = (todas ?? []).find((c) => /[a-zA-ZÀ-ú]{6,}/.test(c.nome ?? ""));
+  if (!alvoConv) aviso("sem conversa com nome para testar a busca (carregue a demonstração)");
+  else {
+    const palavra = alvoConv.nome.match(/[a-zA-ZÀ-ú]{6,}/)[0];
+    const semAcento = palavra.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+    const [, r1] = await A("GET", `/api/conversas?estado=todas&busca=${encodeURIComponent(semAcento)}`);
+    confere(`sem acento e em maiúsculas acha (“${semAcento}” → ${alvoConv.nome})`, r1.some((c) => c.id === alvoConv.id && !c.parecido), r1.map((c) => c.nome));
+    const comErro = semAcento.slice(0, 2) + semAcento[3] + semAcento[2] + semAcento.slice(4); // troca duas letras de lugar
+    const [, r2] = await A("GET", `/api/conversas?estado=todas&busca=${encodeURIComponent(comErro)}`);
+    const achada = r2.find((c) => c.id === alvoConv.id);
+    confere(`com uma letra trocada acha e marca como parecido (“${comErro}”)`, !!achada && achada.parecido === true, r2.map((c) => [c.nome, c.parecido]));
+    confere("os achados sem erro vêm antes dos parecidos", r2.every((c, i) => i === 0 || !(r2[i - 1].parecido && !c.parecido)));
+    const [, r3] = await A("GET", "/api/conversas?estado=todas&busca=xqzwyk");
+    confere("nome que não existe não acha nada", Array.isArray(r3) && r3.length === 0, r3);
+  }
+  const [, aud1] = await A("GET", `/api/auditoria?texto=${encodeURIComponent("Dir Skkill")}&limite=50`);
+  confere("auditoria acha pelo nome de quem fez com uma letra errada (“Dir Skkill”)", (aud1.itens ?? aud1).some?.((x) => x.usuario === "Dir Skill"), aud1);
+  const [, aud2] = await A("GET", `/api/auditoria?texto=${encodeURIComponent("trocou a propria senha")}&limite=50`);
+  confere("auditoria acha a ação sem acento (“propria” → “própria”)", (aud2.itens ?? aud2).length > 0, aud2);
 } catch (e) {
   confere("o teste rodou até o fim", false, e.stack || String(e));
 } finally {

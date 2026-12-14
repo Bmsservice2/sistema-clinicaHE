@@ -321,7 +321,7 @@ function Editor({
   }, []);
 
   const versoes = useQuery({
-    queryKey: ["objecao-versoes", objecao?.id],
+    queryKey: ["objecao-versoes", objecao?.id], placeholderData: undefined,
     queryFn: () => api<Versao[]>(`/api/objecoes/${objecao!.id}/versoes`),
     enabled: !!objecao && objecao.versao > 0,
   });

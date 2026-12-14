@@ -224,7 +224,7 @@ function NovaPreReserva({
   criada: (texto: string) => void;
 }) {
   const conv = useQuery({
-    queryKey: ["conversa", conversaId],
+    queryKey: ["conversa", conversaId], placeholderData: undefined,
     queryFn: () => api<{ conversa: { nome: string; nomeWhatsapp: string | null; janelaAte: string | null }; paciente: { nome: string; medxId: number | null } | null }>(`/api/conversas/${conversaId}`),
     enabled: !!conversaId,
   });
@@ -245,7 +245,7 @@ function NovaPreReserva({
   }, [profs.data, prof]);
 
   const horarios = useQuery({
-    queryKey: ["agenda-horarios", prof, aPartir],
+    queryKey: ["agenda-horarios", prof, aPartir], placeholderData: undefined,
     queryFn: () => api<Horarios>(`/api/agenda/horarios?profissionalId=${prof}&aPartirDe=${aPartir}&dias=7`),
     enabled: prof != null,
   });

@@ -1,5 +1,6 @@
 import { prontidao } from "../../services/prontidao.js";
-import { and, count, desc, eq, gte, sql } from "drizzle-orm";
+import { pontuar, semAcentos, SEM_ACENTO_DE, SEM_ACENTO_PARA } from "../../lib/busca.js";
+import { and, count, desc, eq, gte, sql, type SQL } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { auditar } from "../../auditoria.js";
@@ -416,12 +417,19 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
     if (q.antesDe) filtros.push(sql`${auditoria.id} < ${q.antesDe}`);
     if (q.texto) {
       const { acoes, areas } = acoesPorPalavras(q.texto);
-      const like = `%${q.texto.replace(/[%_\\]/g, (c) => "\\" + c)}%`;
+      // Sem ligar para acento nem maiúscula: compara os dois lados sem acento.
+      const like = `%${semAcentos(q.texto).replace(/[%_\\]/g, (c) => "\\" + c)}%`;
+      const semAcento = (col: SQL) => sql`translate(lower(${col}), ${SEM_ACENTO_DE}, ${SEM_ACENTO_PARA})`;
+      // Nomes de quem fez parecidos com o digitado (erro de letra): "Bruno Matos" acha "Bruno Mattos".
+      const nomes = (await db.selectDistinct({ nome: auditoria.usuarioNome }).from(auditoria).where(semAdmin))
+        .map((r) => r.nome)
+        .filter((n): n is string => !!n && pontuar(q.texto!, n) != null);
       filtros.push(
         sql`(${acoes.length ? sql`${auditoria.acao} in ${acoes}` : sql`false`}
           or ${areas.length ? sql`split_part(${auditoria.acao}, '.', 1) in ${areas}` : sql`false`}
-          or ${auditoria.acao} ilike ${like} or ${auditoria.usuarioNome} ilike ${like}
-          or ${auditoria.entidade} ilike ${like} or ${auditoria.dados}::text ilike ${like})`,
+          or ${nomes.length ? sql`${auditoria.usuarioNome} in ${nomes}` : sql`false`}
+          or ${auditoria.acao} ilike ${like} or ${semAcento(sql`${auditoria.usuarioNome}`)} like ${like}
+          or ${semAcento(sql`${auditoria.entidade}`)} like ${like} or ${semAcento(sql`${auditoria.dados}::text`)} like ${like})`,
       );
     }
     const linhas = await db

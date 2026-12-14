@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
-import { StrictMode, useState, type FormEvent } from "react";
+import { keepPreviousData, QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
+import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, ErroApi, NOMES_PERFIL, type Eu } from "./api";
 import "./estilo.css";
 import { Icone, Marca } from "./icones";
-import { Atualizar, Novidades, Sino } from "./topo";
+import { Atualizar, BuscaTopo, Novidades, Sino } from "./topo";
 import { Avatar } from "./avatar";
 import { Ajuda } from "./ajuda/Ajuda";
 import { Agenda } from "./pages/Agenda";
@@ -35,7 +35,9 @@ interface Menu {
   medx: { em: string | null; ok: boolean | null } | null;
 }
 
-const qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: true } } });
+// placeholderData: ao trocar de dia, filtro ou aba, a tela continua mostrando o conteúdo anterior até
+// chegar o novo, em vez de piscar "Carregando…" (que encolhia a página e jogava a rolagem para o topo).
+const qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: true, placeholderData: keepPreviousData } } });
 
 function App() {
   const eu = useQuery({
@@ -60,8 +62,13 @@ const CONFIG: { chave: string; titulo: string; perm: string; icone: string; soAd
 const CURTO: Record<string, string> = { confirmacoes: "Confirmações", objecoes: "Objeções", estoque: "Estoque e compras", direcao: "Direção", integracoes: "Integrações" };
 function Painel({ eu }: { eu: Eu }) {
   const [aberta, setAberta] = useState(false);
+  // Menu lateral recolhido (só os ícones), lembrado neste computador.
+  const [recolhido, setRecolhido] = useState(() => localStorage.getItem("menu-recolhido") === "1");
+  const alternarMenu = () => {
+    localStorage.setItem("menu-recolhido", recolhido ? "0" : "1");
+    setRecolhido(!recolhido);
+  };
   const [menuUsuario, setMenuUsuario] = useState(false);
-  const [busca, setBusca] = useState("");
   const qcl = useQueryClient();
   const loc = useLocation();
   const navegar = useNavigate();
@@ -81,13 +88,9 @@ function Painel({ eu }: { eu: Eu }) {
     qcl.clear();
     location.href = "/";
   };
-  const buscar = (e: FormEvent) => {
-    e.preventDefault();
-    if (busca.trim()) navegar(`/conversas?b=${encodeURIComponent(busca.trim())}`);
-  };
 
   return (
-    <div className="app">
+    <div className={`app ${recolhido ? "menu-recolhido" : ""}`}>
       <div className="barra-movel">
         <button aria-label="Abrir menu" onClick={() => setAberta(true)}>
           <Icone nome="menu" />
@@ -97,9 +100,16 @@ function Painel({ eu }: { eu: Eu }) {
       </div>
       <nav className={`lateral ${aberta ? "aberta" : ""}`} onClick={() => setAberta(false)}>
         <Marca />
+        <div className="lateral-recolher">
+          <button type="button" onClick={alternarMenu} aria-label={recolhido ? "Abrir o menu" : "Recolher o menu"} title={recolhido ? "Abrir o menu" : "Recolher o menu"}>
+            <Icone nome={recolhido ? "expandir" : "recolher"} tamanho={16} />
+            <span>Recolher menu</span>
+          </button>
+          <Ajuda id="geral.menu-recolher" claro />
+        </div>
         <div className="nav-lista">
           {eu.telas.map((t) => (
-            <button type="button" key={t.chave} onClick={() => navegar(`/${t.chave}`)} className={`nav-item ${ativa(t.chave) ? "ativo" : ""} ${t.desligada ? (souAdmin ? "desligado" : "atualizando") : ""}`} title={t.desligada ? (souAdmin ? "Módulo desligado: a equipe vê o aviso de atualização" : "Em atualização") : undefined}>
+            <button type="button" key={t.chave} onClick={() => navegar(`/${t.chave}`)} className={`nav-item ${ativa(t.chave) ? "ativo" : ""} ${t.desligada ? (souAdmin ? "desligado" : "atualizando") : ""}`} title={t.desligada ? (souAdmin ? "Módulo desligado: a equipe vê o aviso de atualização" : "Em atualização") : recolhido ? (CURTO[t.chave] ?? t.titulo) : undefined}>
               <Icone nome={t.chave} />
               <span>{CURTO[t.chave] ?? t.titulo}</span>
               {t.desligada ? (souAdmin ? <i className="nav-desligado">desligado</i> : <i className="nav-atualizando" aria-label="Em atualização"><Icone nome="atualizar" tamanho={14} /></i>) : cont[t.chave] ? <i className="nav-contador">{cont[t.chave]}</i> : null}
@@ -107,7 +117,7 @@ function Painel({ eu }: { eu: Eu }) {
           ))}
           {config.length > 0 && <div className="nav-sep">Configuração</div>}
           {config.map((c) => (
-            <button type="button" key={c.chave} onClick={() => navegar(`/${c.chave}`)} className={`nav-item ${ativa(c.chave) ? "ativo" : ""}`}>
+            <button type="button" key={c.chave} onClick={() => navegar(`/${c.chave}`)} className={`nav-item ${ativa(c.chave) ? "ativo" : ""}`} title={recolhido ? c.titulo : undefined}>
               <Icone nome={c.icone} />
               <span>{c.titulo}</span>
             </button>
@@ -143,12 +153,7 @@ function Painel({ eu }: { eu: Eu }) {
       </nav>
       <main className="conteudo" key={loc.pathname}>
         <header className="barra-topo">
-          <form className="busca-topo" onSubmit={buscar} role="search">
-            <input placeholder="Buscar conversa (nome ou telefone)…" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar conversa por nome ou telefone" />
-            <button aria-label="Buscar">
-              <Icone nome="busca" tamanho={18} />
-            </button>
-          </form>
+          <BuscaTopo podeBuscar={pode("conversas:ler")} />
           <Ajuda id="geral.busca" />
           <Atualizar rota={loc.pathname} />
           <Novidades key={eu.id} vistaDaConta={eu.novidadeVista} />

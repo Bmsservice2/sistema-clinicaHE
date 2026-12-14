@@ -35,7 +35,7 @@ export function rotasConversas(app: FastifyInstance, ctx: Contexto) {
       .object({
         fila: z.string().optional(),
         tipo: z.string().optional(),
-        estado: z.enum(["aguardando", "abertas", "encerradas"]).optional(),
+        estado: z.enum(["aguardando", "abertas", "encerradas", "todas"]).optional(),
         busca: z.string().max(80).optional(),
       })
       .parse(req.query);

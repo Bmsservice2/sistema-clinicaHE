@@ -25,6 +25,8 @@ const P: Record<string, string> = {
   sair: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
   menu: "M4 7h16M4 12h16M4 17h16",
   seta: "M6 9l6 6 6-6",
+  recolher: "M15 6l-6 6 6 6",
+  expandir: "M9 6l6 6-6 6",
 };
 
 export function Icone({ nome, tamanho = 20 }: { nome: string; tamanho?: number }) {

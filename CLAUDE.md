@@ -19,7 +19,7 @@ um balão com: o que é, **para que serve**, **como usar** (passo a passo) e, se
 
 ## Outras regras
 
-- Não mudar design, textos ou a frase abaixo da logo sem pedido explícito.
+- NUNCA mudar layout, design, cores, tamanhos, organização, textos ou a frase abaixo da logo sem pedido ou permissão explícita do usuário. Mudar só o que foi pedido; se uma melhoria parecer útil, sugerir e esperar o ok.
 - Toda entrega adiciona uma entrada no topo de `web/src/novidades.ts`.
 - Antes de commitar: `npx tsc --noEmit -p tsconfig.web.json`, `npx tsc --noEmit -p tsconfig.server.json`,
   `npm test` e `npm run build`.

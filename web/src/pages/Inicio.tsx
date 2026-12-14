@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
+import { useLimite } from "../limite";
 
 type TipoItem = "objecao" | "agendar" | "remarcacao" | "clinico" | "sinal" | "confirmacao" | "conversa" | "reabordagem" | "lote" | "aprovacao" | "conta" | "excecao";
 type Situacao = "confirmada" | "aguardando_sinal" | "primeira" | "agendada" | "chegou" | "atendido" | "faltou" | "desmarcada";
@@ -85,13 +86,14 @@ function minutosDesde(iso: string | null | undefined) {
 export function Inicio({ pode, telas }: { pode: (p: string) => boolean; telas: string[] }) {
   const [filtro, setFiltro] = useState("todos");
   const q = useQuery({ queryKey: ["inicio"], queryFn: () => api<Dados>("/api/inicio"), refetchInterval: 30_000 });
+  const fila = (q.data?.fila ?? []).filter(FILTROS.find((f) => f[0] === filtro)![2]);
+  const fila5 = useLimite(fila, 5, filtro);
 
   if (q.isLoading) return <div className="vazio">Carregando…</div>;
   if (q.error) return <div className="aviso erro">{(q.error as Error).message}</div>;
   const d = q.data!;
   const agora = new Date(d.agora).getTime();
   const c = d.contagens;
-  const fila = d.fila.filter(FILTROS.find((f) => f[0] === filtro)![2]);
   const sincMin = minutosDesde(d.sincronizacaoAgenda?.em);
   const sincOk = d.sincronizacaoAgenda?.ok && sincMin != null && sincMin <= 20;
   const podeAbrir = (destino: string) => {
@@ -109,9 +111,6 @@ export function Inicio({ pode, telas }: { pode: (p: string) => boolean; telas: s
             Início <Ajuda id="geral.inicio" />
           </h1>
           <div className="sub">{hoje} · fila do dia</div>
-        </div>
-        <div className="acoes mudo" style={{ fontSize: 12, alignSelf: "center" }}>
-          atualiza sozinho a cada 30 s
         </div>
       </div>
 
@@ -176,8 +175,9 @@ export function Inicio({ pode, telas }: { pode: (p: string) => boolean; telas: s
           {fila.length === 0 ? (
             <div className="vazio">Nada pendente aqui. 🎉</div>
           ) : (
+            <>
             <ul className="fila">
-              {fila.map((i) => (
+              {fila5.visiveis.map((i) => (
                 <li key={i.id} className={i.atrasado && i.tipo !== "excecao" ? "atrasado" : ""}>
                   <span className={`pilula ${TIPOS[i.tipo][1]}`}>{TIPOS[i.tipo][0]}</span>
                   <div className="texto">
@@ -195,6 +195,8 @@ export function Inicio({ pode, telas }: { pode: (p: string) => boolean; telas: s
                 </li>
               ))}
             </ul>
+            {fila5.botao}
+            </>
           )}
         </div>
 

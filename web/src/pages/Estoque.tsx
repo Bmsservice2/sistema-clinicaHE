@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
+import { useLimite } from "../limite";
 import { Link, useSearchParams } from "react-router-dom";
 import { CompraDoItem, Fornecedores, Pedidos } from "./Compras";
 import { api, dataHora } from "../api";
@@ -115,14 +116,17 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
     onError: (e) => setMsg({ tipo: "erro", texto: (e as Error).message }),
   });
 
+  const t = busca.trim().toLowerCase();
+  const lista = (q.data?.itens ?? [])
+    .filter((i) => (filtro === "" ? true : filtro === "acao" ? ["zerado", "abaixo", "repor"].includes(i.situacao) : i.situacao === filtro))
+    .filter((i) => !t || `${i.nome} ${i.apresentacao ?? ""} ${i.marca ?? ""}`.toLowerCase().includes(t));
+  const itens10 = useLimite(lista, 10, `${filtro}|${t}`);
+  const venc10 = useLimite(q.data?.vencimentos ?? [], 10);
+
   if (q.isLoading) return <div className="vazio">Carregando…</div>;
   if (q.error || !q.data) return <div className="aviso erro">{(q.error as Error)?.message}</div>;
   const d = q.data;
   const r = d.resumo;
-  const t = busca.trim().toLowerCase();
-  const lista = d.itens
-    .filter((i) => (filtro === "" ? true : filtro === "acao" ? ["zerado", "abaixo", "repor"].includes(i.situacao) : i.situacao === filtro))
-    .filter((i) => !t || `${i.nome} ${i.apresentacao ?? ""} ${i.marca ?? ""}`.toLowerCase().includes(t));
   const podeAjustar = pode("estoque:aprovar_pedido");
 
   return (
@@ -250,7 +254,7 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
                 </tr>
               </thead>
               <tbody>
-                {lista.map((i) => (
+                {itens10.visiveis.map((i) => (
                   <Fragment key={i.itemId}>
                     <tr onClick={() => setAberto(aberto === i.itemId ? null : i.itemId)} style={{ cursor: "pointer" }} className={aberto === i.itemId ? "selecionada" : ""}>
                       <td>
@@ -346,6 +350,7 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
               </tbody>
             </table>
           )}
+          {itens10.botao}
         </div>
 
         <div className="cartao">
@@ -359,7 +364,7 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
             <div className="mudo">Nada vencendo.</div>
           ) : (
             <ul className="lista-simples">
-              {d.vencimentos.map((v, k) => (
+              {venc10.visiveis.map((v, k) => (
                 <li key={k}>
                   <div style={{ minWidth: 0 }}>
                     <b>{v.item}</b>
@@ -372,6 +377,7 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
               ))}
             </ul>
           )}
+          {venc10.botao}
         </div>
       </div>
     </>

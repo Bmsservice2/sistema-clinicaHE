@@ -27,7 +27,7 @@ export function Remarcar({ alvo, fechar, feito }: { alvo: AlvoRemarcar; fechar: 
   const [slot, setSlot] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const horarios = useQuery({
-    queryKey: ["horarios-remarcar", alvo.profissionalId, aPartir],
+    queryKey: ["horarios-remarcar", alvo.profissionalId, aPartir], placeholderData: undefined,
     queryFn: () => api<{ horarios: { inicio: string }[] }>(`/api/agenda/horarios?profissionalId=${alvo.profissionalId}&aPartirDe=${aPartir}&dias=7`),
     enabled: alvo.profissionalId != null,
   });

@@ -12,6 +12,7 @@ export const atendimento = {
       "Leia as mensagens e o rascunho da IA que aparece no campo de resposta.",
       "Ajuste o texto se quiser e clique em Enviar.",
       "Use a ficha da direita para ver consultas, sinal e encaminhar a conversa.",
+      "Para mudar o tamanho da lista ou da ficha, arraste a barrinha entre os blocos. Dois cliques na barrinha voltam ao tamanho padrão.",
     ],
     dica: "Nada é enviado sozinho: a mensagem só sai quando alguém da equipe clica em Enviar.",
   },
@@ -20,7 +21,7 @@ export const atendimento = {
     paraQue:
       "Ajudam a achar a conversa certa. Você só vê as conversas das filas do seu perfil.",
     comoUsar: [
-      "Digite o nome ou o telefone na busca para achar uma pessoa.",
+      "Digite o nome ou o telefone na busca para achar uma pessoa. Não precisa acertar acento nem cada letra: os nomes parecidos aparecem no fim da lista, marcados como \"parecido\".",
       "Aguardando: só quem mandou mensagem e ainda não teve resposta.",
       "Abertas: todas as conversas em andamento. Encerradas: as que alguém já fechou.",
       "Os botões de baixo (Objeção, Agendar, Remarcar, Sinal, Clínico) mostram só um assunto, pelo que a IA entendeu da conversa. Todas mostra tudo de novo.",

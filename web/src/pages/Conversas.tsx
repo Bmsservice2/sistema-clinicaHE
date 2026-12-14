@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import type React from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
@@ -19,6 +20,8 @@ interface ItemLista {
   ultimoTexto: string | null;
   ultimaDirecao: string | null;
   rascunhoPronto: boolean;
+  /** Achada pela busca com algum erro de letra: o nome só se parece com o digitado. */
+  parecido?: boolean;
 }
 
 interface Mensagem {
@@ -154,8 +157,57 @@ export function Conversas({ pode }: { pode: (p: string) => boolean }) {
 
   const abrir = (id: string | null) => setParams(id ? { c: id } : {});
 
+  // Larguras da lista (esquerda) e da ficha do paciente (direita): ajustáveis arrastando o divisor,
+  // lembradas neste computador. Duplo clique no divisor volta ao tamanho padrão.
+  const [larguras, setLarguras] = useState<{ lista: number; ficha: number }>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("conversas-larguras") ?? "null");
+      if (v && typeof v.lista === "number" && typeof v.ficha === "number") return v;
+    } catch {
+      /* padrão */
+    }
+    return { lista: 320, ficha: 290 };
+  });
+  const caixaRef = useRef<HTMLDivElement>(null);
+  const salvarLarguras = (l: { lista: number; ficha: number }) => {
+    setLarguras(l);
+    localStorage.setItem("conversas-larguras", JSON.stringify(l));
+  };
+  const arrastar = (qual: "lista" | "ficha") => (e: React.PointerEvent<HTMLDivElement>) => {
+    const caixa = caixaRef.current;
+    if (!caixa) return;
+    e.preventDefault();
+    const alvo = e.currentTarget;
+    alvo.setPointerCapture(e.pointerId);
+    const r = caixa.getBoundingClientRect();
+    let atual = larguras;
+    const mover = (ev: PointerEvent) => {
+      atual =
+        qual === "lista"
+          ? { ...atual, lista: Math.round(Math.min(Math.max(ev.clientX - r.left - 7, 240), Math.min(560, r.width * 0.45))) }
+          : { ...atual, ficha: Math.round(Math.min(Math.max(r.right - ev.clientX - 7, 230), Math.min(520, r.width * 0.4))) };
+      setLarguras(atual);
+    };
+    const soltar = () => {
+      alvo.removeEventListener("pointermove", mover);
+      alvo.removeEventListener("pointerup", soltar);
+      salvarLarguras(atual);
+    };
+    alvo.addEventListener("pointermove", mover);
+    alvo.addEventListener("pointerup", soltar);
+  };
+  const padrao = (qual: "lista" | "ficha") => () => salvarLarguras({ ...larguras, [qual]: qual === "lista" ? 320 : 290 });
+
   return (
-    <div className={`caixa ${selecionada ? "com-conversa" : ""}`}>
+    <div
+      ref={caixaRef}
+      className={`caixa ${selecionada ? "com-conversa" : ""}`}
+      style={{ "--lista": `${larguras.lista}px`, "--ficha": `${larguras.ficha}px` } as React.CSSProperties}
+    >
+      <div className="divisor divisor-lista" role="separator" aria-orientation="vertical" aria-label="Arraste para mudar a largura da lista" title="Arraste para mudar a largura · duplo clique volta ao padrão" onPointerDown={arrastar("lista")} onDoubleClick={padrao("lista")} />
+      {selecionada && (
+        <div className="divisor divisor-ficha" role="separator" aria-orientation="vertical" aria-label="Arraste para mudar a largura da ficha do paciente" title="Arraste para mudar a largura · duplo clique volta ao padrão" onPointerDown={arrastar("ficha")} onDoubleClick={padrao("ficha")} />
+      )}
       <aside className="caixa-lista">
         <div className="caixa-filtros">
           <input type="search" placeholder="Buscar nome ou telefone" aria-label="Buscar conversa" value={busca} onChange={(e) => setBusca(e.target.value)} />
@@ -183,11 +235,16 @@ export function Conversas({ pode }: { pode: (p: string) => boolean }) {
         </div>
         <div className="caixa-itens">
           {lista.isLoading && <div className="vazio">Carregando…</div>}
-          {lista.data?.length === 0 && <div className="vazio">Nenhuma conversa aqui.</div>}
-          {lista.data?.map((c) => {
+          {lista.data?.length === 0 && <div className="vazio">{busca.trim() ? `Nenhuma conversa parecida com “${busca.trim()}”.` : "Nenhuma conversa aqui."}</div>}
+          {lista.data?.map((c, i, todas) => {
             const cl = c.classificacao ? CLASSES[c.classificacao] : null;
+            const comecoParecidos = c.parecido && !todas[i - 1]?.parecido;
             return (
-              <button key={c.id} className={`conv ${c.id === selecionada ? "sel" : ""} ${c.naoLidas ? "nova" : ""}`} onClick={() => abrir(c.id)}>
+              <Fragment key={c.id}>
+              {comecoParecidos && (
+                <div className="conv-secao">{i === 0 ? `Não achamos “${busca.trim()}” exatamente. Nomes parecidos:` : "Nomes parecidos"}</div>
+              )}
+              <button className={`conv ${c.id === selecionada ? "sel" : ""} ${c.naoLidas ? "nova" : ""}`} onClick={() => abrir(c.id)}>
                 <span className="avatar">{iniciais(c.nome)}</span>
                 <span className="conv-texto">
                   <span className="conv-topo">
@@ -203,10 +260,12 @@ export function Conversas({ pode }: { pode: (p: string) => boolean }) {
                     {c.classificacaoDetalhe?.urgente && <span className="pilula p-vermelho">Urgente</span>}
                     {c.rascunhoPronto && <span className="pilula p-azul">✦ rascunho</span>}
                     {c.optOut && <span className="pilula p-cinza">opt-out</span>}
+                    {c.parecido && <span className="pilula p-amarelo">parecido</span>}
                     {c.naoLidas > 0 && <span className="bolinha">{c.naoLidas}</span>}
                   </span>
                 </span>
               </button>
+              </Fragment>
             );
           })}
         </div>
@@ -227,7 +286,8 @@ export function Conversas({ pode }: { pode: (p: string) => boolean }) {
 
 function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) => boolean; voltar: () => void }) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["conversa", id], queryFn: () => api<Detalhe>(`/api/conversas/${id}`), refetchInterval: 5_000 });
+  // placeholderData: undefined: ao trocar de conversa nunca mostrar as mensagens da anterior.
+  const q = useQuery({ queryKey: ["conversa", id], queryFn: () => api<Detalhe>(`/api/conversas/${id}`), refetchInterval: 5_000, placeholderData: undefined });
   const fimRef = useRef<HTMLDivElement>(null);
   const [texto, setTexto] = useState("");
   const [rascunhoUsado, setRascunhoUsado] = useState<string | null>(null);

@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, ilike, inArray, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { normalizar, pontuarVarios } from "../lib/busca.js";
 import { auditar } from "../auditoria.js";
 import { pode } from "../auth/permissoes.js";
 import type { Db } from "../db/client.js";
@@ -74,27 +75,44 @@ const nomeSql = sql<string>`coalesce(${pacientes.nomeSocial}, ${pacientes.nome},
 export async function listarConversas(
   db: Db,
   u: Usuario,
-  q: { fila?: string; tipo?: string; estado?: "aguardando" | "abertas" | "encerradas"; busca?: string },
+  q: { fila?: string; tipo?: string; estado?: "aguardando" | "abertas" | "encerradas" | "todas"; busca?: string },
 ) {
   const filas = filasDoUsuario(u);
   const alvo = q.fila && filas.includes(q.fila as NomeFilaConversa) ? [q.fila] : filas;
   if (!alvo.length) return [];
   const filtros: (SQL | undefined)[] = [inArray(conversas.fila, alvo as NomeFilaConversa[])];
   if (q.estado === "encerradas") filtros.push(eq(conversas.status, "encerrada"));
-  else filtros.push(ne(conversas.status, "encerrada"));
+  else if (q.estado !== "todas") filtros.push(ne(conversas.status, "encerrada"));
   if (q.estado === "aguardando") filtros.push(sql`${conversas.naoLidas} > 0`);
   if (q.tipo && GRUPOS_TIPO[q.tipo]) {
     const grupo = inArray(conversas.classificacao, GRUPOS_TIPO[q.tipo]!);
     filtros.push(q.tipo === "clinico" ? or(grupo, eq(conversas.fila, "clinico")) : grupo);
   }
-  if (q.busca?.trim()) {
-    const b = `%${q.busca.trim()}%`;
-    const digitos = q.busca.replace(/\D/g, "");
-    filtros.push(
-      or(ilike(pacientes.nome, b), ilike(conversas.nomeWhatsapp, b), digitos.length >= 4 ? ilike(conversas.telefone, `%${digitos}%`) : undefined),
-    );
+  // Busca que tolera acentos e erros de letra: pontua os nomes de todas as conversas do filtro e fica
+  // com as que parecem. "parecido" marca as achadas com algum erro (o painel mostra como sugestão).
+  let pontos: Map<string, number> | null = null;
+  const busca = q.busca?.trim();
+  if (busca) {
+    const digitos = busca.replace(/\D/g, "");
+    const soNumero = digitos.length >= 4 && !/[a-z]/i.test(normalizar(busca));
+    const candidatas = await db
+      .select({ id: conversas.id, nome: pacientes.nome, social: pacientes.nomeSocial, whats: conversas.nomeWhatsapp, telefone: conversas.telefone })
+      .from(conversas)
+      .leftJoin(pacientes, eq(pacientes.id, conversas.pacienteId))
+      .where(and(...filtros))
+      .orderBy(desc(conversas.ultimaMensagemEm))
+      .limit(5000);
+    pontos = new Map();
+    for (const c of candidatas) {
+      const p = soNumero
+        ? c.telefone.replace(/\D/g, "").includes(digitos) ? 0 : null
+        : pontuarVarios(busca, [c.nome, c.social, c.whats]);
+      if (p != null) pontos.set(c.id, p);
+    }
+    if (!pontos.size) return [];
+    filtros.push(inArray(conversas.id, [...pontos.keys()].slice(0, 1000)));
   }
-  return db
+  const linhas = await db
     .select({
       id: conversas.id,
       nome: nomeSql,
@@ -116,7 +134,14 @@ export async function listarConversas(
     .leftJoin(pacientes, eq(pacientes.id, conversas.pacienteId))
     .where(and(...filtros))
     .orderBy(desc(sql`${conversas.naoLidas} > 0`), desc(conversas.ultimaMensagemEm))
-    .limit(150);
+    .limit(pontos ? 1000 : 150);
+  if (!pontos) return linhas.map((l) => ({ ...l, parecido: false }));
+  // Com busca: primeiro as achadas sem erro, depois as parecidas (menos erros primeiro).
+  const ordem = new Map(linhas.map((l, i) => [l.id, i]));
+  return linhas
+    .map((l) => ({ ...l, parecido: (pontos!.get(l.id) ?? 0) > 0 }))
+    .sort((a, b) => (pontos!.get(a.id)! - pontos!.get(b.id)!) || ordem.get(a.id)! - ordem.get(b.id)!)
+    .slice(0, 150);
 }
 
 async function carregarConversa(db: Db, u: Usuario, id: string) {

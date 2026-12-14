@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-14-busca-menu-listas",
+    data: "2026-12-14",
+    titulo: "Busca que entende erros, menu que recolhe e telas mais arrumadas",
+    paraQue: "Achar pacientes mesmo digitando sem acento ou com uma letra errada, ganhar espaço na tela e não perder o lugar ao clicar.",
+    comoFunciona:
+      "A busca de conversa do topo mostra uma lista enquanto você digita e acha “Natália” escrevendo “Natalia”; nomes só parecidos vêm marcados como “parecido” para você escolher. A busca da Auditoria também ignora acentos e pequenos erros. O menu da esquerda pode ser recolhido (só os ícones) em “Recolher menu”. Na tela Conversas, arraste a barrinha entre os blocos para mudar a largura da lista e da ficha. Ao clicar num filtro, aba ou dia, a tela não volta mais para o topo. A Fila do Início mostra 5 itens e as listas do Estoque mostram 10, com o botão “Ver tudo”. As abas e botões das telas ficaram logo abaixo do título.",
+  },
+  {
     id: "2026-12-14-financeiro-visao",
     data: "2026-12-14",
     titulo: "Financeiro com visão geral para a direção",

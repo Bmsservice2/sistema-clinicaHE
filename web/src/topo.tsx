@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as TeclaReact } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate } from "react-router-dom";
 import { Icone } from "./icones";
 import { api } from "./api";
 import { NOVIDADES } from "./novidades";
@@ -213,5 +214,109 @@ export function Atualizar({ rota }: { rota: string }) {
         </div>
       )}
     </>
+  );
+}
+
+interface Achado {
+  id: string;
+  nome: string;
+  telefone: string;
+  status: string;
+  parecido: boolean;
+}
+
+/**
+ * Busca de conversa do topo. Enquanto você digita, mostra a lista do que achou, sem ligar para
+ * acento nem para pequenos erros de letra; os nomes parecidos vêm marcados para você escolher.
+ */
+export function BuscaTopo({ podeBuscar }: { podeBuscar: boolean }) {
+  const navegar = useNavigate();
+  const [texto, setTexto] = useState("");
+  const [termo, setTermo] = useState("");
+  const [aberto, setAberto] = useState(false);
+  const [marcado, setMarcado] = useState(0);
+  const ref = useFecharFora(aberto, () => setAberto(false));
+  useEffect(() => {
+    const t = setTimeout(() => setTermo(texto.trim()), 250);
+    return () => clearTimeout(t);
+  }, [texto]);
+  useEffect(() => setMarcado(0), [termo]);
+  const q = useQuery({
+    queryKey: ["busca-topo", termo],
+    queryFn: () => api<Achado[]>(`/api/conversas?estado=todas&busca=${encodeURIComponent(termo)}`),
+    enabled: podeBuscar && termo.length >= 2,
+    staleTime: 10_000,
+  });
+  const achados = (q.data ?? []).slice(0, 8);
+  const exatos = achados.filter((a) => !a.parecido).length;
+  const verTodos = () => {
+    setAberto(false);
+    if (texto.trim()) navegar(`/conversas?b=${encodeURIComponent(texto.trim())}`);
+  };
+  const abrir = (a: Achado) => {
+    setAberto(false);
+    setTexto("");
+    navegar(`/conversas?c=${a.id}`);
+  };
+  const tecla = (e: TeclaReact<HTMLInputElement>) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); setAberto(true); setMarcado((m) => Math.min(m + 1, achados.length - 1)); }
+    if (e.key === "ArrowUp") { e.preventDefault(); setMarcado((m) => Math.max(m - 1, 0)); }
+  };
+  const enviar = (e: FormEvent) => {
+    e.preventDefault();
+    if (aberto && achados[marcado] && termo === texto.trim()) abrir(achados[marcado]!);
+    else verTodos();
+  };
+  const mostrar = aberto && podeBuscar && termo.length >= 2;
+  return (
+    <div className="busca-topo-area" ref={ref}>
+      <form className="busca-topo" onSubmit={enviar} role="search">
+        <input
+          placeholder="Buscar conversa (nome ou telefone)…"
+          value={texto}
+          onChange={(e) => { setTexto(e.target.value); setAberto(true); }}
+          onFocus={() => setAberto(true)}
+          onKeyDown={tecla}
+          aria-label="Buscar conversa por nome ou telefone"
+          aria-expanded={mostrar}
+          aria-controls="busca-topo-lista"
+          autoComplete="off"
+        />
+        <button aria-label="Buscar">
+          <Icone nome="busca" tamanho={18} />
+        </button>
+      </form>
+      {mostrar && (
+        <div className="pop-caixa busca-pop" id="busca-topo-lista" role="listbox">
+          {q.isFetching && !q.data ? (
+            <div className="mudo busca-pop-aviso">Procurando…</div>
+          ) : q.error ? (
+            <div className="mudo busca-pop-aviso">{(q.error as Error).message}</div>
+          ) : achados.length === 0 ? (
+            <div className="mudo busca-pop-aviso">Nenhuma conversa parecida com “{termo}”.</div>
+          ) : (
+            <>
+              {exatos === 0 && <div className="mudo busca-pop-aviso">Não achamos “{termo}” exatamente. Veja os nomes parecidos:</div>}
+              {achados.map((a, i) => (
+                <Fragment key={a.id}>
+                  {exatos > 0 && i === exatos && <div className="busca-pop-secao">Nomes parecidos</div>}
+                  <button type="button" role="option" aria-selected={i === marcado} className={`busca-pop-item ${i === marcado ? "marcado" : ""}`} onMouseEnter={() => setMarcado(i)} onClick={() => abrir(a)}>
+                    <b>{a.nome}</b>
+                    <span className="mudo">
+                      {a.telefone}
+                      {a.status === "encerrada" ? " · encerrada" : ""}
+                    </span>
+                    {a.parecido && <span className="pilula p-amarelo">parecido</span>}
+                  </button>
+                </Fragment>
+              ))}
+              <button type="button" className="link busca-pop-todos" onClick={verTodos}>
+                Ver todas na tela Conversas
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

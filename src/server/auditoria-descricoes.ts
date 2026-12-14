@@ -1,3 +1,4 @@
+import { pontuar } from "./lib/busca.js";
 /**
  * Frases legíveis das ações da auditoria (tela Auditoria e busca por palavras).
  * Ação nova sem frase aqui aparece pela área + o código (ex.: "Compras · aprovar").
@@ -174,13 +175,15 @@ export function descreverAcao(acao: string) {
 
 /** Ações cuja frase contém todas as palavras (sem acento, sem caixa). */
 export function acoesPorPalavras(texto: string) {
-  const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const palavras = norm(texto).split(/\s+/).filter(Boolean);
+  // Cada palavra aparece no texto (sem ligar para acento) ou parece com uma palavra dele (erro de letra).
+  const tem = (alvo: string, p: string) => norm(alvo).includes(p) || pontuar(p, alvo) != null;
   const areas = Object.entries(AREAS)
-    .filter(([, nome]) => palavras.every((p) => norm(nome).includes(p)))
+    .filter(([, nome]) => palavras.every((p) => tem(nome, p)))
     .map(([k]) => k);
   const acoes = Object.entries(DESCRICOES)
-    .filter(([cod, frase]) => palavras.every((p) => norm(frase).includes(p) || norm(AREAS[cod.split(".")[0]!] ?? "").includes(p)))
+    .filter(([cod, frase]) => palavras.every((p) => tem(frase, p) || tem(AREAS[cod.split(".")[0]!] ?? "", p)))
     .map(([k]) => k);
   return { acoes, areas };
 }

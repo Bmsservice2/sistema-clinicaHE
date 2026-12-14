@@ -282,7 +282,7 @@ img.avatar { object-fit: cover; padding: 0; }
 .fila li.atrasado { border-color: #e6b3a7; box-shadow: inset 4px 0 0 var(--vermelho); }
 
 /* ── conversas (S2) ── */
-.caixa { display: grid; grid-template-columns: 320px minmax(0, 1fr) 290px; gap: 14px; height: calc(100vh - 110px); clear: both; }
+.caixa { display: grid; grid-template-columns: var(--lista, 320px) minmax(0, 1fr) var(--ficha, 290px); gap: 14px; height: calc(100vh - 110px); clear: both; position: relative; }
 .caixa-lista { display: flex; flex-direction: column; min-height: 0; }
 .caixa-filtros { padding: 0 0 10px; display: grid; gap: 8px; }
 .caixa-filtros input { border: 1px solid var(--linha); border-radius: 99px; padding: 8px 14px; min-height: 40px; background: var(--cartao); }
@@ -335,7 +335,8 @@ img.avatar { object-fit: cover; padding: 0; }
 .so-celular, .so-estreito { display: none !important; }
 
 @media (max-width: 1300px) {
-  .caixa { grid-template-columns: 290px minmax(0, 1fr); }
+  .caixa { grid-template-columns: var(--lista, 290px) minmax(0, 1fr); }
+  .divisor-ficha { display: none; }
   .so-estreito { display: inline-flex !important; }
   .caixa-lateral { position: fixed; right: 0; top: 0; bottom: 0; width: 310px; z-index: 25; transform: translateX(100%); transition: transform 0.2s; visibility: hidden; background: var(--creme); padding: 14px; }
   .caixa-lateral.aberta { transform: none; visibility: visible; box-shadow: -8px 0 24px rgba(40, 25, 10, 0.18); }
@@ -640,3 +641,52 @@ button.link { background: none; border: 0; padding: 0; color: var(--ouro); curso
 .indicador details { font-size: 12px; color: var(--mudo); margin-top: 4px; }
 .indicador summary { cursor: pointer; color: var(--ouro-forte); text-decoration: underline; }
 .indicador details p { margin: 6px 0 0; line-height: 1.45; }
+/* Cabeçalho da tela ao lado da barra do topo (busca, sino, usuário): o título fica onde está e as
+   abas, filtros e botões da tela ganham a linha inteira logo abaixo do título, alinhados à esquerda. */
+.barra-topo + .topo { display: block; }
+.barra-topo + .topo::after { content: ""; display: block; clear: both; }
+.barra-topo + .topo > .acoes { clear: right; margin: 16px 0 0; flex-wrap: wrap; align-items: center; }
+.topo .acoes .chip { white-space: nowrap; padding: 7px 17px; font-size: 14px; }
+.ver-tudo { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 12px; }
+/* Busca do topo: lista do que achou enquanto digita */
+.busca-topo-area { position: relative; }
+.busca-pop { left: 0; right: auto; top: 54px; width: max(100%, 380px); padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.busca-pop-aviso { font-size: 13px; padding: 8px 10px; }
+.busca-pop-secao { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mudo); padding: 10px 10px 4px; border-top: 1px solid var(--linha); margin-top: 4px; }
+.busca-pop-item { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "nome selo" "tel selo"; align-items: center; column-gap: 10px; text-align: left; background: none; border: 0; border-radius: 10px; padding: 8px 10px; cursor: pointer; color: var(--tinta); }
+.busca-pop-item b { grid-area: nome; font-weight: 600; }
+.busca-pop-item .mudo { grid-area: tel; font-size: 12px; }
+.busca-pop-item .pilula { grid-area: selo; }
+.busca-pop-item.marcado, .busca-pop-item:hover { background: #f3e7d3; }
+.busca-pop-todos { align-self: flex-start; font-size: 13px; padding: 8px 10px 4px; }
+@media (max-width: 860px) { .busca-topo-area { flex: 1; min-width: 0; } .busca-topo-area .busca-topo { width: 100%; } }
+.conv-secao { font-size: 12px; color: var(--mudo); padding: 10px 14px 6px; border-top: 1px solid var(--linha); }
+/* Menu lateral: recolher e abrir (no computador) */
+.lateral-recolher { display: flex; align-items: center; gap: 6px; margin: -6px 0 8px; padding: 0 2px; }
+.lateral-recolher button { display: flex; align-items: center; gap: 6px; background: none; border: 0; border-radius: 8px; padding: 5px 8px; color: #bfa27a; font-size: 12.5px; cursor: pointer; }
+.lateral-recolher button:hover { background: rgba(255, 245, 225, 0.06); color: #ecd6ad; }
+@media (min-width: 861px) {
+  .app { transition: grid-template-columns 0.2s; }
+  .app.menu-recolhido { grid-template-columns: 78px 1fr; }
+  .menu-recolhido .lateral { padding: 24px 12px 16px; }
+  .menu-recolhido .marca { justify-content: center; padding: 0 0 14px; }
+  .menu-recolhido .marca img { width: 42px; height: 42px; }
+  .menu-recolhido .marca span, .menu-recolhido .nav-item span, .menu-recolhido .lateral-recolher span,
+  .menu-recolhido .lateral-recolher .ajuda-botao, .menu-recolhido .lateral-cartao,
+  .menu-recolhido .lateral-perfil > span:nth-child(2), .menu-recolhido .nav-desligado { display: none; }
+  .menu-recolhido .lateral-recolher { justify-content: center; margin: -4px 0 8px; }
+  .menu-recolhido .nav-item { justify-content: center; padding: 5px 0; position: relative; }
+  .menu-recolhido .nav-contador { position: absolute; top: -3px; right: -2px; min-width: 18px; height: 18px; padding: 0 4px; font-size: 10px; }
+  .menu-recolhido .nav-atualizando { position: absolute; top: -3px; right: -2px; }
+  .menu-recolhido .nav-sep { font-size: 0; height: 1px; background: rgba(226, 191, 124, 0.16); margin: 12px 4px 6px; }
+  .menu-recolhido .lateral-usuario { flex-direction: column; padding: 14px 0 2px; }
+  .menu-recolhido .lateral-perfil { flex: none; }
+}
+@media (max-width: 860px) { .lateral-recolher { display: none; } }
+/* Divisores arrastáveis da tela Conversas */
+.divisor { position: absolute; top: 0; bottom: 0; width: 14px; cursor: col-resize; z-index: 3; touch-action: none; }
+.divisor::after { content: ""; position: absolute; left: 6px; top: 50%; width: 2px; height: 44px; margin-top: -22px; border-radius: 2px; background: rgba(168, 122, 53, 0.28); transition: background 0.15s, height 0.15s; }
+.divisor:hover::after, .divisor:active::after { background: var(--ouro); height: 80px; margin-top: -40px; }
+.divisor-lista { left: var(--lista, 320px); }
+.divisor-ficha { right: var(--ficha, 290px); }
+@media (max-width: 860px) { .divisor { display: none; } }

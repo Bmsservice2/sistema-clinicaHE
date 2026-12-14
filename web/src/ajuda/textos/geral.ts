@@ -70,6 +70,25 @@ export const geral = {
     dica: "Em cima, à direita, aparece há quanto tempo o painel leu o MedX pela última vez.",
   },
   // ── Topo e menu ──
+  "geral.menu-recolher": {
+    titulo: "Recolher o menu",
+    paraQue: "Deixa o menu da esquerda só com os ícones, para sobrar mais espaço para a tela que você está usando.",
+    comoUsar: [
+      "Clique em \"Recolher menu\": ficam só os ícones.",
+      "Passe o mouse em cima de um ícone para ver o nome da tela.",
+      "Clique na setinha embaixo da logo para abrir o menu de novo.",
+    ],
+    dica: "O painel lembra a sua escolha neste computador.",
+  },
+  "geral.ver-tudo": {
+    titulo: "Ver tudo",
+    paraQue: "As listas longas mostram só os primeiros itens, para a tela não ficar comprida demais.",
+    comoUsar: [
+      "Clique em \"Ver tudo\" para abrir a lista inteira.",
+      "Clique em \"Mostrar menos\" para voltar a ver só os primeiros.",
+    ],
+    dica: "A ordem não muda: os primeiros da lista são sempre os mais urgentes.",
+  },
   "geral.em-atualizacao": {
     titulo: "Em atualização",
     paraQue: "Avisa que esta parte do painel está sendo preparada e ainda não está em uso na clínica.",
@@ -84,9 +103,10 @@ export const geral = {
     paraQue: "Encontra rápido a conversa de um paciente no WhatsApp, sem precisar procurar na lista.",
     comoUsar: [
       "Digite o nome ou o telefone do paciente (pode ser só um pedaço).",
-      "Aperte Enter ou clique na lupa.",
-      "O painel abre a tela Conversas já filtrada com o que você digitou.",
+      "Enquanto você digita, aparece uma lista com o que foi achado. Clique na pessoa certa para abrir a conversa.",
+      "Ou aperte Enter para abrir a tela Conversas já filtrada com o que você digitou.",
     ],
+    dica: "Não precisa acertar acento nem cada letra: \"Natalia\" acha \"Natália\", e \"Fernado\" acha \"Fernando\". Os nomes que só se parecem com o que você digitou vêm marcados como \"parecido\": confira antes de abrir.",
   },
   "geral.atualizar": {
     titulo: "Atualizar o sistema",
@@ -294,6 +314,7 @@ export const geral = {
       "Digite uma ou mais palavras, por exemplo: senha, pagamento, remarcou.",
       "A lista filtra sozinha enquanto você digita. \"Limpar\" volta a mostrar tudo.",
     ],
+    dica: "Não precisa acertar acento nem cada letra: \"remarcacao\" acha \"remarcação\" e \"pagamneto\" acha \"pagamento\". Também acha pelo nome de quem fez, mesmo com um erro de letra.",
   },
   "geral.auditoria.meus": {
     titulo: "Meus registros",

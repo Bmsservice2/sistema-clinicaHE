@@ -333,7 +333,7 @@ export function Integracoes({ pode, souAdmin }: { pode: (p: string) => boolean; 
           )}
         </div>
 
-        <div className="cartao escuro">
+        <div className="cartao escuro" style={{ alignSelf: "start" }}>
           <h2>
             LGPD e acesso <Ajuda id="sistema.integracoes.lgpd" claro />
           </h2>
