@@ -53,6 +53,8 @@ http.createServer((req, res) => {
   }
   if (/^\/financas\/faturas\/\d+\/itens$/.test(p)) {
     const id = Number(p.split("/")[3]);
+    // Fatura que não existe mais no MedX (como a do tratamento de demonstração em produção).
+    if (id === 9990001) return json({ status: 404, title: "Not Found", detail: `Fatura ${id} não encontrado.`, code: "resource_not_found" }, 404);
     const procs = ["Consulta", "Soroterapia", "Implante hormonal", "Injetável vitamina D", "Bioimpedância"];
     return json({ items: [{ id: id * 10, procedimentoId: 70 + (id % 5), procedimento: procs[id % 5], quantidade: 1, valorUnitario: 400 + (id % 6) * 250, valorTotal: 400 + (id % 6) * 250 }], page: { hasMore: false } });
   }

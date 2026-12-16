@@ -366,4 +366,9 @@ describe("sugestão de protocolo pelo nome do procedimento", async () => {
     expect(sugestaoDeProtocolo("Soroterapia")?.duracaoMinutos).toBe(60);
     expect(sugestaoDeProtocolo("Consulta")).toBeNull();
   });
+  it("nomes reais do MedX: implante de testosterona é implante e a grafia \"tirzerpatida\" é reconhecida", () => {
+    expect(sugestaoDeProtocolo("IMPLANTE TESTO 75 MG")).toEqual({ sessoes: 1, intervaloDias: 180, duracaoMinutos: 30 });
+    expect(sugestaoDeProtocolo("TIRZERPATIDA DOSE")?.intervaloDias).toBe(7);
+    expect(sugestaoDeProtocolo("ENANTATO DE TESTOSTERONA")?.intervaloDias).toBe(15);
+  });
 });

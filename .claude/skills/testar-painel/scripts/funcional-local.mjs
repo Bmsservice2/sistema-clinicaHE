@@ -308,6 +308,31 @@ try {
     await db.query("delete from estoque_itens where item_id = any($1)", [ids]);
   }
 
+  // ───── 10c. Aplicações: fatura que sumiu do MedX não para a leitura ─────
+  etapa("Aplicações: fatura que não existe mais no MedX");
+  {
+    // Precisa do worker (APP_ROLE=all) e do simulador do MedX (a fatura 9990001 responde 404, como a da demonstração em produção).
+    await db.query("insert into protocolos (procedimento_id, nome, sessoes_padrao, intervalo_dias) values (999001, 'Protocolo teste-skill', 4, 7) on conflict do nothing");
+    await db.query("delete from tratamentos where fatura_medx_id = 9990001");
+    await db.query("insert into tratamentos (fatura_medx_id, fatura_item_id, procedimento_id, data, sessoes) values (9990001, 1, 999001, now() - interval '10 days', 4)");
+    const inicio = new Date();
+    const [, a0] = await A("GET", "/api/aplicacoes");
+    const antes = a0?.leitura?.em ?? null;
+    const [stL] = await A("POST", "/api/aplicacoes/ler", {});
+    let ap = null;
+    for (let t = 0; t < 240 && !ap; t++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const [, d] = await A("GET", "/api/aplicacoes");
+      if (d?.leitura?.em && d.leitura.em !== antes) ap = d;
+    }
+    confere("leitura dos tratamentos termina mesmo com a fatura sumida", stL === 200 && !!ap, { stL, leitura: ap?.leitura });
+    confere("o resumo conta a fatura pulada", /faturas não encontradas no MedX \(puladas\)/.test(ap?.leitura?.resumo ?? ""), ap?.leitura);
+    const { rows: exc } = await db.query("select count(*)::int n from excecoes where fila = 'medx.sinc-tratamentos' and criada_em >= $1", [inicio]);
+    confere("nenhuma exceção aberta pela leitura", exc[0].n === 0, exc[0]);
+    await db.query("delete from tratamentos where fatura_medx_id = 9990001");
+    await db.query("delete from protocolos where procedimento_id = 999001");
+  }
+
   // ───── 11. Busca que tolera erros (conversas e auditoria) ─────
   etapa("Busca que tolera erros de digitação");
   const [, todas] = await A("GET", "/api/conversas?estado=todas");

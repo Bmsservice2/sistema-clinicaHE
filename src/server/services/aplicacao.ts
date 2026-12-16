@@ -3,7 +3,7 @@ import { auditar, type Ator } from "../auditoria.js";
 import type { Db } from "../db/client.js";
 import { agendamentos, protocolos, rascunhos, sincronizacoes, tratamentos, type Usuario } from "../db/schema.js";
 import type { Env } from "../env.js";
-import type { MedxCliente } from "../connectors/medx/cliente.js";
+import { MedxErro, type MedxCliente } from "../connectors/medx/cliente.js";
 import type { EscritaMedx } from "../connectors/medx/escrita.js";
 import type { FaturaResumo } from "../connectors/medx/tipos.js";
 import { diaNaClinica, inicioDoDia } from "../lib/datas.js";
@@ -199,9 +199,18 @@ export async function sincronizarTratamentos(db: Db, medx: MedxCliente, agora = 
   const ids = new Set([...faturas.map((f) => f.id), ...emAndamento.map((x) => x.id)]);
 
   let gravados = 0;
+  let semFatura = 0;
   for (const faturaId of ids) {
     const f = resumo.get(faturaId);
-    const itens = await medx.itensFatura(faturaId);
+    // Fatura que o MedX não tem mais (apagada ou de demonstração): pula, sem parar a leitura das outras.
+    const itens = await medx.itensFatura(faturaId).catch((e) => {
+      if (e instanceof MedxErro && e.status === 404) {
+        semFatura++;
+        return null;
+      }
+      throw e;
+    });
+    if (!itens) continue;
     for (const it of itens) {
       const p = porProc.get(it.procedimentoId);
       if (!p) continue;
@@ -238,7 +247,12 @@ export async function sincronizarTratamentos(db: Db, medx: MedxCliente, agora = 
     const ate = new Date(agora.getTime() + 60 * DIA);
     for (let ini = new Date(new Date(p.data).getTime() - DIA); ini < ate; ini = new Date(ini.getTime() + 30 * DIA)) {
       const fimJ = new Date(Math.min(ini.getTime() + 30 * DIA, ate.getTime()));
-      for (const a of await medx.agendaDoPaciente(p.pacienteMedxId, { inicio: isoBrasilia(ini), fim: isoBrasilia(fimJ) })) {
+      const agenda = await medx.agendaDoPaciente(p.pacienteMedxId, { inicio: isoBrasilia(ini), fim: isoBrasilia(fimJ) }).catch((e) => {
+        if (e instanceof MedxErro && e.status === 404) return null; // paciente que o MedX não tem
+        throw e;
+      });
+      if (!agenda) break;
+      for (const a of agenda) {
         await gravarAgendamento(db, a);
         lidosAgenda++;
       }
@@ -255,7 +269,7 @@ export async function sincronizarTratamentos(db: Db, medx: MedxCliente, agora = 
       concluidos++;
     }
   }
-  const texto = `${faturas.length} faturas lidas · ${gravados} tratamentos atualizados · ${lidosAgenda} agendamentos dos pacientes em tratamento${concluidos ? ` · ${concluidos} concluídos pela agenda` : ""}`;
+  const texto = `${faturas.length} faturas lidas · ${gravados} tratamentos atualizados · ${lidosAgenda} agendamentos dos pacientes em tratamento${concluidos ? ` · ${concluidos} concluídos pela agenda` : ""}${semFatura ? ` · ${semFatura} faturas não encontradas no MedX (puladas)` : ""}`;
   await db
     .insert(sincronizacoes)
     .values({ chave: "aplicacao.tratamentos", executadaEm: new Date(), ok: true, resumo: texto, valor: { ate: agora.toISOString() } })
@@ -441,12 +455,13 @@ export async function agendaEnfermagem(db: Db): Promise<number | null> {
  */
 export function sugestaoDeProtocolo(nome: string): { sessoes: number; intervaloDias: number; duracaoMinutos: number } | null {
   const n = nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  // Implante primeiro: "IMPLANTE TESTO 75 MG" é implante, não injetável de testosterona.
+  if (/implante/.test(n)) return { sessoes: 1, intervaloDias: 180, duracaoMinutos: 30 };
   if (/vitamina\s*d\b|\bvit\.?\s*d\b/.test(n)) return { sessoes: 6, intervaloDias: 30, duracaoMinutos: 15 };
   if (/metilcobalamina|\bb12\b/.test(n)) return { sessoes: 6, intervaloDias: 15, duracaoMinutos: 15 };
   if (/testo|cipionato|ciprionato|enantato|nandrolona/.test(n)) return { sessoes: 6, intervaloDias: 15, duracaoMinutos: 15 };
-  if (/tirzepatida|semaglutida|semaglutina/.test(n)) return { sessoes: 4, intervaloDias: 7, duracaoMinutos: 15 };
+  if (/tirzepatida|tirzerpatida|semaglutida|semaglutina/.test(n)) return { sessoes: 4, intervaloDias: 7, duracaoMinutos: 15 };
   if (/soro|chronic|endovenos/.test(n)) return { sessoes: 10, intervaloDias: 7, duracaoMinutos: 60 };
-  if (/implante/.test(n)) return { sessoes: 1, intervaloDias: 180, duracaoMinutos: 30 };
   return null;
 }
 

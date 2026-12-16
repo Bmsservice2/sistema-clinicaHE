@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-16-aplicacoes-leitura",
+    data: "2026-12-16",
+    titulo: "Leitura dos tratamentos não para mais por uma fatura apagada, e sugestões de protocolo corrigidas",
+    tela: "/aplicacoes",
+    paraQue: "Manter a leitura dos tratamentos do MedX funcionando mesmo quando uma fatura antiga não existe mais lá.",
+    comoFunciona: "Antes, se uma fatura de um tratamento tinha sido apagada no MedX, a leitura inteira parava e abria um aviso em Exceções três vezes por dia. Agora essa fatura é pulada, o resto é lido normalmente e o texto da última leitura mostra quantas foram puladas. Na aba Protocolos, a sugestão para \"IMPLANTE TESTO\" agora é de implante (1 sessão a cada 180 dias), e a grafia \"TIRZERPATIDA\" do MedX também ganha sugestão.",
+  },
+  {
     id: "2026-12-16-estoque-leitura-completa",
     data: "2026-12-16",
     titulo: "Estoque lê todos os itens do MedX e separa saldo negativo e zerado parado",
