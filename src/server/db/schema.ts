@@ -706,6 +706,8 @@ export const estoqueItens = pgTable("estoque_itens", {
   /** Controlado (Portaria 344): pedido só é aprovado com a receita/notificação anexada. */
   controlado: boolean().notNull().default(false),
   custoUnitario: numeric({ precision: 12, scale: 2 }),
+  /** "Deixar de acompanhar" (16/12): o item some do painel, mas a leitura completa continua guardando o saldo. */
+  deixadoEm: ts(),
   lidoEm: ts(),
   atualizadoEm: agora(),
 });

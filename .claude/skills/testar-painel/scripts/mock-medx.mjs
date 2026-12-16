@@ -70,6 +70,30 @@ http.createServer((req, res) => {
     if (nat === "receber") return json({ quantidade: 1, aReceber: 800, aPagar: 0, pagos: 0, recebidos: 0, vencidos: 800, aVencer: 0 });
     return json({ quantidade: 2, aReceber: 0, aPagar: -2300, pagos: 0, recebidos: 0, vencidos: 0, aVencer: 0 });
   }
+  // Estoque (16/12): catálogo pequeno com busca por trecho (nome, apresentação, marca), abaixo do mínimo e ocultos.
+  if (p === "/estoque/itens") {
+    const sem = (t) => (t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const cat = [
+      { itemId: 9101, nome: "Testo Enantato 250 mg (teste)", apresentacao: "AMPOLA", marca: "FORMEDICA", estoqueMinimo: 10, saldoTotal: -5, oculto: false },
+      { itemId: 9102, nome: "Colagentek (teste)", apresentacao: "POTE", marca: "VITAFOR", estoqueMinimo: 5, saldoTotal: 0, oculto: false },
+      { itemId: 9103, nome: "Ipamorelin 10mg (teste)", apresentacao: "INJETAVEL", marca: "New Way", estoqueMinimo: 5, saldoTotal: 0, oculto: false },
+      { itemId: 9104, nome: "Soro fisiológico 250 ml (teste)", apresentacao: "BOLSA", marca: "Fresenius", estoqueMinimo: 20, saldoTotal: 50, oculto: false },
+      { itemId: 9105, nome: "Item escondido (teste)", apresentacao: "AMPOLA", marca: "X", estoqueMinimo: 5, saldoTotal: 0, oculto: true },
+      { itemId: 9106, nome: "Agulha 30G (teste)", apresentacao: "UNIDADE", marca: "BD", estoqueMinimo: null, saldoTotal: 300, oculto: false },
+    ].map((i) => ({ ...i, abaixoDoMinimo: i.estoqueMinimo != null && i.saldoTotal < i.estoqueMinimo, codigoDeBarras: null, proximoVencimento: null, saldos: [{ unidadeId: 1, unidade: "Clínica", saldo: i.saldoTotal }] }));
+    const q = sem(u.searchParams.get("query"));
+    const ocultos = u.searchParams.get("incluirOcultos") === "true";
+    const abaixo = u.searchParams.get("somenteAbaixoDoMinimo") === "true";
+    if (!q && !abaixo) return json({ type: "about:blank", title: "Informe query ou somenteAbaixoDoMinimo", status: 400 }, 400);
+    const items = cat.filter((i) => (ocultos || !i.oculto) && (!abaixo || i.abaixoDoMinimo) && (!q || [i.nome, i.apresentacao, i.marca].some((c) => sem(c).includes(q))));
+    return json({ items, page: { hasMore: false } });
+  }
+  if (p === "/estoque/lotes") {
+    const id = Number(u.searchParams.get("itemId"));
+    if (id === 9104) return json({ items: [{ itemId: 9104, item: "Soro fisiológico 250 ml (teste)", lote: "SF1", validade: "12/27", vencimento: dia(360), saldo: 50, vencido: false, sugeridoFefo: true }], page: { hasMore: false } });
+    if (id === 9106) return json({ items: [{ itemId: 9106, item: "Agulha 30G (teste)", lote: "AG1", validade: "06/28", vencimento: dia(540), saldo: 300, vencido: false, sugeridoFefo: true }], page: { hasMore: false } });
+    return json({ items: [], page: { hasMore: false } });
+  }
   if (p.startsWith("/usuarios") || p.includes("/me")) return json({ id: 1, nome: "Teste", escopos: ["financas:read"] });
   return json({ items: [], page: { hasMore: false } });
 }).listen(4555, () => console.log("mock medx :4555"));

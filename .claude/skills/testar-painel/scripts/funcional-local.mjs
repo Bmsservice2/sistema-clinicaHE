@@ -257,6 +257,57 @@ try {
     confere("ranking em ordem do maior para o menor", r.every((v, i) => i === 0 || r[i - 1] >= v), r);
   }
 
+  // ───── 10b. Estoque: leitura completa, zerado parado e saldo negativo ─────
+  etapa("Estoque: leitura completa, zerado parado e saldo negativo");
+  {
+    // Precisa do worker (APP_ROLE=all) e do simulador do MedX com o catálogo de teste (itens 9101–9106).
+    const ids = [9101, 9102, 9103, 9104, 9105, 9106];
+    await db.query("delete from estoque_lotes where item_id = any($1)", [ids]);
+    await db.query("delete from estoque_saldos where item_id = any($1)", [ids]);
+    await db.query("delete from estoque_itens where item_id = any($1)", [ids]);
+    // Ipamorelin teve saída antes (2 → 0): é zerado em uso. Colagentek sempre zero: é parado.
+    await db.query("insert into estoque_saldos (item_id, dia, saldo) values (9103, current_date - 3, 2), (9103, current_date - 2, 0), (9102, current_date - 3, 0), (9102, current_date - 2, 0)");
+    const ler = async () => {
+      const [, a] = await A("GET", "/api/estoque");
+      const antes = a?.leitura?.em ?? null;
+      const [stL] = await A("POST", "/api/estoque/ler", {});
+      for (let t = 0; t < 240; t++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const [, d] = await A("GET", "/api/estoque");
+        if (d?.leitura?.em && d.leitura.em !== antes) return [stL, d];
+      }
+      return [stL, null];
+    };
+    let [stL, est] = await ler();
+    confere("leitura do estoque pedida e feita pelo worker", stL === 200 && est != null, { stL, leitura: est?.leitura });
+    if (est) {
+      const sit = (id) => est.itens.find((i) => i.itemId === id)?.situacao ?? null;
+      confere("leitura completa: item acima do mínimo entra sozinho (só a varredura acha)", sit(9104) === "ok" || sit(9104) === "sem_consumo", sit(9104));
+      confere("item oculto no MedX fica de fora", sit(9105) === null, sit(9105));
+      confere("saldo negativo vira \"negativo\"", sit(9101) === "negativo", sit(9101));
+      confere("zerado com saída no histórico continua \"zerado\"", sit(9103) === "zerado", sit(9103));
+      confere("zerado sem nenhuma saída vira \"parado\"", sit(9102) === "parado", sit(9102));
+      confere("o resumo conta negativos e parados", est.resumo.negativos >= 1 && est.resumo.parados >= 1, est.resumo);
+      confere("a leitura registra as buscas no catálogo", /buscas no catálogo/.test(est.leitura?.resumo ?? ""), est.leitura);
+      // O número do menu não conta o parado: dar uma saída ao Colagentek faz o número subir 1.
+      const [, m1] = await A("GET", "/api/menu");
+      await db.query("update estoque_saldos set saldo = 3 where item_id = 9102 and dia = current_date - 3");
+      const [, m2] = await A("GET", "/api/menu");
+      confere("número do menu ignora o zerado parado", m2.contadores.estoque === m1.contadores.estoque + 1, { antes: m1.contadores.estoque, depois: m2.contadores.estoque });
+      // Deixar de acompanhar fica guardado: a leitura seguinte não traz o item de volta.
+      [st] = await A("POST", "/api/estoque/itens/9106/deixar", {});
+      await new Promise((r) => setTimeout(r, 31_000)); // o "Ler agora" ignora um segundo pedido dentro de 30 s
+      [stL, est] = await ler();
+      confere("deixar de acompanhar vale depois de uma nova leitura", st === 200 && est && !est.itens.some((i) => i.itemId === 9106), { st, volta: est?.itens.some((i) => i.itemId === 9106) });
+      [st] = await A("POST", "/api/estoque/acompanhar", { itens: [{ itemId: 9106, nome: "Agulha 30G (teste)" }] });
+      const [, est2] = await A("GET", "/api/estoque");
+      confere("incluir pela busca traz o item de volta", st === 200 && est2.itens.some((i) => i.itemId === 9106), st);
+    }
+    await db.query("delete from estoque_lotes where item_id = any($1)", [ids]);
+    await db.query("delete from estoque_saldos where item_id = any($1)", [ids]);
+    await db.query("delete from estoque_itens where item_id = any($1)", [ids]);
+  }
+
   // ───── 11. Busca que tolera erros (conversas e auditoria) ─────
   etapa("Busca que tolera erros de digitação");
   const [, todas] = await A("GET", "/api/conversas?estado=todas");

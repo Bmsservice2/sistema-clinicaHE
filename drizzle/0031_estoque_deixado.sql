@@ -1,0 +1,1 @@
+ALTER TABLE "estoque_itens" ADD COLUMN "deixado_em" timestamp with time zone;

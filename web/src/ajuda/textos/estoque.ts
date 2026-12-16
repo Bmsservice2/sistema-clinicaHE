@@ -256,7 +256,7 @@ export const estoque = {
       "Uma vez por semana, na aba Pedidos de compra, gere o pedido sugerido e mande para aprovação.",
       "Quando a mercadoria chegar, registre o recebimento e lance a entrada no MedX.",
     ],
-    dica: "O painel lê o estoque do MedX sozinho a cada 2 horas durante o dia e às 23h50.",
+    dica: "O painel lê o estoque do MedX sozinho a cada 2 horas durante o dia e às 23h50, e acompanha todos os itens do cadastro (menos os ocultos), para medir o consumo de cada um.",
   },
   "estoque.abas": {
     titulo: "Abas do Estoque",
@@ -292,11 +292,11 @@ export const estoque = {
       "Marque os itens que quer acompanhar.",
       "Clique em \"Acompanhar\".",
     ],
-    dica: "Itens abaixo do mínimo no MedX já entram sozinhos. Os já acompanhados vêm marcados e não podem ser escolhidos de novo.",
+    dica: "O painel já lê sozinho todos os itens do cadastro do MedX (menos os ocultos). Use a busca para trazer de volta um item que alguém deixou de acompanhar, ou se algum item não aparecer. Os já acompanhados vêm marcados e não podem ser escolhidos de novo.",
   },
   "estoque.kpi.zerados": {
     titulo: "Zerados",
-    paraQue: "Itens acompanhados com saldo zero no MedX.",
+    paraQue: "Itens em uso com saldo zero ou negativo no MedX. Os zerados parados (sem nenhuma saída) não entram na conta.",
     comoUsar: ["Peça compra com urgência: aba Pedidos de compra, \"Gerar pedido sugerido\"."],
   },
   "estoque.kpi.abaixo": {
@@ -329,10 +329,10 @@ export const estoque = {
     titulo: "Filtros do estoque",
     paraQue: "Escolhem quais itens aparecem na tabela.",
     comoUsar: [
-      "Pedem ação: zerados, abaixo do mínimo e para repor.",
+      "Pedem ação: saldo negativo, zerados, abaixo do mínimo e para repor.",
       "Todos: todos os itens acompanhados.",
       "Ok: itens com estoque suficiente.",
-      "Sem consumo: itens em que o painel ainda não viu o saldo cair.",
+      "Sem consumo: itens em que o painel ainda não viu o saldo cair, incluindo os zerados parados.",
     ],
     dica: "Use a caixa \"Buscar item…\" para achar um item pelo nome.",
   },
@@ -365,7 +365,9 @@ export const estoque = {
     titulo: "Situação",
     paraQue: "Resumo de como está o item.",
     comoUsar: [
-      "Zerado: saldo zero.",
+      "Saldo negativo: o MedX mostra menos que zero, porque saiu mais do que entrou. Falta lançar no MedX a entrada de uma compra. Corrija lá e veja se precisa comprar.",
+      "Zerado: saldo zero de um item que a clínica usa (teve saída). Peça compra.",
+      "Zerado parado: saldo zero e nenhuma saída desde que o painel começou a ler o estoque. Parece item que a clínica não usa mais: não entra em \"Pedem ação\", no número do menu nem no pedido sugerido. Se não usa mesmo, marque o item como oculto no MedX e ele sai do painel.",
       "Abaixo do mínimo: saldo menor que o mínimo do MedX.",
       "Repor: vai acabar antes de a compra chegar.",
       "Ok: estoque suficiente.",
@@ -391,9 +393,9 @@ export const estoque = {
   },
   "estoque.deixar": {
     titulo: "Deixar de acompanhar",
-    paraQue: "Tira o item da lista do painel. Só aparece para itens sem mínimo no MedX.",
+    paraQue: "Tira o item da lista do painel, de vez: ele não volta sozinho na leitura seguinte. Só aparece para itens sem mínimo no MedX.",
     comoUsar: ["Clique e confirme."],
-    dica: "Se precisar dele de novo, procure em \"Acompanhar itens do MedX\".",
+    dica: "Se precisar dele de novo, procure em \"Acompanhar itens do MedX\". Item com mínimo no MedX que a clínica não usa mais: marque como oculto no MedX.",
   },
   "estoque.compraDoItem": {
     titulo: "Compra",

@@ -43,14 +43,24 @@ export function consumoDiario(serie: { dia: string; saldo: number }[]): { porDia
   return { porDia: dias >= 7 ? saidas / dias : null, dias, saidas };
 }
 
-export type SituacaoItem = "zerado" | "abaixo" | "repor" | "ok" | "sem_consumo";
+export type SituacaoItem = "negativo" | "zerado" | "abaixo" | "repor" | "ok" | "sem_consumo" | "parado";
 
-/** Situação do item (pura): zerado, abaixo do mínimo do MedX, cobertura menor que prazo + margem, ok. */
-export function avaliarItem(a: { saldo: number; minimoMedx: number | null; consumoDia: number | null; prazo: number; margem: number }) {
+/** Situações que pedem ação: entram em "Pedem ação", no número do menu e no pedido sugerido. */
+export const PEDEM_ACAO: SituacaoItem[] = ["negativo", "zerado", "abaixo", "repor"];
+
+/**
+ * Situação do item (pura).
+ * - negativo: saldo abaixo de zero no MedX (saiu mais do que entrou: falta lançar uma entrada);
+ * - parado: saldo zero e nenhuma saída desde que o painel começou a ler (item que a clínica não usa);
+ * - zerado: saldo zero de um item que teve saída; abaixo do mínimo do MedX; repor (cobertura curta); ok.
+ */
+export function avaliarItem(a: { saldo: number; minimoMedx: number | null; consumoDia: number | null; prazo: number; margem: number; teveSaida?: boolean }) {
   const cobertura = a.consumoDia && a.consumoDia > 0 ? Math.floor(a.saldo / a.consumoDia) : null;
   const minimoSugerido = a.consumoDia && a.consumoDia > 0 ? Math.ceil(a.consumoDia * (a.prazo + a.margem)) : null;
   let situacao: SituacaoItem;
-  if (a.saldo <= 0) situacao = "zerado";
+  if (a.saldo < 0) situacao = "negativo";
+  else if (a.saldo <= 0 && a.teveSaida === false) situacao = "parado";
+  else if (a.saldo <= 0) situacao = "zerado";
   else if (a.minimoMedx != null && a.minimoMedx > 0 && a.saldo < a.minimoMedx) situacao = "abaixo";
   else if (cobertura != null && cobertura < a.prazo + a.margem) situacao = "repor";
   else if (a.consumoDia == null || a.consumoDia === 0) situacao = "sem_consumo";
@@ -64,10 +74,46 @@ export function avaliarItem(a: { saldo: number; minimoMedx: number | null; consu
  * o painel acompanha (1) todos os itens abaixo do mínimo e (2) os itens que a equipe incluiu
  * pela busca — cada um relido pelo nome. Lotes: por item acompanhado + alertas de vencimento.
  */
+/**
+ * Trechos de busca da varredura: apresentações comuns da clínica e sílabas frequentes em português.
+ * A ordem importa: os primeiros acham a maior parte do catálogo; a varredura para cedo quando
+ * várias buscas seguidas não trazem item novo.
+ */
+export const TRECHOS_VARREDURA = [
+  "AMPOLA", "FRASCO", "INJET", "IMPLANTE", "POTE", "SORO", "CAPS", "COMP", "SACH", "KIT", "CAIXA", "BOLSA", "UNID", "TUBO", "PELLET", "BUJ",
+  "AR", "ER", "OR", "AN", "EN", "IN", "ON", "AL", "EL", "IL", "OL", "AS", "ES", "IS", "OS", "TA", "TE", "TI", "TO", "RA", "RE", "RI", "RO",
+  "NA", "NE", "NO", "MA", "ME", "MI", "MO", "CA", "CO", "DA", "DE", "DO", "LA", "LI", "PA", "PO", "SA", "SE", "VI", "TR", "PR", "CR", "UM", "UL", "IC", "AC",
+];
+/** Buscas seguidas sem nenhum item novo que encerram a varredura. */
+export const VARREDURA_PARA_APOS = 8;
+
+/** Varre o catálogo do MedX pela busca e junta tudo em `lidos`. Devolve quantas buscas fez e quantos itens novos achou. */
+export async function varrerCatalogo(medx: Pick<MedxCliente, "itensEstoque">, lidos: Map<number, ItemEstoque>, trechos = TRECHOS_VARREDURA) {
+  let buscas = 0;
+  let semNovos = 0;
+  const antes = lidos.size;
+  for (const t of trechos) {
+    const r = await medx.itensEstoque({ query: t, incluirOcultos: true });
+    buscas++;
+    let novos = 0;
+    for (const i of r) {
+      if (!lidos.has(i.itemId)) novos++;
+      lidos.set(i.itemId, i);
+    }
+    semNovos = novos ? 0 : semNovos + 1;
+    if (semNovos >= VARREDURA_PARA_APOS) break;
+  }
+  return { buscas, novos: lidos.size - antes };
+}
+
 export async function sincronizarEstoque(db: Db, medx: MedxCliente, agora = new Date()) {
   const dia = diaNaClinica(agora);
   const lidos = new Map<number, ItemEstoque>();
   for (const i of await medx.itensEstoque({ somenteAbaixoDoMinimo: true, incluirOcultos: true })) lidos.set(i.itemId, i);
+  // Leitura completa: o MedX não lista o estoque inteiro, então o painel varre a busca com trechos
+  // comuns de nome e apresentação (a busca olha nome, apresentação, marca e código de barras).
+  // Assim o consumo de TODOS os itens é medido desde já, e não só depois que ficam abaixo do mínimo.
+  const varredura = await varrerCatalogo(medx, lidos);
   const conhecidos = await db.select({ itemId: estoqueItens.itemId, nome: estoqueItens.nome }).from(estoqueItens);
   const naoAchados: number[] = [];
   for (const c of conhecidos) {
@@ -80,9 +126,15 @@ export async function sincronizarEstoque(db: Db, medx: MedxCliente, agora = new 
   }
   for (const i of lidos.values()) await gravarItem(db, i, dia);
 
-  // Lotes dos itens acompanhados (substitui o retrato anterior de cada um).
+  // Lotes dos itens com saldo (substitui o retrato anterior de cada um). Item sem saldo, oculto ou
+  // deixado de lado pela equipe não tem lote a mostrar.
+  const deixados = new Set((await db.select({ itemId: estoqueItens.itemId }).from(estoqueItens).where(sql`${estoqueItens.deixadoEm} is not null`)).map((x) => x.itemId));
   let nLotes = 0;
-  for (const itemId of lidos.keys()) {
+  for (const [itemId, item] of lidos) {
+    if (item.oculto || item.saldoTotal <= 0 || deixados.has(itemId)) {
+      await db.delete(estoqueLotes).where(and(eq(estoqueLotes.itemId, itemId), sql`${estoqueLotes.vencido} = false`));
+      continue;
+    }
     const lotes = await medx.lotesEstoque({ itemId });
     await db.transaction(async (tx) => {
       await tx.delete(estoqueLotes).where(eq(estoqueLotes.itemId, itemId));
@@ -104,7 +156,7 @@ export async function sincronizarEstoque(db: Db, medx: MedxCliente, agora = new 
   }
   // Histórico de 400 dias basta para o consumo e para a comparação anual.
   await db.delete(estoqueSaldos).where(sql`${estoqueSaldos.dia} < current_date - 400`);
-  const resumo = `${lidos.size} itens e ${nLotes} lotes lidos${naoAchados.length ? ` · ${naoAchados.length} itens não encontrados pelo nome` : ""}`;
+  const resumo = `${lidos.size} itens e ${nLotes} lotes lidos (${varredura.buscas} buscas no catálogo)${naoAchados.length ? ` · ${naoAchados.length} itens não encontrados pelo nome` : ""}`;
   await db
     .insert(sincronizacoes)
     .values({ chave: "medx.estoque", executadaEm: new Date(), ok: true, resumo })
@@ -174,7 +226,7 @@ export async function buscarNoMedx(db: Db, medx: MedxCliente, termo: string) {
   const t = termo.trim();
   if (t.length < 2) throw new ErroEstoque(400, "Digite pelo menos 2 letras.");
   const r = await medx.itensEstoque({ query: t.slice(0, 100), incluirOcultos: false });
-  const ja = new Set((await db.select({ itemId: estoqueItens.itemId }).from(estoqueItens)).map((x) => x.itemId));
+  const ja = new Set((await db.select({ itemId: estoqueItens.itemId }).from(estoqueItens).where(sql`${estoqueItens.deixadoEm} is null`)).map((x) => x.itemId));
   return r.slice(0, 50).map((i) => ({ itemId: i.itemId, nome: i.nome, apresentacao: i.apresentacao, marca: i.marca, saldo: i.saldoTotal, estoqueMinimo: i.estoqueMinimo, acompanhado: ja.has(i.itemId) }));
 }
 
@@ -187,6 +239,7 @@ export async function acompanhar(db: Db, medx: MedxCliente, u: Usuario, itens: {
     const i = r.find((x) => x.itemId === it.itemId);
     if (!i) continue;
     await gravarItem(db, i, dia);
+    await db.update(estoqueItens).set({ deixadoEm: null }).where(eq(estoqueItens.itemId, i.itemId));
     const lotes = await medx.lotesEstoque({ itemId: i.itemId });
     await db.delete(estoqueLotes).where(eq(estoqueLotes.itemId, i.itemId));
     if (lotes.length) await db.insert(estoqueLotes).values(lotes.map(paraLote));
@@ -196,10 +249,13 @@ export async function acompanhar(db: Db, medx: MedxCliente, u: Usuario, itens: {
   return { incluidos: n };
 }
 
-/** Deixa de acompanhar (o histórico fica). Itens abaixo do mínimo voltam sozinhos. */
+/**
+ * Deixa de acompanhar: o item some do painel e não volta na leitura seguinte (fica marcado).
+ * O saldo continua sendo guardado; para voltar, a equipe inclui o item pela busca.
+ */
 export async function deixarDeAcompanhar(db: Db, u: Usuario, itemId: number) {
-  await db.delete(estoqueLotes).where(eq(estoqueLotes.itemId, itemId));
-  await db.delete(estoqueItens).where(eq(estoqueItens.itemId, itemId));
+  const [i] = await db.update(estoqueItens).set({ deixadoEm: new Date() }).where(eq(estoqueItens.itemId, itemId)).returning({ itemId: estoqueItens.itemId });
+  if (!i) throw new ErroEstoque(404, "Item não encontrado.");
   await auditar(db, { tipo: "usuario", usuarioId: u.id }, "estoque.deixar", { entidade: "estoque_item", entidadeId: itemId });
 }
 
@@ -223,11 +279,12 @@ export async function painelEstoque(db: Db, agora = new Date()) {
   ]);
   const desde = diaNaClinica(new Date(agora.getTime() - janela * DIA));
   const limiteVenc = diaNaClinica(new Date(agora.getTime() + alertaVenc * DIA));
-  const [itens, serie, lotes, sinc] = await Promise.all([
+  const [itens, serie, lotes, sinc, comSaida] = await Promise.all([
     db.select().from(estoqueItens).orderBy(asc(estoqueItens.nome)),
     db.select().from(estoqueSaldos).where(gte(estoqueSaldos.dia, desde)),
     db.select().from(estoqueLotes).where(sql`${estoqueLotes.saldo} > 0`).orderBy(asc(estoqueLotes.validade)),
     db.select().from(sincronizacoes).where(eq(sincronizacoes.chave, "medx.estoque")),
+    itensComSaida(db),
   ]);
   const porItem = new Map<number, { dia: string; saldo: number }[]>();
   for (const s of serie) porItem.set(s.itemId, [...(porItem.get(s.itemId) ?? []), { dia: s.dia, saldo: Number(s.saldo) }]);
@@ -236,12 +293,12 @@ export async function painelEstoque(db: Db, agora = new Date()) {
 
   const nomes = new Map(itens.map((i) => [i.itemId, i.nome]));
   // Só itens com saldo lido (os que entraram pelo alerta de vencimento aparecem só nos vencimentos).
-  const linhas = itens.filter((i) => !i.oculto && i.lidoEm).map((i) => {
+  const linhas = itens.filter((i) => !i.oculto && !i.deixadoEm && i.lidoEm).map((i) => {
     const c = consumoDiario(porItem.get(i.itemId) ?? []);
     const prazo = i.prazoEntregaDias ?? prazoPadrao;
     const saldo = Number(i.saldo);
     const minimoMedx = i.minimoMedx == null ? null : Number(i.minimoMedx);
-    const av = avaliarItem({ saldo, minimoMedx, consumoDia: c.porDia, prazo, margem });
+    const av = avaliarItem({ saldo, minimoMedx, consumoDia: c.porDia, prazo, margem, teveSaida: comSaida.has(i.itemId) });
     const ls = lotesPorItem.get(i.itemId) ?? [];
     return {
       itemId: i.itemId,
@@ -265,10 +322,11 @@ export async function painelEstoque(db: Db, agora = new Date()) {
       vencidoComSaldo: ls.filter((l) => l.vencido).reduce((s, l) => s + Number(l.saldo), 0),
     };
   });
-  const ordem: Record<SituacaoItem, number> = { zerado: 0, abaixo: 1, repor: 2, ok: 3, sem_consumo: 4 };
+  const ordem: Record<SituacaoItem, number> = { negativo: 0, zerado: 1, abaixo: 2, repor: 3, ok: 4, sem_consumo: 5, parado: 6 };
   linhas.sort((a, b) => ordem[a.situacao] - ordem[b.situacao] || (a.cobertura ?? 1e9) - (b.cobertura ?? 1e9) || a.nome.localeCompare(b.nome));
+  const fora = new Set(itens.filter((i) => i.oculto || i.deixadoEm).map((i) => i.itemId));
   const vencimentos = lotes
-    .filter((l) => l.vencido || (l.validade && l.validade <= limiteVenc))
+    .filter((l) => !fora.has(l.itemId) && (l.vencido || (l.validade && l.validade <= limiteVenc)))
     .map((l) => ({ itemId: l.itemId, item: nomes.get(l.itemId) ?? `Item ${l.itemId}`, lote: l.lote, validade: l.validade, saldo: Number(l.saldo), vencido: l.vencido }));
   const conta = (s: SituacaoItem) => linhas.filter((l) => l.situacao === s).length;
   const primeiraLeitura = serie.reduce<string | null>((m, s) => (!m || s.dia < m ? s.dia : m), null);
@@ -278,7 +336,10 @@ export async function painelEstoque(db: Db, agora = new Date()) {
     historicoDesde: primeiraLeitura,
     resumo: {
       itens: linhas.length,
-      zerados: conta("zerado"),
+      // Zerados que pedem compra: zero ou negativo de item em uso (os parados ficam de fora).
+      zerados: conta("zerado") + conta("negativo"),
+      negativos: conta("negativo"),
+      parados: conta("parado"),
       abaixo: conta("abaixo"),
       repor: conta("repor"),
       semMinimo: linhas.filter((l) => !l.minimoMedx).length,
@@ -290,11 +351,29 @@ export async function painelEstoque(db: Db, agora = new Date()) {
   };
 }
 
-/** Itens que pedem ação (zerados, abaixo do mínimo, cobertura curta): contador do menu. */
+/** Itens cujo saldo caiu de um dia para o outro em algum momento do histórico guardado (até 400 dias). */
+export async function itensComSaida(db: Db) {
+  const r = await db.execute<{ item_id: number }>(sql`
+    select distinct item_id from (
+      select item_id, saldo, lag(saldo) over (partition by item_id order by dia) as anterior from ${estoqueSaldos}
+    ) x where saldo < anterior`);
+  return new Set(r.map((x) => Number(x.item_id)));
+}
+
+/**
+ * Contador do menu: saldo negativo, zerado de item em uso e abaixo do mínimo.
+ * Zerado parado (sem nenhuma saída no histórico) não conta: é item que a clínica não usa.
+ */
 export async function itensParaRepor(db: Db) {
-  const [r] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(estoqueItens)
-    .where(and(eq(estoqueItens.oculto, false), sql`${estoqueItens.lidoEm} is not null`, sql`(${estoqueItens.saldo} <= 0 or ${estoqueItens.abaixoDoMinimo})`));
-  return r?.n ?? 0;
+  const [r] = await db.execute<{ n: number }>(sql`
+    select count(*)::int as n from ${estoqueItens} i
+    where i.oculto = false and i.deixado_em is null and i.lido_em is not null
+      and (
+        i.saldo < 0
+        or (i.saldo <= 0 and exists (
+          select 1 from (select saldo, lag(saldo) over (order by dia) as anterior from ${estoqueSaldos} s where s.item_id = i.item_id) x
+          where x.saldo < x.anterior))
+        or (i.saldo > 0 and i.abaixo_do_minimo)
+      )`);
+  return Number(r?.n ?? 0);
 }

@@ -3,7 +3,7 @@ import { auditar } from "../auditoria.js";
 import type { Db } from "../db/client.js";
 import { estoqueItens, fornecedores, pedidoItens, pedidosCompra, usuarios, type Usuario } from "../db/schema.js";
 import { diaNaClinica } from "../lib/datas.js";
-import { ErroEstoque, painelEstoque } from "./estoque.js";
+import { ErroEstoque, PEDEM_ACAO, painelEstoque } from "./estoque.js";
 import { lerRegra } from "./regras.js";
 
 /**
@@ -96,7 +96,7 @@ export async function gerarSugeridos(db: Db, u: Usuario) {
   const porFornecedor = new Map<string, { itemId: number; nome: string; apresentacao: string | null; qtd: number; controlado: boolean; custo: string | null }[]>();
   const semFornecedor: string[] = [];
   for (const i of painel.itens) {
-    if (!["zerado", "abaixo", "repor"].includes(i.situacao)) continue;
+    if (!PEDEM_ACAO.includes(i.situacao)) continue;
     const q = quantidadeSugerida({ ...i, emPedido: emPedido.get(i.itemId) ?? 0, diasCobertura: dias });
     if (q <= 0) continue;
     const c = cad.get(i.itemId);

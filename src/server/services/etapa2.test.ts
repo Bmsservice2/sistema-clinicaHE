@@ -138,6 +138,32 @@ describe("E1 · estoque", () => {
     expect(avaliarItem({ saldo: 100, minimoMedx: 5, consumoDia: 2, prazo: 7, margem: 7 }).situacao).toBe("ok");
     expect(avaliarItem({ saldo: 10, minimoMedx: null, consumoDia: null, prazo: 7, margem: 7 }).situacao).toBe("sem_consumo");
   });
+
+  it("saldo negativo e zerado parado (sem nenhuma saída no histórico)", async () => {
+    const { avaliarItem, PEDEM_ACAO } = await import("./estoque.js");
+    expect(avaliarItem({ saldo: -5, minimoMedx: 10, consumoDia: 0.7, prazo: 7, margem: 7, teveSaida: true }).situacao).toBe("negativo");
+    expect(avaliarItem({ saldo: -2, minimoMedx: 4, consumoDia: 0, prazo: 7, margem: 7, teveSaida: false }).situacao).toBe("negativo");
+    expect(avaliarItem({ saldo: 0, minimoMedx: 5, consumoDia: 0, prazo: 7, margem: 7, teveSaida: false }).situacao).toBe("parado");
+    expect(avaliarItem({ saldo: 0, minimoMedx: 5, consumoDia: 0, prazo: 7, margem: 7, teveSaida: true }).situacao).toBe("zerado");
+    // Sem a informação do histórico (chamada antiga), zero continua "zerado".
+    expect(avaliarItem({ saldo: 0, minimoMedx: 5, consumoDia: null, prazo: 7, margem: 7 }).situacao).toBe("zerado");
+    expect(PEDEM_ACAO).toContain("negativo");
+    expect(PEDEM_ACAO).not.toContain("parado");
+  });
+
+  it("varredura do catálogo junta as buscas e para depois de várias buscas sem item novo", async () => {
+    const { varrerCatalogo, VARREDURA_PARA_APOS } = await import("./estoque.js");
+    const item = (itemId: number) => ({ itemId, saldoTotal: 1, abaixoDoMinimo: false, oculto: false, saldos: [] });
+    const catalogo: Record<string, number[]> = { AMPOLA: [1, 2, 3], FRASCO: [3, 4], POTE: [5] };
+    const pedidas: string[] = [];
+    const medx = { itensEstoque: async (q: { query?: string }) => (pedidas.push(q.query!), (catalogo[q.query!] ?? []).map(item)) };
+    const lidos = new Map([[9, item(9)]]);
+    const trechos = ["AMPOLA", "FRASCO", "POTE", ...Array.from({ length: 20 }, (_, i) => `X${i}`)];
+    const r = await varrerCatalogo(medx as never, lidos as never, trechos);
+    expect([...lidos.keys()].sort()).toEqual([1, 2, 3, 4, 5, 9]);
+    expect(r).toEqual({ buscas: 3 + VARREDURA_PARA_APOS, novos: 5 });
+    expect(pedidas.length).toBe(3 + VARREDURA_PARA_APOS);
+  });
 });
 
 describe("E2–E3 · compras", () => {

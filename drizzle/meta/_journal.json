@@ -218,6 +218,13 @@
       "when": 1797255032725,
       "tag": "0030_modulos",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797426611717,
+      "tag": "0031_estoque_deixado",
+      "breakpoints": true
     }
   ]
 }

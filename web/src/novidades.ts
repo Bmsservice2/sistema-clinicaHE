@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-16-estoque-leitura-completa",
+    data: "2026-12-16",
+    titulo: "Estoque lê todos os itens do MedX e separa saldo negativo e zerado parado",
+    tela: "/estoque",
+    paraQue: "Medir o consumo de todos os itens desde já e deixar em \"Pedem ação\" só o que precisa mesmo de atenção.",
+    comoFunciona: "A leitura do MedX agora traz todos os itens em uso, e não só os abaixo do mínimo (os ocultos no MedX ficam de fora). Item com saldo menor que zero aparece como \"Saldo negativo\" e pede ação: confira a baixa no MedX. Item zerado que nunca teve saída aparece como \"Zerado parado\" e não entra no número do menu nem no pedido sugerido. Se ele não é mais usado, marque como oculto no MedX. \"Deixar de acompanhar\" agora vale de vez: o item não volta na próxima leitura.",
+  },
+  {
     id: "2026-12-14-haiku55-ajustes",
     data: "2026-12-14",
     titulo: "IA mais nova para classificar e três ajustes de tela",

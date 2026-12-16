@@ -8,7 +8,7 @@ import { Ajuda } from "../ajuda/Ajuda";
 
 /** S9 · Estoque × mínimo × consumo (E1 · T7a), lido do MedX. */
 
-type Situacao = "zerado" | "abaixo" | "repor" | "ok" | "sem_consumo";
+type Situacao = "negativo" | "zerado" | "abaixo" | "repor" | "ok" | "sem_consumo" | "parado";
 interface Item {
   itemId: number;
   nome: string;
@@ -34,19 +34,23 @@ interface Painel {
   regra: { janela: number; prazoPadrao: number; margem: number; alertaVenc: number };
   leitura: { em: string; resumo: string } | null;
   historicoDesde: string | null;
-  resumo: { itens: number; zerados: number; abaixo: number; repor: number; semMinimo: number; lotesVencendo: number; lotesVencidos: number };
+  resumo: { itens: number; zerados: number; negativos?: number; parados?: number; abaixo: number; repor: number; semMinimo: number; lotesVencendo: number; lotesVencidos: number };
   itens: Item[];
   vencimentos: { itemId: number; item: string; lote: string | null; validade: string | null; saldo: number; vencido: boolean }[];
   conectores: { medx: boolean };
 }
 
 const SITUACOES: Record<Situacao, [string, string]> = {
+  negativo: ["Saldo negativo", "p-vermelho"],
   zerado: ["Zerado", "p-vermelho"],
   abaixo: ["Abaixo do mínimo", "p-laranja"],
   repor: ["Repor (cobertura curta)", "p-amarelo"],
   ok: ["Ok", "p-verde"],
   sem_consumo: ["Sem consumo medido", "p-cinza"],
+  parado: ["Zerado parado", "p-cinza"],
 };
+/** Entram em "Pedem ação" (o mesmo critério do número do menu e do pedido sugerido). */
+const PEDEM_ACAO: Situacao[] = ["negativo", "zerado", "abaixo", "repor"];
 const num = (v: number | null, casas = 0) => (v == null ? "—" : v.toLocaleString("pt-BR", { maximumFractionDigits: casas }));
 const dia = (d: string | null) => (d ? new Date(`${d.slice(0, 10)}T12:00:00-03:00`).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "2-digit" }) : "—");
 
@@ -118,7 +122,7 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
 
   const t = busca.trim().toLowerCase();
   const lista = (q.data?.itens ?? [])
-    .filter((i) => (filtro === "" ? true : filtro === "acao" ? ["zerado", "abaixo", "repor"].includes(i.situacao) : i.situacao === filtro))
+    .filter((i) => (filtro === "" ? true : filtro === "acao" ? PEDEM_ACAO.includes(i.situacao) : filtro === "sem_consumo" ? i.situacao === "sem_consumo" || i.situacao === "parado" : i.situacao === filtro))
     .filter((i) => !t || `${i.nome} ${i.apresentacao ?? ""} ${i.marca ?? ""}`.toLowerCase().includes(t));
   const itens10 = useLimite(lista, 10, `${filtro}|${t}`);
   const venc10 = useLimite(q.data?.vencimentos ?? [], 10);
@@ -418,7 +422,7 @@ function BuscarItens({ aoIncluir }: { aoIncluir: (t: string) => void }) {
         <button className="botao" disabled={termo.trim().length < 2}>
           Buscar
         </button>
-        <span className="mudo" style={{ fontSize: 12 }}>Os itens abaixo do mínimo no MedX já entram sozinhos.</span>
+        <span className="mudo" style={{ fontSize: 12 }}>Todos os itens do MedX já entram sozinhos (menos os ocultos).</span>
       </form>
       {q.isLoading && busca && <div className="mudo" style={{ marginTop: 8 }}>Buscando…</div>}
       {q.error && <div className="aviso erro" style={{ marginTop: 8 }}>{(q.error as Error).message}</div>}
