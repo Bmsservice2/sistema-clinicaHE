@@ -72,6 +72,16 @@ http.createServer((req, res) => {
     if (nat === "receber") return json({ quantidade: 1, aReceber: 800, aPagar: 0, pagos: 0, recebidos: 0, vencidos: 800, aVencer: 0 });
     return json({ quantidade: 2, aReceber: 0, aPagar: -2300, pagos: 0, recebidos: 0, vencidos: 0, aVencer: 0 });
   }
+  // Aplicações (16/12): procedimentos com nomes do MedX real e os tipos da agenda, para a aba Protocolos.
+  if (p === "/financas/procedimentos") return json({ procedimentos: [
+    { id: 8801, nome: "SORO VITAMINA C", sessoes: 1, precoBase: 600 },
+    { id: 8802, nome: "IMPLANTE TESTO 75 MG", sessoes: 1, precoBase: 0 },
+    { id: 8803, nome: "PROTOCOLO SEMANAL EMAGRECEDOR  (8 SEMANAS)", sessoes: 1, precoBase: 9980 },
+    { id: 8804, nome: "PROTOCOLO QUINZENAL EMAGRECEDOR  (8 SEMANAS)", sessoes: 1, precoBase: 4650 },
+    { id: 8805, nome: "KIT PILL FOOD PLUS - 5 APLICAÇÕES", sessoes: 1, precoBase: 1000 },
+    { id: 8806, nome: "CONSULTA", sessoes: 0, precoBase: 1050 },
+  ], page: { hasMore: false } });
+  if (p === "/agenda/catalogos") return json({ profissionais: [{ id: 3, nome: "*ENFERMAGEM HE" }, { id: 1, nome: "Dr. João" }], setores: [], status: [], tipos: ["Consulta", "Implante Hormonal", "Injetável", "Retorno", "Soroterapia"].map((nome, i) => ({ id: 600 + i, nome })) });
   // Estoque (16/12): catálogo pequeno com busca por trecho (nome, apresentação, marca), abaixo do mínimo e ocultos.
   if (p === "/estoque/itens") {
     const sem = (t) => (t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();

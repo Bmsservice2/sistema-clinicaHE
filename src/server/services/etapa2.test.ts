@@ -367,8 +367,17 @@ describe("sugestão de protocolo pelo nome do procedimento", async () => {
     expect(sugestaoDeProtocolo("Consulta")).toBeNull();
   });
   it("nomes reais do MedX: implante de testosterona é implante e a grafia \"tirzerpatida\" é reconhecida", () => {
-    expect(sugestaoDeProtocolo("IMPLANTE TESTO 75 MG")).toEqual({ sessoes: 1, intervaloDias: 180, duracaoMinutos: 30 });
+    expect(sugestaoDeProtocolo("IMPLANTE TESTO 75 MG")).toEqual({ sessoes: 1, intervaloDias: 180, duracaoMinutos: 30, tipoAgenda: "Implante Hormonal" });
     expect(sugestaoDeProtocolo("TIRZERPATIDA DOSE")?.intervaloDias).toBe(7);
     expect(sugestaoDeProtocolo("ENANTATO DE TESTOSTERONA")?.intervaloDias).toBe(15);
+    expect(sugestaoDeProtocolo("SORO VITAMINA C")?.tipoAgenda).toBe("Soroterapia");
+  });
+  it("pacotes com o número no nome", () => {
+    expect(sugestaoDeProtocolo("PROTOCOLO SEMANAL EMAGRECEDOR  (8 SEMANAS)")).toMatchObject({ sessoes: 8, intervaloDias: 7 });
+    expect(sugestaoDeProtocolo("PROTOCOLO QUINZENAL EMAGRECEDOR  (8 SEMANAS)")).toMatchObject({ sessoes: 4, intervaloDias: 14 });
+    expect(sugestaoDeProtocolo("KIT PILL FOOD PLUS - 5 APLICAÇÕES")).toMatchObject({ sessoes: 5, intervaloDias: 7 });
+    // Sem a palavra semanal/quinzenal, o número de semanas sozinho não decide.
+    expect(sugestaoDeProtocolo("ACOMPANHAMENTO 12 SEMANAS")).toBeNull();
+    expect(sugestaoDeProtocolo("PROTOCOLO RESTAURADOR IMUNOLOGICO")).toBeNull();
   });
 });

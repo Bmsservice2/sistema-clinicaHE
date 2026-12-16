@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-16-protocolos-em-lote",
+    data: "2026-12-16",
+    titulo: "Protocolos sugeridos cadastrados de uma vez, com os pacotes",
+    tela: "/aplicacoes?aba=protocolos",
+    paraQue: "Cadastrar os protocolos de aplicação em poucos minutos, em vez de incluir um procedimento do MedX por vez.",
+    comoFunciona: "Na aba Protocolos, clique em \"Cadastrar sugeridos\". Abre a lista dos procedimentos do MedX que o painel reconhece pelo nome (soros, injetáveis, implantes, tirzepatida e pacotes), com sessões, intervalo, duração e tipo da agenda já preenchidos. Confira com o Dr. João, desmarque o que não é protocolo, ajuste os números e clique em Salvar. Pacote com o número no nome vira as sessões dele: \"(8 SEMANAS)\" semanal = 8 sessões a cada 7 dias; quinzenal = 4 a cada 14 dias; \"5 APLICAÇÕES\" = 5 sessões.",
+  },
+  {
     id: "2026-12-16-aplicacoes-leitura",
     data: "2026-12-16",
     titulo: "Leitura dos tratamentos não para mais por uma fatura apagada, e sugestões de protocolo corrigidas",

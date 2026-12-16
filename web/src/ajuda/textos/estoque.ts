@@ -159,11 +159,34 @@ export const estoque = {
     paraQue:
       "Cadastro dos procedimentos do MedX que são protocolo (pacote de sessões), com quantas sessões têm e de quantos em quantos dias o paciente volta, como definido pelo Dr. João.",
     comoUsar: [
-      "Escolha o procedimento do MedX. Os campos já vêm preenchidos com uma sugestão.",
+      "Para cadastrar vários de uma vez, use \"Cadastrar sugeridos\".",
+      "Para um só, escolha o procedimento do MedX. Os campos já vêm preenchidos com uma sugestão.",
       "Ajuste sessões, intervalo e duração e clique em Incluir.",
       "Na tabela, dá para mudar o intervalo direto no número: digite e clique fora.",
     ],
     dica: "Só a direção pode alterar os protocolos.",
+  },
+  "estoque.aplic.protocolos.lote": {
+    titulo: "Cadastrar sugeridos",
+    paraQue:
+      "Cadastrar de uma vez os protocolos que o painel reconhece pelo nome no MedX (soros, injetáveis, implantes, tirzepatida e pacotes como \"8 SEMANAS\" ou \"5 APLICAÇÕES\"), em vez de incluir um por um.",
+    comoUsar: [
+      "Clique em \"Cadastrar sugeridos\".",
+      "Abre uma lista com sessões, intervalo, duração e tipo da agenda já preenchidos.",
+      "Revise a lista e clique em Salvar.",
+    ],
+    dica: "Nada é salvo antes de você clicar em Salvar. Os procedimentos que já são protocolo não aparecem na lista.",
+  },
+  "estoque.aplic.protocolos.lote.lista": {
+    titulo: "Revisar os protocolos sugeridos",
+    paraQue: "Conferir cada sugestão antes de virar protocolo. Os números são um ponto de partida; quem decide é o Dr. João.",
+    comoUsar: [
+      "Desmarque a caixa da linha que não é protocolo (por exemplo, um suplemento vendido avulso).",
+      "Ajuste sessões, intervalo (dias), duração (minutos) e o tipo da agenda direto na linha.",
+      "A caixa do cabeçalho marca ou desmarca todas as linhas.",
+      "Clique em \"Salvar\" para cadastrar só as linhas marcadas, ou em Cancelar para fechar sem salvar.",
+    ],
+    dica: "Pacote com o número no nome vira as sessões dele: \"(8 SEMANAS)\" semanal = 8 sessões a cada 7 dias; quinzenal = 4 a cada 14 dias; \"5 APLICAÇÕES\" = 5 sessões. Sem tipo da agenda, o painel não conta as sessões marcadas.",
   },
   "estoque.aplic.protocolos.procedimento": {
     titulo: "Procedimento do MedX",

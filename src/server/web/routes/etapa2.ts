@@ -378,21 +378,34 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
     }
   });
 
+  const esquemaProtocolo = z.object({
+    procedimentoId: z.number().int(),
+    nome: z.string().min(2).max(200),
+    sessoesPadrao: z.number().int().min(1).max(100).nullish(),
+    intervaloDias: z.number().int().min(1).max(180),
+    duracaoMinutos: z.number().int().min(5).max(240).optional(),
+    ativo: z.boolean().optional(),
+    tiposAgenda: z.array(z.string().max(80)).max(10).optional(),
+  });
+
   app.post("/api/aplicacoes/protocolos", { preHandler: exigir("regras:editar") }, async (req, reply) => {
     try {
-      const d = z
-        .object({
-          procedimentoId: z.number().int(),
-          nome: z.string().min(2).max(200),
-          sessoesPadrao: z.number().int().min(1).max(100).nullish(),
-          intervaloDias: z.number().int().min(1).max(180),
-          duracaoMinutos: z.number().int().min(5).max(240).optional(),
-          ativo: z.boolean().optional(),
-          tiposAgenda: z.array(z.string().max(80)).max(10).optional(),
-        })
-        .parse(req.body);
-      await salvarProtocolo(db, req.usuario!, d);
+      await salvarProtocolo(db, req.usuario!, esquemaProtocolo.parse(req.body));
       return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  // Cadastro em lote (as sugestões revisadas): tudo ou nada.
+  app.post("/api/aplicacoes/protocolos/lote", { preHandler: exigir("regras:editar") }, async (req, reply) => {
+    try {
+      const { protocolos } = z.object({ protocolos: z.array(esquemaProtocolo).min(1).max(150) }).parse(req.body);
+      if (new Set(protocolos.map((p) => p.procedimentoId)).size !== protocolos.length) return reply.code(400).send({ erro: "Procedimento repetido na lista." });
+      await db.transaction(async (tx) => {
+        for (const p of protocolos) await salvarProtocolo(tx as unknown as typeof db, req.usuario!, p);
+      });
+      return { ok: true, salvos: protocolos.length };
     } catch (e) {
       return tratar(reply, e);
     }

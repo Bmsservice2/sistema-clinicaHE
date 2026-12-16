@@ -333,6 +333,27 @@ try {
     await db.query("delete from protocolos where procedimento_id = 999001");
   }
 
+  // ───── 10d. Aplicações: cadastro dos protocolos em lote ─────
+  etapa("Aplicações: protocolos sugeridos cadastrados em lote");
+  {
+    const ids = [999101, 999102];
+    await db.query("delete from protocolos where procedimento_id = any($1)", [ids]);
+    const lote = [
+      { procedimentoId: 999101, nome: "PROTOCOLO SEMANAL teste-skill (8 SEMANAS)", sessoesPadrao: 8, intervaloDias: 7, duracaoMinutos: 15, ativo: true, tiposAgenda: ["Injetável"] },
+      { procedimentoId: 999102, nome: "SORO teste-skill", sessoesPadrao: 10, intervaloDias: 7, duracaoMinutos: 60, ativo: true, tiposAgenda: ["Soroterapia"] },
+    ];
+    let [st, r] = await A("POST", "/api/aplicacoes/protocolos/lote", { protocolos: lote });
+    const { rows } = await db.query("select procedimento_id, sessoes_padrao, tipos_agenda from protocolos where procedimento_id = any($1) order by procedimento_id", [ids]);
+    confere("lote salva todos os protocolos com sessões e tipo da agenda", st === 200 && r?.salvos === 2 && rows.length === 2 && rows[0].sessoes_padrao === 8 && rows[1].tipos_agenda[0] === "Soroterapia", { st, r, rows });
+    [st] = await A("POST", "/api/aplicacoes/protocolos/lote", { protocolos: [lote[0], lote[0]] });
+    confere("lote com procedimento repetido é recusado (400)", st === 400, st);
+    await db.query("delete from protocolos where procedimento_id = any($1)", [ids]);
+    [st] = await A("POST", "/api/aplicacoes/protocolos/lote", { protocolos: [lote[0], { ...lote[1], intervaloDias: 0 }] });
+    const { rows: nada } = await db.query("select 1 from protocolos where procedimento_id = any($1)", [ids]);
+    confere("lote com uma linha inválida não salva nenhuma", st === 400 && nada.length === 0, { st, salvos: nada.length });
+    await db.query("delete from protocolos where procedimento_id = any($1)", [ids]);
+  }
+
   // ───── 11. Busca que tolera erros (conversas e auditoria) ─────
   etapa("Busca que tolera erros de digitação");
   const [, todas] = await A("GET", "/api/conversas?estado=todas");

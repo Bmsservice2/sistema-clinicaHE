@@ -449,19 +449,28 @@ export async function agendaEnfermagem(db: Db): Promise<number | null> {
 }
 
 /**
- * Sugestão para cadastrar um protocolo (pura), pelo nome do procedimento. Intervalos do
- * levantamento com a clínica (sessão de 20/10): vitamina D 30 dias, metilcobalamina (B12) e
- * testosterona 15 dias, tirzepatida semanal; soro ~1 h. Nº de sessões é padrão até o Dr. João definir.
+ * Sugestão de protocolo pelo nome do procedimento (pura). Intervalos do levantamento com a clínica
+ * (sessão de 20/10): vitamina D 30 dias, B12 e testosterona 15, tirzepatida semanal, soro ~1 h. Nº de
+ * sessões é padrão até o Dr. João definir; a equipe ajusta antes de salvar.
+ * Pacotes vendidos com o número no nome: "(8 SEMANAS)" semanal = 8 sessões a cada 7 dias, quinzenal =
+ * 4 a cada 14; "5 APLICAÇÕES" = 5 sessões. `tipoAgenda` é o tipo de agendamento do MedX que costuma ser
+ * a sessão (sem ele o painel não conta as sessões marcadas).
  */
-export function sugestaoDeProtocolo(nome: string): { sessoes: number; intervaloDias: number; duracaoMinutos: number } | null {
+export function sugestaoDeProtocolo(nome: string): { sessoes: number; intervaloDias: number; duracaoMinutos: number; tipoAgenda: string | null } | null {
   const n = nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  // Pacotes com o número de semanas ou de aplicações no nome.
+  const semanas = /(\d{1,2})\s*semanas?\b/.exec(n);
+  if (semanas && /quinzena/.test(n)) return { sessoes: Math.max(1, Math.round(Number(semanas[1]) / 2)), intervaloDias: 14, duracaoMinutos: 15, tipoAgenda: "Injetável" };
+  if (semanas && /semana/.test(n.replace(semanas[0], ""))) return { sessoes: Number(semanas[1]), intervaloDias: 7, duracaoMinutos: 15, tipoAgenda: "Injetável" };
+  const aplicacoes = /(\d{1,2})\s*aplicac/.exec(n);
+  if (aplicacoes) return { sessoes: Number(aplicacoes[1]), intervaloDias: 7, duracaoMinutos: 15, tipoAgenda: "Injetável" };
   // Implante primeiro: "IMPLANTE TESTO 75 MG" é implante, não injetável de testosterona.
-  if (/implante/.test(n)) return { sessoes: 1, intervaloDias: 180, duracaoMinutos: 30 };
-  if (/vitamina\s*d\b|\bvit\.?\s*d\b/.test(n)) return { sessoes: 6, intervaloDias: 30, duracaoMinutos: 15 };
-  if (/metilcobalamina|\bb12\b/.test(n)) return { sessoes: 6, intervaloDias: 15, duracaoMinutos: 15 };
-  if (/testo|cipionato|ciprionato|enantato|nandrolona/.test(n)) return { sessoes: 6, intervaloDias: 15, duracaoMinutos: 15 };
-  if (/tirzepatida|tirzerpatida|semaglutida|semaglutina/.test(n)) return { sessoes: 4, intervaloDias: 7, duracaoMinutos: 15 };
-  if (/soro|chronic|endovenos/.test(n)) return { sessoes: 10, intervaloDias: 7, duracaoMinutos: 60 };
+  if (/implante/.test(n)) return { sessoes: 1, intervaloDias: 180, duracaoMinutos: 30, tipoAgenda: "Implante Hormonal" };
+  if (/vitamina\s*d\b|\bvit\.?\s*d\b/.test(n)) return { sessoes: 6, intervaloDias: 30, duracaoMinutos: 15, tipoAgenda: "Injetável" };
+  if (/metilcobalamina|\bb12\b/.test(n)) return { sessoes: 6, intervaloDias: 15, duracaoMinutos: 15, tipoAgenda: "Injetável" };
+  if (/testo|cipionato|ciprionato|enantato|nandrolona/.test(n)) return { sessoes: 6, intervaloDias: 15, duracaoMinutos: 15, tipoAgenda: "Injetável" };
+  if (/tirzepatida|tirzerpatida|semaglutida|semaglutina/.test(n)) return { sessoes: 4, intervaloDias: 7, duracaoMinutos: 15, tipoAgenda: "Injetável" };
+  if (/soro|chronic|endovenos/.test(n)) return { sessoes: 10, intervaloDias: 7, duracaoMinutos: 60, tipoAgenda: "Soroterapia" };
   return null;
 }
 

@@ -494,7 +494,47 @@ function Programar({ t, d, fechar, feito }: { t: Tratamento; d: Fila; fechar: ()
 function Protocolos({ d, pode }: { d: Fila; pode: (p: string) => boolean }) {
   const qc = useQueryClient();
   const editar = pode("regras:editar");
-  const cat = useQuery({ queryKey: ["aplic-procs"], queryFn: () => api<{ procedimentos: { id: number; nome: string; sessoes: number | null; sugestao: { sessoes: number; intervaloDias: number; duracaoMinutos: number } | null }[]; profissionais: { id: number; nome: string }[]; tipos: string[] }>("/api/aplicacoes/procedimentos"), enabled: d.conectores.medx && editar });
+  const cat = useQuery({ queryKey: ["aplic-procs"], queryFn: () => api<{ procedimentos: { id: number; nome: string; sessoes: number | null; sugestao: { sessoes: number; intervaloDias: number; duracaoMinutos: number; tipoAgenda: string | null } | null }[]; profissionais: { id: number; nome: string }[]; tipos: string[] }>("/api/aplicacoes/procedimentos"), enabled: d.conectores.medx && editar });
+  // Cadastro em lote: as sugestões dos procedimentos que ainda não são protocolo, para revisar e salvar de uma vez.
+  type Linha = { marcado: boolean; procedimentoId: number; nome: string; sessoes: string; intervalo: string; duracao: string; tipo: string };
+  const [lote, setLote] = useState<Linha[] | null>(null);
+  const sugeridos = (cat.data?.procedimentos ?? []).filter((p) => p.sugestao && !d.protocolos.some((x) => x.procedimentoId === p.id));
+  const abrirLote = () =>
+    setLote(
+      sugeridos.map((p) => ({
+        marcado: true,
+        procedimentoId: p.id,
+        nome: p.nome,
+        sessoes: String(p.sugestao!.sessoes),
+        intervalo: String(p.sugestao!.intervaloDias),
+        duracao: String(p.sugestao!.duracaoMinutos),
+        tipo: p.sugestao!.tipoAgenda && cat.data?.tipos.includes(p.sugestao!.tipoAgenda) ? p.sugestao!.tipoAgenda : "",
+      })),
+    );
+  const mudarLinha = (i: number, m: Partial<Linha>) => setLote((l) => l && l.map((x, j) => (j === i ? { ...x, ...m } : x)));
+  const salvarLote = useMutation({
+    mutationFn: (linhas: Linha[]) =>
+      api<{ salvos: number }>("/api/aplicacoes/protocolos/lote", {
+        corpo: {
+          protocolos: linhas.map((l) => ({
+            procedimentoId: l.procedimentoId,
+            nome: l.nome,
+            sessoesPadrao: Number(l.sessoes) || null,
+            intervaloDias: Number(l.intervalo) || 7,
+            duracaoMinutos: Number(l.duracao) || 30,
+            ativo: true,
+            tiposAgenda: l.tipo ? [l.tipo] : [],
+          })),
+        },
+      }),
+    onSuccess: () => {
+      setErro(null);
+      setLote(null);
+      qc.invalidateQueries({ queryKey: ["aplicacoes"] });
+    },
+    onError: (e) => setErro((e as Error).message),
+  });
+  const marcados = lote?.filter((l) => l.marcado) ?? [];
   const [novo, setNovo] = useState({ procedimentoId: "", sessoes: "", intervalo: "7", duracao: "30" });
   const [erro, setErro] = useState<string | null>(null);
   const salvar = useMutation({
@@ -568,6 +608,83 @@ function Protocolos({ d, pode }: { d: Fila; pode: (p: string) => boolean }) {
           >
             Incluir
           </button>
+        </div>
+      )}
+      {editar && d.conectores.medx && !lote && sugeridos.length > 0 && (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 12, fontSize: 13 }}>
+          <span className="mudo">
+            {sugeridos.length} {sugeridos.length === 1 ? "procedimento do MedX tem" : "procedimentos do MedX têm"} sugestão de protocolo.
+          </span>
+          <button className="botao" onClick={abrirLote}>
+            Cadastrar sugeridos
+          </button>
+          <Ajuda id="estoque.aplic.protocolos.lote" />
+        </div>
+      )}
+      {lote && (
+        <div className="cartao" style={{ marginBottom: 12 }}>
+          <h3>
+            Cadastrar os protocolos sugeridos <Ajuda id="estoque.aplic.protocolos.lote.lista" />
+          </h3>
+          <div className="mudo" style={{ fontSize: 13, marginBottom: 10 }}>
+            Confira cada linha com o Dr. João. Desmarque o que não é protocolo e ajuste os números antes de salvar.
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <table className="tabela">
+              <thead>
+                <tr>
+                  <th>
+                    <input
+                      type="checkbox"
+                      aria-label="Marcar ou desmarcar todos"
+                      checked={marcados.length === lote.length}
+                      onChange={(e) => setLote(lote.map((l) => ({ ...l, marcado: e.target.checked })))}
+                    />
+                  </th>
+                  <th>Procedimento do MedX</th>
+                  <th className="num">Sessões</th>
+                  <th className="num">Intervalo (dias)</th>
+                  <th className="num">Duração (min)</th>
+                  <th>Tipo da agenda</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lote.map((l, i) => (
+                  <tr key={l.procedimentoId} style={{ opacity: l.marcado ? 1 : 0.55 }}>
+                    <td>
+                      <input type="checkbox" aria-label={`Cadastrar ${l.nome}`} checked={l.marcado} onChange={(e) => mudarLinha(i, { marcado: e.target.checked })} />
+                    </td>
+                    <td>{l.nome}</td>
+                    <td className="num">
+                      <input aria-label={`Sessões de ${l.nome}`} type="number" min={1} value={l.sessoes} style={{ width: 64, textAlign: "right" }} onChange={(e) => mudarLinha(i, { sessoes: e.target.value })} />
+                    </td>
+                    <td className="num">
+                      <input aria-label={`Intervalo de ${l.nome}`} type="number" min={1} value={l.intervalo} style={{ width: 64, textAlign: "right" }} onChange={(e) => mudarLinha(i, { intervalo: e.target.value })} />
+                    </td>
+                    <td className="num">
+                      <input aria-label={`Duração de ${l.nome}`} type="number" min={5} value={l.duracao} style={{ width: 64, textAlign: "right" }} onChange={(e) => mudarLinha(i, { duracao: e.target.value })} />
+                    </td>
+                    <td>
+                      <select aria-label={`Tipo da agenda de ${l.nome}`} value={l.tipo} style={{ width: "auto" }} onChange={(e) => mudarLinha(i, { tipo: e.target.value })}>
+                        <option value="">— nenhum —</option>
+                        {cat.data?.tipos.map((t) => (
+                          <option key={t}>{t}</option>
+                        ))}
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+            <button className="botao primario" disabled={!marcados.length || salvarLote.isPending} onClick={() => salvarLote.mutate(marcados)}>
+              {salvarLote.isPending ? "Salvando…" : `Salvar ${marcados.length} ${marcados.length === 1 ? "protocolo" : "protocolos"}`}
+            </button>
+            <button className="botao" onClick={() => setLote(null)}>
+              Cancelar
+            </button>
+          </div>
         </div>
       )}
       {d.protocolos.length === 0 ? (
