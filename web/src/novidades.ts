@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-17-teste-tema-azul",
+    data: "2026-12-17",
+    titulo: "Teste: painel nas cores azul-céu e marinho",
+    tela: "/",
+    paraQue: "Ver como o painel fica em azul antes de decidir a cor definitiva.",
+    comoFunciona: "É só um teste de cores: menu lateral marinho, fundo azul bem claro e botões em azul no lugar do dourado. Telas, botões, dados e gráficos continuam iguais. As cores de situação (verde, laranja, vermelho, amarelo) não mudaram. Se não for aprovado, o painel volta ao marrom e dourado.",
+  },
+  {
     id: "2026-12-16-protocolos-em-lote",
     data: "2026-12-16",
     titulo: "Protocolos sugeridos cadastrados de uma vez, com os pacotes",
