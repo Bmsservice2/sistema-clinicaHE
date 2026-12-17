@@ -52,7 +52,7 @@ export const ROTEIRO: Record<"recepcao" | "comercial" | "enfermagem" | "direcao"
           { tela: "/reabordagem", texto: "Reabordagem: aprovar (ou pular/adiar) os envios do dia. Quem respondeu volta para a conversa." },
           { tela: "/reativacao", texto: "Reativação: revisar o lote do dia e aprovar. O limite diário da Meta é respeitado sozinho." },
           { tela: "/reabordagem?aba=posvenda", texto: "Pós-venda: orçamentos que não fecharam entram na sequência; acompanhar e marcar “não fechou” quando for o caso." },
-          { tela: "/objecoes", texto: "Objeções: objeção nova detectada nas conversas → propor a resposta para o Dr. João aprovar." },
+          { tela: "/objecoes", texto: "Objeções: consultar as respostas aprovadas. Objeção nova, sem resposta aprovada: avisar a direção, que escreve e aprova a resposta." },
         ],
       },
     ],

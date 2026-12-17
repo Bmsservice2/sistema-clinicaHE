@@ -32,7 +32,7 @@ Gerado de `web/src/roteiro.ts` (`npm run roteiro:md`). No painel: menu do usuár
 2. Reabordagem: aprovar (ou pular/adiar) os envios do dia. Quem respondeu volta para a conversa. _(tela /reabordagem)_
 3. Reativação: revisar o lote do dia e aprovar. O limite diário da Meta é respeitado sozinho. _(tela /reativacao)_
 4. Pós-venda: orçamentos que não fecharam entram na sequência; acompanhar e marcar “não fechou” quando for o caso. _(tela /reabordagem?aba=posvenda)_
-5. Objeções: objeção nova detectada nas conversas → propor a resposta para o Dr. João aprovar. _(tela /objecoes)_
+5. Objeções: consultar as respostas aprovadas. Objeção nova, sem resposta aprovada: avisar a direção, que escreve e aprova a resposta. _(tela /objecoes)_
 
 ## Enfermagem · Enfermagem (tablet)
 

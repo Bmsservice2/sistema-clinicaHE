@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-17-roteiro-comercial",
+    data: "2026-12-17",
+    titulo: "Roteiro do comercial: objeção nova vai para a direção",
+    tela: "/roteiro",
+    paraQue: "Deixar claro no Roteiro de operação quem faz o quê nas objeções.",
+    comoFunciona: "No roteiro do comercial, a linha de Objeções agora diz: consulte as respostas aprovadas e, se aparecer uma objeção nova, avise a direção, que escreve e aprova a resposta. Marcar consulta e gerar o Pix do sinal continua com a recepção.",
+  },
+  {
     id: "2026-12-17-formularios-celular",
     data: "2026-12-17",
     titulo: "Pré-reserva e Programar sessões cabem no celular",

@@ -33,7 +33,8 @@ Primeiro acesso (senha, 2FA e as telas): passo a passo em `primeiro-acesso-comer
 - [ ] Reabordagem: aprovar, pular e adiar um envio do dia.
 - [ ] Pós-venda: achar um orçamento que não fechou e marcar "não fechou" com o motivo.
 - [ ] Reativação: revisar o lote do dia e ver o limite da Meta.
-- [ ] Objeções: propor a resposta para uma objeção nova (vai para o Dr. João aprovar).
+- [ ] Objeções: achar a resposta aprovada para uma objeção de preço. Objeção nova: avisar a direção (quem escreve e aprova as respostas é a direção).
+- [ ] Paciente que quer marcar: passar para a recepção (quem marca na agenda e gera o Pix do sinal é a recepção).
 
 ## 3 · Enfermagem (tablet)
 
