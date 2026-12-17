@@ -1,0 +1,95 @@
+# Primeiro acesso ao painel · Comercial
+
+Para quem vai usar o painel pela primeira vez. Leva uns 10 minutos. Faça com calma, no computador, com o seu
+celular na mão.
+
+## Antes de começar
+
+Você vai precisar de:
+
+- **O endereço do painel**: a BMS informa. Salve nos favoritos do navegador.
+- **O seu e-mail de acesso** e a **senha temporária**: a BMS ou a direção entrega pessoalmente. A senha não é
+  mandada por WhatsApp nem por e-mail.
+- **O seu celular**, com o aplicativo **Google Authenticator** instalado (é grátis, na loja do celular).
+  Ele gera os códigos de 6 números que confirmam que é você. *A partir de 22/12.*
+
+## Passo 1 · Entrar
+
+1. Abra o endereço do painel no navegador.
+2. Digite o seu **e-mail** e a **senha temporária**.
+3. Clique em **Entrar**.
+
+> Errou a senha 5 vezes seguidas? O acesso fica bloqueado por 15 minutos. Espere e tente de novo, ou peça
+> ajuda à BMS.
+
+## Passo 2 · Ativar a verificação em duas etapas (a partir de 22/12)
+
+A tela mostra a mensagem "Primeiro acesso: ative a verificação em duas etapas" e um **quadrado de pontos (QR Code)**.
+
+1. No celular, abra o **Google Authenticator**.
+2. Toque em **+** e depois em **Ler código QR**.
+3. Aponte a câmera para o quadrado na tela do computador.
+4. O aplicativo passa a mostrar **"Painel Clínica HE"** com 6 números que mudam a cada 30 segundos.
+5. Digite esses 6 números no campo **Código** do painel.
+6. Deixe **desmarcado** "Lembrar este navegador por 30 dias" se o computador for usado por outra pessoa.
+   Se o computador for só seu, pode marcar: o painel não pede o código de novo por 30 dias.
+7. Clique em **Confirmar**.
+
+> Até 21/12 este passo não aparece: o painel pede só a senha.
+
+## Passo 3 · Criar a sua senha
+
+Aparece a tela **"Crie sua senha"**.
+
+1. Em **Senha temporária**, digite a senha que você recebeu.
+2. Em **Nova senha**, crie a sua: pelo menos **10 caracteres**, com **letras e números**.
+   Não use datas de nascimento nem o nome da clínica.
+3. Em **Repita a nova senha**, digite a mesma de novo.
+4. Clique em **Salvar e entrar**.
+
+Pronto: o painel abre no **Início**. A senha é só sua. Não anote em papel colado no monitor e não passe para
+ninguém, nem para colegas. Cada pessoa tem o próprio acesso, e tudo o que é feito fica registrado no nome de
+quem fez.
+
+## Passo 4 · Conhecer o painel (5 minutos)
+
+1. **Menu da esquerda**: são as telas do comercial:
+   - **Início**: a fila do dia, com o que está atrasado primeiro;
+   - **Conversas**: as conversas com os pacientes. As de preço, objeção e protocolo ficam na **fila comercial**;
+   - **Confirmações**: lembretes, vagas e lista de espera, retornos (para consulta);
+   - **Objeções**: as respostas aprovadas pelo Dr. João para as dúvidas e objeções mais comuns;
+   - **Reabordagem**, com as abas **Cadência** (quem não fechou recebe novos contatos, cada um com a sua
+     aprovação) e **Pós-venda de protocolo** (orçamentos de protocolo que ainda não fecharam);
+   - **Reativação**: o lote do dia de pacientes que não voltam há muito tempo.
+2. **Ícone "?"**: está ao lado de cada botão e campo importante. Clique nele sempre que tiver dúvida: ele
+   explica o que é, para que serve e como usar.
+3. **Seu nome, no canto de cima**: abre o menu com:
+   - **Roteiro de operação**: o passo a passo do dia do comercial e o que fazer se algo sair do ar
+     (**Volta ao manual**);
+   - **Meu perfil**: trocar a sua foto e a sua senha;
+   - **Sair**.
+4. **Botão ✦ (Novidades)**: mostra o que mudou no painel. Uma bolinha aparece quando há novidade.
+
+## O seu dia no painel
+
+- **Responder as conversas da fila comercial**: o rascunho da IA já vem no campo e usa as respostas
+  aprovadas pelo Dr. João. Leia, ajuste se precisar e envie. Nada sai sem o seu clique.
+- **Reabordagem → Cadência**: aprovar, pular ou adiar os envios do dia. Quem responde volta para a conversa.
+- **Reabordagem → Pós-venda de protocolo**: acompanhar os orçamentos e marcar **"Não fechou"** quando for o caso.
+- **Reativação**: revisar o lote do dia e aprovar. O limite diário de mensagens da Meta é respeitado sozinho.
+- **Objeção nova** (uma dúvida que ainda não tem resposta aprovada): avise a direção. Quem escreve e aprova
+  as respostas é a direção.
+- **Paciente quer marcar consulta**: passe para a recepção. Quem marca na agenda e gera o Pix do sinal é a
+  recepção.
+- **Dúvida clínica**: a IA encaminha para o Dr. João. Não responda conteúdo clínico.
+
+## Para os próximos dias
+
+- **Todo dia ao entrar**: e-mail, senha e (a partir de 22/12) o código de 6 números do Google
+  Authenticator.
+- **Trocou ou perdeu o celular?** Avise a direção ou a BMS: eles redefinem o seu acesso. Você recebe uma
+  nova senha temporária e, no próximo acesso, lê um novo QR Code (Passo 2) e cria a sua senha (Passo 3).
+- **Esqueceu a senha?** Peça à direção ou à BMS para redefinir. Você recebe uma nova senha temporária e cria
+  a sua de novo (Passo 3).
+- **Saindo do computador?** Clique no seu nome e em **Sair**, principalmente se outra pessoa for usar.
+- **Algo travou ou deu erro?** Siga o **Roteiro de operação → Volta ao manual** e avise a BMS.

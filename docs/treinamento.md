@@ -27,6 +27,8 @@ Ao final de cada sessão, a pessoa faz sozinha os exercícios do seu perfil. Só
 
 ## 2 · Comercial
 
+Primeiro acesso (senha, 2FA e as telas): passo a passo em `primeiro-acesso-comercial.md`.
+
 - [ ] Conversas da fila comercial: responder uma objeção de preço usando o rascunho (que já cita a resposta aprovada).
 - [ ] Reabordagem: aprovar, pular e adiar um envio do dia.
 - [ ] Pós-venda: achar um orçamento que não fechou e marcar "não fechou" com o motivo.
