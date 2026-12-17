@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-17-estoque-aplicacoes-final",
+    data: "2026-12-17",
+    titulo: "Estoque acha todos os itens e a leitura dos tratamentos não se perde",
+    tela: "/aplicacoes",
+    paraQue: "Fechar as partes de Estoque e Aplicações: nenhum item do MedX fica de fora e a leitura das vendas de protocolo termina mesmo quando é longa.",
+    comoFunciona: "No Estoque, a leitura agora faz sempre um mínimo de buscas no MedX antes de parar, e assim acha itens que antes ficavam de fora. Em Aplicações, a leitura das vendas guarda o progresso: se for interrompida, a seguinte continua de onde parou. Depois de incluir ou mudar protocolos (por exemplo, com \"Cadastrar sugeridos\"), a leitura seguinte procura as vendas desses protocolos nos últimos 180 dias. Essa leitura pode levar até uns 20 minutos.",
+  },
+  {
     id: "2026-12-16-protocolos-em-lote",
     data: "2026-12-16",
     titulo: "Protocolos sugeridos cadastrados de uma vez, com os pacotes",

@@ -27,7 +27,11 @@ export const estoque = {
   "estoque.aplic.ler": {
     titulo: "Ler agora",
     paraQue: "Pede ao painel uma leitura nova do MedX agora, sem esperar o horário automático.",
-    comoUsar: ["Clique em \"ler agora\".", "Espere alguns segundos: os números se atualizam sozinhos."],
+    comoUsar: [
+      "Clique em \"ler agora\".",
+      "Espere: a leitura costuma levar de 1 a 5 minutos, e os números se atualizam sozinhos quando ela termina.",
+      "Depois de incluir ou mudar protocolos, a leitura seguinte procura as vendas dos últimos 180 dias e pode levar até uns 20 minutos. Se for interrompida, a próxima continua de onde parou.",
+    ],
     dica: "Use depois de dar baixa em sessões no MedX, para ver o andamento atualizado. Só lê: não muda nada no MedX.",
   },
   "estoque.aplic.kpi.hoje": {
@@ -175,7 +179,7 @@ export const estoque = {
       "Abre uma lista com sessões, intervalo, duração e tipo da agenda já preenchidos.",
       "Revise a lista e clique em Salvar.",
     ],
-    dica: "Nada é salvo antes de você clicar em Salvar. Os procedimentos que já são protocolo não aparecem na lista.",
+    dica: "Nada é salvo antes de você clicar em Salvar. Os procedimentos que já são protocolo não aparecem na lista. Depois de salvar, a próxima leitura procura as vendas desses protocolos nos últimos 180 dias.",
   },
   "estoque.aplic.protocolos.lote.lista": {
     titulo: "Revisar os protocolos sugeridos",
@@ -293,7 +297,7 @@ export const estoque = {
   "estoque.ler": {
     titulo: "Ler o MedX agora",
     paraQue: "Pede uma leitura nova do estoque no MedX, sem esperar o horário automático.",
-    comoUsar: ["Clique e espere alguns segundos: os números se atualizam sozinhos."],
+    comoUsar: ["Clique e espere de 2 a 5 minutos: o painel procura todos os itens do MedX, e os números se atualizam sozinhos quando termina."],
     dica: "Só lê. Não muda nada no MedX.",
   },
   "estoque.comoConta": {

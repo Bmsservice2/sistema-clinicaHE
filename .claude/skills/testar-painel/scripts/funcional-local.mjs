@@ -354,6 +354,47 @@ try {
     await db.query("delete from protocolos where procedimento_id = any($1)", [ids]);
   }
 
+  // ───── 10e. Aplicações: leitura guarda o progresso e relê tudo quando os protocolos mudam ─────
+  etapa("Aplicações: leitura dos tratamentos continua de onde parou");
+  {
+    // Precisa do worker (APP_ROLE=all) e do simulador do MedX: 40 faturas; a cada 5, uma de "Soroterapia" (procedimento 71).
+    const lerAplic = async () => {
+      const [, a0] = await A("GET", "/api/aplicacoes");
+      const antes = a0?.leitura?.em ?? null;
+      await A("POST", "/api/aplicacoes/ler", {});
+      for (let t = 0; t < 240; t++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const [, d] = await A("GET", "/api/aplicacoes");
+        if (d?.leitura?.em && d.leitura.em !== antes) return d;
+      }
+      return null;
+    };
+    const espera30 = () => new Promise((r) => setTimeout(r, 31_000)); // o "ler agora" ignora um 2º pedido em 30 s
+    await db.query("delete from tratamentos where procedimento_id in (71, 999201)");
+    await db.query("delete from protocolos where procedimento_id in (71, 999201)");
+    await db.query("insert into protocolos (procedimento_id, nome, sessoes_padrao, intervalo_dias, tipos_agenda) values (71, 'Soroterapia teste-skill', 4, 7, '{Soroterapia}')");
+    await espera30();
+    let d = await lerAplic();
+    const { rows: tr } = await db.query("select count(*)::int n from tratamentos where procedimento_id = 71");
+    const { rows: st } = await db.query("select valor from sincronizacoes where chave = 'aplicacao.tratamentos'");
+    confere("protocolo novo: a leitura acha as vendas antigas dele", !!d && tr[0].n > 0 && !/já lidas antes/.test(d.leitura.resumo), { resumo: d?.leitura?.resumo, tratamentos: tr[0].n });
+    confere("a leitura guarda as faturas já lidas", (st[0]?.valor?.lidas?.length ?? 0) >= 40, st[0]?.valor?.lidas?.length);
+    // Simula uma leitura interrompida: só 20 faturas lidas e sem data de término (as 4 em andamento entre elas são relidas).
+    const v = st[0].valor;
+    await db.query("update sincronizacoes set valor = $1 where chave = 'aplicacao.tratamentos'", [{ protocolos: v.protocolos, lidas: v.lidas.filter((id) => id >= 3020) }]);
+    await espera30();
+    d = await lerAplic();
+    const m = /(\d+) já lidas antes/.exec(d?.leitura?.resumo ?? "");
+    confere("leitura interrompida continua de onde parou (pula as já lidas)", !!m && Number(m[1]) >= 14, d?.leitura?.resumo);
+    // Mais um protocolo: a lista mudou, então a janela toda é lida de novo.
+    await db.query("insert into protocolos (procedimento_id, nome, sessoes_padrao, intervalo_dias) values (999201, 'Outro teste-skill', 4, 7)");
+    await espera30();
+    d = await lerAplic();
+    confere("lista de protocolos mudou: lê a janela toda de novo", !!d && !/já lidas antes/.test(d.leitura.resumo) && /40 faturas lidas/.test(d.leitura.resumo), d?.leitura?.resumo);
+    await db.query("delete from tratamentos where procedimento_id in (71, 999201)");
+    await db.query("delete from protocolos where procedimento_id in (71, 999201)");
+  }
+
   // ───── 11. Busca que tolera erros (conversas e auditoria) ─────
   etapa("Busca que tolera erros de digitação");
   const [, todas] = await A("GET", "/api/conversas?estado=todas");

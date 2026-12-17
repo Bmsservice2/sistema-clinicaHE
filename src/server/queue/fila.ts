@@ -33,7 +33,9 @@ export const FILAS = {
 } as const;
 export type NomeFila = (typeof FILAS)[keyof typeof FILAS];
 
-const OPCOES: Partial<Record<NomeFila, { retryLimit: number; retryDelay: number }>> = {
+// expireInSeconds: tempo máximo de um trabalho (padrão do pg-boss: 15 min). As leituras longas do MedX
+// (limitadas a 60 chamadas por minuto) ganham mais tempo; a dos tratamentos também guarda o progresso.
+const OPCOES: Partial<Record<NomeFila, { retryLimit: number; retryDelay: number; expireInSeconds?: number }>> = {
   [FILAS.waEnviar]: { retryLimit: 5, retryDelay: 15 },
   [FILAS.waProcessar]: { retryLimit: 5, retryDelay: 10 },
   [FILAS.mpProcessar]: { retryLimit: 5, retryDelay: 30 },
@@ -44,8 +46,8 @@ const OPCOES: Partial<Record<NomeFila, { retryLimit: number; retryDelay: number 
   [FILAS.reativacaoBase]: { retryLimit: 1, retryDelay: 300 },
   [FILAS.lembretesLote]: { retryLimit: 2, retryDelay: 300 },
   [FILAS.posvendaRotina]: { retryLimit: 1, retryDelay: 600 },
-  [FILAS.estoqueSinc]: { retryLimit: 2, retryDelay: 300 },
-  [FILAS.aplicacaoSinc]: { retryLimit: 2, retryDelay: 600 },
+  [FILAS.estoqueSinc]: { retryLimit: 2, retryDelay: 300, expireInSeconds: 1800 },
+  [FILAS.aplicacaoSinc]: { retryLimit: 2, retryDelay: 600, expireInSeconds: 3600 },
   [FILAS.financeiroMedx]: { retryLimit: 3, retryDelay: 120 },
   [FILAS.financeiroEmail]: { retryLimit: 1, retryDelay: 300 },
   [FILAS.financeiroRelatorioMp]: { retryLimit: 1, retryDelay: 600 },
@@ -68,6 +70,8 @@ export async function iniciarFila(connectionString: string, papel: "web" | "work
     if (nome === FILAS.falhas) continue;
     const o = OPCOES[nome] ?? { retryLimit: 1, retryDelay: 30 };
     await boss.createQueue(nome, { ...o, retryBackoff: true, deadLetter: FILAS.falhas });
+    // createQueue não altera uma fila que já existe: o tempo máximo novo é aplicado à parte.
+    if (o.expireInSeconds) await boss.updateQueue(nome, { expireInSeconds: o.expireInSeconds });
   }
   return boss;
 }

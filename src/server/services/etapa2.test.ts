@@ -159,10 +159,23 @@ describe("E1 · estoque", () => {
     const medx = { itensEstoque: async (q: { query?: string }) => (pedidas.push(q.query!), (catalogo[q.query!] ?? []).map(item)) };
     const lidos = new Map([[9, item(9)]]);
     const trechos = ["AMPOLA", "FRASCO", "POTE", ...Array.from({ length: 20 }, (_, i) => `X${i}`)];
-    const r = await varrerCatalogo(medx as never, lidos as never, trechos);
+    const r = await varrerCatalogo(medx as never, lidos as never, trechos, 0);
     expect([...lidos.keys()].sort()).toEqual([1, 2, 3, 4, 5, 9]);
     expect(r).toEqual({ buscas: 3 + VARREDURA_PARA_APOS, novos: 5 });
     expect(pedidas.length).toBe(3 + VARREDURA_PARA_APOS);
+  });
+  it("varredura faz sempre o mínimo de buscas: item que só aparece numa busca tardia não fica de fora", async () => {
+    const { varrerCatalogo, VARREDURA_MINIMO, TRECHOS_VARREDURA } = await import("./estoque.js");
+    const item = (itemId: number) => ({ itemId, saldoTotal: 1, abaixoDoMinimo: false, oculto: false, saldos: [] });
+    // Como em produção (16/12): as primeiras buscas acham tudo, menos um item que só a 20ª busca traz.
+    const tardio = TRECHOS_VARREDURA[19]!;
+    const catalogo: Record<string, number[]> = { [TRECHOS_VARREDURA[0]!]: [1, 2], [tardio]: [7] };
+    const medx = { itensEstoque: async (q: { query?: string }) => (catalogo[q.query!] ?? []).map(item) };
+    const lidos = new Map();
+    const r = await varrerCatalogo(medx as never, lidos as never);
+    expect(lidos.has(7)).toBe(true);
+    expect(r.buscas).toBeGreaterThanOrEqual(VARREDURA_MINIMO);
+    expect(VARREDURA_MINIMO).toBeLessThan(TRECHOS_VARREDURA.length);
   });
 });
 

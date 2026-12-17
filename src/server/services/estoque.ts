@@ -80,15 +80,20 @@ export function avaliarItem(a: { saldo: number; minimoMedx: number | null; consu
  * várias buscas seguidas não trazem item novo.
  */
 export const TRECHOS_VARREDURA = [
+  // Pares de letras mais comuns primeiro: cada um pega itens de qualquer apresentação.
+  "AR", "ER", "OR", "AN", "EN", "IN", "ON", "AL", "TA", "TE", "RA", "MA", "CO", "DE", "NA", "TI", "TO", "RE", "RI", "RO",
+  "NE", "NO", "ME", "MI", "MO", "CA", "DA", "DO", "LA", "LI", "PA", "PO", "SA", "SE", "VI", "TR", "PR", "CR", "UM", "UL",
+  "IC", "AC", "EL", "IL", "OL", "AS", "ES", "IS", "OS",
+  // Apresentações comuns, para o que ainda faltar.
   "AMPOLA", "FRASCO", "INJET", "IMPLANTE", "POTE", "SORO", "CAPS", "COMP", "SACH", "KIT", "CAIXA", "BOLSA", "UNID", "TUBO", "PELLET", "BUJ",
-  "AR", "ER", "OR", "AN", "EN", "IN", "ON", "AL", "EL", "IL", "OL", "AS", "ES", "IS", "OS", "TA", "TE", "TI", "TO", "RA", "RE", "RI", "RO",
-  "NA", "NE", "NO", "MA", "ME", "MI", "MO", "CA", "CO", "DA", "DE", "DO", "LA", "LI", "PA", "PO", "SA", "SE", "VI", "TR", "PR", "CR", "UM", "UL", "IC", "AC",
 ];
-/** Buscas seguidas sem nenhum item novo que encerram a varredura. */
+/** Buscas que sempre são feitas, antes de valer a parada por falta de item novo. */
+export const VARREDURA_MINIMO = 25;
+/** Buscas seguidas sem nenhum item novo que encerram a varredura (depois do mínimo). */
 export const VARREDURA_PARA_APOS = 8;
 
 /** Varre o catálogo do MedX pela busca e junta tudo em `lidos`. Devolve quantas buscas fez e quantos itens novos achou. */
-export async function varrerCatalogo(medx: Pick<MedxCliente, "itensEstoque">, lidos: Map<number, ItemEstoque>, trechos = TRECHOS_VARREDURA) {
+export async function varrerCatalogo(medx: Pick<MedxCliente, "itensEstoque">, lidos: Map<number, ItemEstoque>, trechos = TRECHOS_VARREDURA, minimo = VARREDURA_MINIMO) {
   let buscas = 0;
   let semNovos = 0;
   const antes = lidos.size;
@@ -101,7 +106,7 @@ export async function varrerCatalogo(medx: Pick<MedxCliente, "itensEstoque">, li
       lidos.set(i.itemId, i);
     }
     semNovos = novos ? 0 : semNovos + 1;
-    if (semNovos >= VARREDURA_PARA_APOS) break;
+    if (buscas >= minimo && semNovos >= VARREDURA_PARA_APOS) break;
   }
   return { buscas, novos: lidos.size - antes };
 }

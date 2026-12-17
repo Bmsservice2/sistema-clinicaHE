@@ -173,6 +173,9 @@ export async function salvarProtocolo(
 
 // ───────────── P1 · tratamentos lidos do MedX ─────────────
 
+/** O que a leitura dos tratamentos guarda entre uma vez e outra. */
+type EstadoLeitura = { ate?: string; protocolos?: string; lidas?: number[] };
+
 /**
  * Lê as faturas do MedX (janelas de 89 dias) e grava os itens de protocolo como tratamentos.
  * Itens de fatura só são pedidos para faturas novas e para tratamentos em andamento.
@@ -183,9 +186,21 @@ export async function sincronizarTratamentos(db: Db, medx: MedxCliente, agora = 
   const porProc = new Map(prots.map((p) => [p.procedimentoId, p]));
   const janela = await lerRegra(db, "aplicacao.janela_dias");
   const [sinc] = await db.select().from(sincronizacoes).where(eq(sincronizacoes.chave, "aplicacao.tratamentos"));
-  const ultima = (sinc?.valor as { ate?: string } | null)?.ate;
+  const guardado = (sinc?.valor ?? {}) as EstadoLeitura;
+  // Lista de protocolos mudou (ex.: cadastro em lote): as vendas antigas desses protocolos também
+  // precisam ser achadas, então a janela toda é lida de novo, do zero.
+  const chaveProtocolos = prots.map((p) => p.procedimentoId).sort((a, b) => a - b).join(",");
+  const mesmosProtocolos = guardado.protocolos === chaveProtocolos;
+  const ultima = mesmosProtocolos ? guardado.ate : undefined;
+  // Faturas cujos itens já foram lidos (com esta lista de protocolos): a leitura interrompida continua daqui.
+  const lidas = new Set(mesmosProtocolos ? (guardado.lidas ?? []) : []);
   // Primeira leitura: a janela toda; depois, só os últimos dias (com folga) + as em andamento.
   const inicio = ultima ? new Date(new Date(ultima).getTime() - 3 * DIA) : new Date(agora.getTime() - janela * DIA);
+  const guardar = (valor: EstadoLeitura, resumo?: string) =>
+    db
+      .insert(sincronizacoes)
+      .values({ chave: "aplicacao.tratamentos", valor, ...(resumo ? { executadaEm: new Date(), ok: true, resumo } : {}) })
+      .onConflictDoUpdate({ target: sincronizacoes.chave, set: { valor, ...(resumo ? { executadaEm: new Date(), ok: true, resumo } : {}) } });
   const fim = new Date(agora.getTime() + DIA);
   const faturas: FaturaResumo[] = [];
   for (let ini = inicio; ini < fim; ini = new Date(ini.getTime() + 89 * DIA)) {
@@ -198,10 +213,22 @@ export async function sincronizarTratamentos(db: Db, medx: MedxCliente, agora = 
   const resumo = new Map(faturas.map((f) => [f.id, f]));
   const ids = new Set([...faturas.map((f) => f.id), ...emAndamento.map((x) => x.id)]);
 
+  const andamento_ = new Set(emAndamento.map((x) => x.id));
   let gravados = 0;
   let semFatura = 0;
+  let puladas = 0;
+  let desdeGuardar = 0;
   for (const faturaId of ids) {
     const f = resumo.get(faturaId);
+    // Já lida e sem tratamento em andamento: os itens de uma fatura não mudam.
+    if (lidas.has(faturaId) && !andamento_.has(faturaId)) {
+      puladas++;
+      continue;
+    }
+    if (++desdeGuardar >= 25) {
+      desdeGuardar = 0;
+      await guardar({ ...guardado, protocolos: chaveProtocolos, ate: ultima, lidas: [...lidas] });
+    }
     // Fatura que o MedX não tem mais (apagada ou de demonstração): pula, sem parar a leitura das outras.
     const itens = await medx.itensFatura(faturaId).catch((e) => {
       if (e instanceof MedxErro && e.status === 404) {
@@ -233,6 +260,7 @@ export async function sincronizarTratamentos(db: Db, medx: MedxCliente, agora = 
       else await db.update(tratamentos).set(valores).where(and(eq(tratamentos.faturaMedxId, faturaId), eq(tratamentos.faturaItemId, it.id)));
       gravados++;
     }
+    lidas.add(faturaId);
   }
   // A agenda espelhada só cobre de ontem em diante: lê no MedX a agenda de cada paciente em
   // tratamento desde a venda, para contar as sessões feitas, faltas e a baixa esquecida.
@@ -269,11 +297,10 @@ export async function sincronizarTratamentos(db: Db, medx: MedxCliente, agora = 
       concluidos++;
     }
   }
-  const texto = `${faturas.length} faturas lidas · ${gravados} tratamentos atualizados · ${lidosAgenda} agendamentos dos pacientes em tratamento${concluidos ? ` · ${concluidos} concluídos pela agenda` : ""}${semFatura ? ` · ${semFatura} faturas não encontradas no MedX (puladas)` : ""}`;
-  await db
-    .insert(sincronizacoes)
-    .values({ chave: "aplicacao.tratamentos", executadaEm: new Date(), ok: true, resumo: texto, valor: { ate: agora.toISOString() } })
-    .onConflictDoUpdate({ target: sincronizacoes.chave, set: { executadaEm: new Date(), ok: true, resumo: texto, valor: { ate: agora.toISOString() } } });
+  const texto = `${faturas.length} faturas lidas · ${gravados} tratamentos atualizados · ${lidosAgenda} agendamentos dos pacientes em tratamento${concluidos ? ` · ${concluidos} concluídos pela agenda` : ""}${semFatura ? ` · ${semFatura} faturas não encontradas no MedX (puladas)` : ""}${puladas ? ` · ${puladas} já lidas antes` : ""}`;
+  // Guarda só as faturas que ainda estão na janela (a lista não cresce sem fim).
+  const naJanela = new Set(faturas.map((f) => f.id));
+  await guardar({ protocolos: chaveProtocolos, ate: agora.toISOString(), lidas: [...lidas].filter((id) => naJanela.has(id) || andamento_.has(id)) }, texto);
   return { faturas: faturas.length, tratamentos: gravados };
 }
 
@@ -549,7 +576,8 @@ export async function filaEnfermagem(db: Db, agora = new Date()) {
   });
   return {
     regra: { profissionalId: enfermagemId, avisoFim },
-    leitura: sinc[0] ? { em: sinc[0].executadaEm, resumo: sinc[0].resumo } : null,
+    // Sem executadaEm = a primeira leitura ainda está em andamento (só o progresso foi guardado).
+    leitura: sinc[0]?.executadaEm ? { em: sinc[0].executadaEm, resumo: sinc[0].resumo } : null,
     protocolos: prots,
     hoje: sessoesHoje,
     resumo: {
