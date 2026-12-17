@@ -15,7 +15,7 @@
 
 ## Conferência antes da virada
 
-Em **Integrações → Prontidão para a produção** (ou `npm run producao:conferir` no terminal do container web). A virada só acontece com **zero itens "falta"**. Os avisos são de etapas seguintes (Mercado Pago em 19/01, Gmail de cobranças).
+Em **Integrações → Prontidão para a produção** (ou `npm run producao:conferir` no terminal do container web). A virada só acontece com **zero itens "falta"**. Os avisos são de etapas seguintes (Mercado Pago em 19/01, Gmail de cobranças). A lista marcável está em `conferencia-22-12.md`.
 
 ## Variáveis no Coolify (web e worker)
 
