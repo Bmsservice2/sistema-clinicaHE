@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-17-excecoes-e-ajustes",
+    data: "2026-12-17",
+    titulo: "Exceções se resolvem sozinhas, avisam do tempo esgotado e o Protocolos cabe no celular",
+    tela: "/integracoes",
+    paraQue: "Deixar a fila de Exceções só com o que ainda precisa de atenção, e não perder nenhuma rotina que trava sem erro.",
+    comoFunciona: "Quando uma rotina que tinha falhado volta a funcionar, a exceção dela sai da fila sozinha (fica registrada na auditoria). Se uma rotina passar do tempo máximo e for interrompida, agora aparece uma exceção \"Tempo esgotado\" em vez de ela sumir sem aviso. A leitura do Estoque não procura mais no MedX os itens de demonstração, e a mensagem \"itens não encontrados pelo nome\" deixa de aparecer por causa deles. Em Aplicações › Protocolos, no celular, o botão \"Incluir\" não fica mais cortado.",
+  },
+  {
     id: "2026-12-17-estoque-aplicacoes-final",
     data: "2026-12-17",
     titulo: "Estoque acha todos os itens e a leitura dos tratamentos não se perde",

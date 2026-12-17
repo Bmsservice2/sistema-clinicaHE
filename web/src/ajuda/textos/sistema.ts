@@ -316,8 +316,9 @@ export const sistema = {
       "Leia o evento e o detalhe de cada linha.",
       "\"Tentativas\" mostra quantas vezes o sistema já tentou.",
       "Resolva a causa (ou peça à BMS) e depois use os botões da linha.",
+      "Quando a mesma tarefa volta a funcionar, a exceção sai da fila sozinha (fica na auditoria).",
     ],
-    dica: "O número ao lado do título é quantas exceções estão abertas.",
+    dica: "O número ao lado do título é quantas exceções estão abertas. \"Tempo esgotado\" quer dizer que uma rotina demorou demais e foi interrompida; ela roda de novo no próximo horário.",
   },
   "sistema.integracoes.excecoesAcoes": {
     titulo: "Reprocessar e Resolvido",

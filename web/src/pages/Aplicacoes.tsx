@@ -557,7 +557,7 @@ function Protocolos({ d, pode }: { d: Fila; pode: (p: string) => boolean }) {
       </div>
       {erro && <div className="aviso erro" style={{ marginBottom: 8 }}>{erro}</div>}
       {editar && d.conectores.medx && (
-        <div className="form-conta" style={{ gridTemplateColumns: "2fr 1fr 1fr 1fr auto", alignItems: "end", marginBottom: 12 }}>
+        <div className="form-conta form-protocolo" style={{ alignItems: "end", marginBottom: 12 }}>
           <div className="campo">
             <label htmlFor="pt-proc">
               Procedimento do MedX <Ajuda id="estoque.aplic.protocolos.procedimento" />

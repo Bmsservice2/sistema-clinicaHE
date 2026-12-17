@@ -25,6 +25,7 @@ import { atualizarFotoMedx } from "../services/visaoFinanceira.js";
 import { lancarNoMedx, caixaDeCobrancas, lerCaixaDeCobrancas, sincronizarRelatorioMp } from "../services/financeiro.js";
 import { sincronizarAgenda, sincronizarContatos } from "../services/sincronizacao.js";
 import { moduloLigado, type Modulo } from "../services/modulos.js";
+import { excecaoDaFalha, resolverExcecoesDaTarefa } from "../services/excecoes.js";
 import type { Contexto } from "../web/contexto.js";
 
 const TITULOS: Partial<Record<NomeFila, string>> = {
@@ -61,6 +62,8 @@ export async function iniciarWorker(ctx: Contexto) {
       if (!job) return;
       try {
         await fn(job.data);
+        // Funcionou: as exceções abertas desta mesma tarefa se resolvem sozinhas.
+        await resolverExcecoesDaTarefa(db, nome, job.data).catch((e) => console.error("[excecoes]", e));
       } catch (e) {
         if (job.retryCount >= (job as unknown as { retryLimit: number }).retryLimit) {
           await db.insert(excecoes).values({
@@ -219,7 +222,11 @@ export async function iniciarWorker(ctx: Contexto) {
     // Corpo cru dos webhooks guardado por 90 dias.
     await db.delete(webhookEventos).where(lt(webhookEventos.recebidoEm, new Date(Date.now() - 90 * 86400_000)));
   });
-  await fila.work(FILAS.falhas, async () => {}); // tarefas mortas já viraram exceção acima
+  // Tarefas mortas: o erro da rotina já virou exceção acima; a que passou do tempo máximo vira aqui.
+  await fila.work(FILAS.falhas, { batchSize: 1, includeMetadata: true }, async ([job]) => {
+    const ex = job && excecaoDaFalha(job, TITULOS);
+    if (ex) await db.insert(excecoes).values(ex);
+  });
 
   // Rotinas (fuso da clínica).
   const tz = env.TZ_CLINICA;

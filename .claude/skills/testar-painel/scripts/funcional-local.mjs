@@ -289,6 +289,7 @@ try {
       confere("zerado sem nenhuma saída vira \"parado\"", sit(9102) === "parado", sit(9102));
       confere("o resumo conta negativos e parados", est.resumo.negativos >= 1 && est.resumo.parados >= 1, est.resumo);
       confere("a leitura registra as buscas no catálogo", /buscas no catálogo/.test(est.leitura?.resumo ?? ""), est.leitura);
+      confere("itens de demonstração não gastam busca no MedX (sem \"não encontrados pelo nome\")", !/não encontrados pelo nome/.test(est.leitura?.resumo ?? ""), est.leitura);
       // O número do menu não conta o parado: dar uma saída ao Colagentek faz o número subir 1.
       const [, m1] = await A("GET", "/api/menu");
       await db.query("update estoque_saldos set saldo = 3 where item_id = 9102 and dia = current_date - 3");
@@ -373,8 +374,15 @@ try {
     await db.query("delete from tratamentos where procedimento_id in (71, 999201)");
     await db.query("delete from protocolos where procedimento_id in (71, 999201)");
     await db.query("insert into protocolos (procedimento_id, nome, sessoes_padrao, intervalo_dias, tipos_agenda) values (71, 'Soroterapia teste-skill', 4, 7, '{Soroterapia}')");
+    // Exceções antigas: a da rotina (dados {}) se resolve sozinha quando a leitura funciona; a de outros dados fica.
+    const { rows: exc } = await db.query(
+      "insert into excecoes (origem, titulo, detalhe, fila, dados_job, tentativas) values ('medx', 'teste-skill', 'teste-skill antiga', 'medx.sinc-tratamentos', '{}', 3), ('medx', 'teste-skill', 'teste-skill outra', 'medx.sinc-tratamentos', '{\"x\": 1}', 3) returning id",
+    );
     await espera30();
     let d = await lerAplic();
+    const { rows: excDepois } = await db.query("select detalhe, status from excecoes where id = any($1) order by detalhe", [exc.map((e) => e.id)]);
+    confere("exceção antiga da rotina se resolve sozinha quando ela volta a funcionar", excDepois[0]?.status === "resolvida" && excDepois[1]?.status === "aberta", excDepois);
+    await db.query("delete from excecoes where id = any($1)", [exc.map((e) => e.id)]);
     const { rows: tr } = await db.query("select count(*)::int n from tratamentos where procedimento_id = 71");
     const { rows: st } = await db.query("select valor from sincronizacoes where chave = 'aplicacao.tratamentos'");
     confere("protocolo novo: a leitura acha as vendas antigas dele", !!d && tr[0].n > 0 && !/já lidas antes/.test(d.leitura.resumo), { resumo: d?.leitura?.resumo, tratamentos: tr[0].n });

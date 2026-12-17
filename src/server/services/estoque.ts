@@ -5,6 +5,7 @@ import { estoqueItens, estoqueLotes, estoqueSaldos, sincronizacoes, type Usuario
 import type { MedxCliente } from "../connectors/medx/cliente.js";
 import type { ItemEstoque, LoteEstoque } from "../connectors/medx/tipos.js";
 import { diaNaClinica } from "../lib/datas.js";
+import { DEMO_ID0 } from "../lib/demo.js";
 import { lerRegra } from "./regras.js";
 
 /**
@@ -123,6 +124,8 @@ export async function sincronizarEstoque(db: Db, medx: MedxCliente, agora = new 
   const naoAchados: number[] = [];
   for (const c of conhecidos) {
     if (lidos.has(c.itemId)) continue;
+    // Item de demonstração não existe no MedX: não gasta busca nem entra em "não encontrados".
+    if (c.itemId >= DEMO_ID0 && c.nome.includes("(demo)")) continue;
     const termo = c.nome.trim().slice(0, 100);
     if (termo.length < 2) continue;
     const r = await medx.itensEstoque({ query: termo, incluirOcultos: true });

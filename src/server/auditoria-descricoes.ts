@@ -132,6 +132,7 @@ export const DESCRICOES: Record<string, string> = {
   "lgpd.anonimizado": "Anonimizou os dados de um titular (LGPD)",
   "excecao.reprocessar": "Mandou reprocessar uma exceção",
   "excecao.resolver": "Marcou uma exceção como resolvida",
+  "excecao.resolvida_sozinha": "Exceção resolvida sozinha: a rotina voltou a funcionar",
   "manual.ensaio": "Registrou ensaio da volta ao manual",
   "demo.carregada": "Carregou os dados de demonstração",
   "demo.removida": "Removeu os dados de demonstração",
