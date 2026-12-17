@@ -4,7 +4,6 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, ErroApi, NOMES_PERFIL, type Eu } from "./api";
 import "./estilo.css";
-import "./tema-azul.css"; // TESTE: tema azul temporário (17/12). Para voltar, apague esta linha e o arquivo.
 import { Icone, Marca } from "./icones";
 import { Atualizar, BuscaTopo, Novidades, Sino } from "./topo";
 import { Avatar } from "./avatar";
