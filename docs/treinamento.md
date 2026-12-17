@@ -46,6 +46,8 @@ Primeiro acesso (senha, 2FA e as telas): passo a passo em `primeiro-acesso-enfer
 
 ## 4 · Direção (Dr. João e Dra. Renata)
 
+Primeiro acesso (senha, 2FA, as telas e o que deixar pronto antes de 22/12): passo a passo em `primeiro-acesso-direcao.md`.
+
 - [ ] Dr. João: responder um caso da fila clínica; aprovar e ajustar uma resposta de objeção.
 - [ ] Dr. João: ler e aprovar (ou ajustar) a **voz da clínica** e os **9 modelos de mensagem** (Reabordagem → Modelos).
 - [ ] Dra. Renata: aprovar um pedido de compra (item controlado só com receita anexada).
