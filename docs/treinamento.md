@@ -35,6 +35,8 @@ Ao final de cada sessão, a pessoa faz sozinha os exercícios do seu perfil. Só
 
 ## 3 · Enfermagem (tablet)
 
+Primeiro acesso (senha, 2FA e as telas): passo a passo em `primeiro-acesso-enfermagem.md`.
+
 - [ ] Aplicações → Hoje: dizer de cada paciente qual sessão é ("sessão k de N").
 - [ ] Dar a baixa no Controle de Sessões do MedX (lote, validade, local, biometria) — no MedX, como hoje.
 - [ ] Baixa por dose: confirmar os insumos de uma sessão.
