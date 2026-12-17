@@ -277,7 +277,7 @@ function NovaPreReserva({
           ✕
         </button>
       </h2>
-      <div className="form-conta" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
+      <div className="form-conta form-4">
         <div className="campo">
           <label htmlFor="pr-nome">
             Nome completo <Ajuda id="agenda.sinal.form.nome" />

@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-17-formularios-celular",
+    data: "2026-12-17",
+    titulo: "Pré-reserva e Programar sessões cabem no celular",
+    tela: "/aplicacoes?aba=tratamentos",
+    paraQue: "Preencher a pré-reserva com sinal e a programação das sessões pelo celular sem campos espremidos.",
+    comoFunciona: "No celular, os campos da \"Nova pré-reserva com sinal\" (Agenda) e do \"Programar sessões\" (Aplicações › Tratamentos) ficam em duas colunas, e a agenda da enfermagem ocupa a linha toda. No computador, nada mudou.",
+  },
+  {
     id: "2026-12-17-excecoes-e-ajustes",
     data: "2026-12-17",
     titulo: "Exceções se resolvem sozinhas, avisam do tempo esgotado e o Protocolos cabe no celular",

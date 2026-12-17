@@ -174,6 +174,41 @@ const VIEWPORTS = [
     }
     resumo.push(`[${w}px] /conversas: ficha ${gaveta ? "em gaveta" : "em coluna"} conferida`);
   }
+  // Formulários no celular (só abre, não salva): Agenda › Nova pré-reserva, Aplicações › Programar sessões
+  // (com um tratamento simulado só no navegador) e Aplicações › Protocolos. Cada campo com pelo menos 120 px
+  // e tudo (campos e botões) dentro do bloco.
+  const conversaId = new URL(p.url()).searchParams.get("c");
+  vpAtual = "celular";
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.route(/\/api\/aplicacoes$/, async (rt) => {
+    const r = await rt.fetch();
+    const j = await r.json();
+    j.tratamentos = [{ id: "simulado", pacienteNome: "Paciente simulado", procedimento: "SORO SIMULADO", data: new Date().toISOString(), sessoes: 4, sessoesRealizadas: 0, intervaloDias: 7, restantes: 4, programadas: 0, aProgramar: 4, ultimaAplicacao: null, proximaAgendada: null, proximaEsperada: null, atrasado: false, semBaixa: 0, fim: false, fimAvisadoEm: null, conversaId: null, feitas: 0, faltouEm: null, ambiguo: false, sessoesFuturas: [] }, ...(j.tratamentos || [])];
+    await rt.fulfill({ response: r, json: j });
+  });
+  for (const [nome, url, abrir, seletor] of [
+    ["agenda (nova pré-reserva)", conversaId ? `/agenda?c=${conversaId}` : null, null, ".form-4"],
+    ["aplicacoes (programar sessões)", "/aplicacoes?aba=tratamentos", "Programar", ".form-programar"],
+    ["aplicacoes (protocolos)", "/aplicacoes?aba=protocolos", null, ".form-protocolo"],
+  ]) {
+    rota = nome;
+    if (!url) { anota(vpAtual, rota, "sem conversa para abrir o formulário"); continue; }
+    await p.goto(BASE + url);
+    if (abrir) await p.getByRole("button", { name: abrir, exact: true }).first().click({ timeout: 10000 }).catch(() => anota(vpAtual, rota, `botão ${abrir} não apareceu`));
+    const f = p.locator(seletor).first();
+    if (!(await f.waitFor({ timeout: 10000 }).then(() => true, () => false))) { anota(vpAtual, rota, "formulário não abriu (pode faltar o MedX ou a permissão)"); continue; }
+    const r = await f.evaluate((el) => {
+      const c = el.closest(".cartao").getBoundingClientRect();
+      const campos = [...el.children].map((x) => x.getBoundingClientRect());
+      const botoes = [...el.querySelectorAll("button, input, select")].map((x) => x.getBoundingClientRect());
+      return { estreito: campos.filter((x) => x.width < 120).length, fora: [...campos, ...botoes].filter((x) => x.left < c.left - 1 || x.right > c.right + 1).length };
+    });
+    if (r.estreito) anota(vpAtual, rota, `${r.estreito} campo(s) com menos de 120 px no celular`);
+    if (r.fora) anota(vpAtual, rota, `${r.fora} campo(s) ou botão(ões) passam da borda do bloco`);
+    await f.screenshot({ path: path.join(PASTA, `celular-form-${nome.split(" ")[0]}-${seletor.slice(6)}.png`) });
+    resumo.push(`[celular] ${nome}: formulário conferido`);
+  }
+  await p.unroute(/\/api\/aplicacoes$/);
   await b.close();
   console.log(resumo.join("\n"));
   console.log(`\nTotal de "?" conferidos: ${totalAjuda}. Fotos em ${PASTA}/`);

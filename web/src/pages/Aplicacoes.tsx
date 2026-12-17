@@ -409,7 +409,7 @@ function Programar({ t, d, fechar, feito }: { t: Tratamento; d: Fila; fechar: ()
         {t.procedimento} · {t.feitas} de {t.sessoes} feitas{t.semBaixa ? ` (${t.semBaixa} sem baixa no MedX)` : ""} · {t.programadas} já na agenda
       </div>
       {d.modos.medxEscrita !== "liberado" && <div className="aviso atencao" style={{ marginBottom: 8 }}>Gravação no MedX: <b>{d.modos.medxEscrita}</b>. Fora dos pacientes de teste a programação fica bloqueada.</div>}
-      <div className="form-conta" style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}>
+      <div className="form-conta form-programar">
         <div className="campo">
           <label htmlFor="pg-prof">
             Agenda da enfermagem <Ajuda id="estoque.aplic.programar.agenda" />
