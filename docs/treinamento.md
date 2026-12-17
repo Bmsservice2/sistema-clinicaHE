@@ -14,7 +14,7 @@ Ao final de cada sessão, a pessoa faz sozinha os exercícios do seu perfil. Só
 
 ## 1 · Recepção (Michele e Thaís)
 
-- [ ] Entrar, ativar o 2FA no celular e trocar a senha temporária.
+- [ ] Entrar, ativar o 2FA no celular e trocar a senha temporária (passo a passo em `primeiro-acesso-recepcao.md`).
 - [ ] Início: dizer qual item está mais atrasado e abrir direto nele.
 - [ ] Conversas: abrir a conversa da Mariana (anúncio), ajustar o rascunho e enviar. Pedir "outra versão" com uma instrução.
 - [ ] Conversas: identificar uma pergunta clínica e ver que ela foi para o Dr. João (a recepção não responde caso clínico).
