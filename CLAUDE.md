@@ -17,6 +17,19 @@ um balão com: o que é, **para que serve**, **como usar** (passo a passo) e, se
   tela já tem o dele).
 - Um id que não existe nos textos não compila (`ChaveAjuda`).
 
+## Escopo e dashboard (regra crucial, sempre)
+
+- O dashboard que reúne as informações do projeto é o artefato **"Chamados My Office"**
+  (slug `fb49e411-338a-49b9-8b78-00816ab05811`), coleção `projetos/clinica-he/etapas`: escopo da proposta
+  (`he-escopo-0-fundacao` a `he-escopo-5-retorno`, `he-escopo-completo`), entregas, pendências e prazos.
+  Leia com `db_list`/`db_get` (só leitura; não escreva nele sem pedido).
+- **Antes de fazer qualquer pedido**: confira no dashboard e nas documentações do projeto (`docs/`, em especial
+  `andamento.md`) se o pedido está dentro do escopo. Se não estiver (fora do escopo, contraria uma etapa,
+  um prazo ou uma decisão registrada), **avise o usuário antes de fazer**, dizendo o porquê.
+- **Ao implementar, adicionar, modificar ou corrigir qualquer coisa**: confira de novo o dashboard e as
+  documentações e verifique se a mudança segue o escopo e o que está documentado. Na resposta, diga em uma
+  linha com o que conferiu (etapa do dashboard ou documento).
+
 ## Outras regras
 
 - NUNCA mudar layout, design, cores, tamanhos, organização, textos ou a frase abaixo da logo sem pedido ou permissão explícita do usuário. Mudar só o que foi pedido; se uma melhoria parecer útil, sugerir e esperar o ok.
