@@ -20,7 +20,8 @@ dashboard "Chamados My Office" (etapas he-pend-21 a he-pend-25, he-pend-01, vali
 - [ ] Cada pessoa com o **Google Authenticator** instalado no próprio celular (verificação em duas etapas a partir de 22/12).
 
 ### WhatsApp (Meta)
-- [ ] **Número real** da clínica que vai atender pelo painel, e se ele hoje está no aplicativo WhatsApp do celular (muda a forma de ligar o número na API).
+- [x] **Número real**: (21) 98460-6091, informado em 21/12.
+- [ ] Se esse número hoje está no **aplicativo WhatsApp** de algum celular (muda a forma de ligar o número na API).
 - [ ] Acesso de administrador da BMS ao **Gerenciador de Negócios (Business Manager)** da clínica, para verificar o número e gerar o token permanente, o segredo do app e o código de verificação do webhook.
 - [ ] **Verificação da empresa** na Meta (CNPJ e documento): sem ela o limite é de 250 conversas por dia.
 - [ ] Ok para enviar os **9 modelos de mensagem** (lembrete, reabordagem, reativação…) para aprovação da Meta, depois do texto aprovado pelo Dr. João.
@@ -60,7 +61,7 @@ dashboard "Chamados My Office" (etapas he-pend-21 a he-pend-25, he-pend-01, vali
 - [ ] Se vão usar **Pix a fornecedor** pelo painel (exige habilitação dos Payouts no Mercado Pago) e o limite por pagamento (padrão R$ 5.000).
 
 ### Caixa de cobranças (contas a pagar pelo e-mail)
-- [ ] Qual é o **e-mail** que recebe boletos e faturas (Gmail/Google Workspace ou Microsoft 365) e uma pessoa da clínica para autorizar o acesso de leitura (e envio do resumo) junto com a BMS. Hoje o teste lê a caixa da BMS.
+- [x] **E-mail** que recebe boletos e faturas: clinicaheperformance@gmail.com, autorizado em 21/12 (leitura e envio do resumo). Em produção desde 21/12.
 - [ ] Quem recebe o **resumo do financeiro** por e-mail e com que frequência (diário ou semanal).
 
 ### Financeiro
