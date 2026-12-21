@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { LOCAL, entrar, entrarAdmin, cliente, etapa, confere, aviso, fim, ORDEM_PERFIS } from "./comum.mjs";
 
 const raiz = process.cwd();
-const { pode } = await import(pathToFileURL(path.join(raiz, "dist/server/auth/permissoes.js")).href);
+const { pode, telasDoPerfil } = await import(pathToFileURL(path.join(raiz, "dist/server/auth/permissoes.js")).href);
 
 // Rotas que o código restringe à conta admin dentro da própria rota (além da permissão).
 const SO_ADMIN = new Set(["/api/auditoria/minhas", "/api/modulos"]);
@@ -53,6 +53,15 @@ async function conferePerfil(perfil, chama) {
   }
   confere(`${perfil}: todas as rotas com o acesso certo`, erros === 0);
 }
+
+// Botão "Agendar e cobrar sinal" (ficha da conversa): só para quem marca consulta e abre a Agenda.
+etapa('Botão "Agendar e cobrar sinal"');
+const veBotao = (p) => pode(p, "cobranca:criar") && pode(p, "agenda:gravar");
+const conversasSrc = fs.readFileSync(path.join(raiz, "web/src/pages/Conversas.tsx"), "utf8");
+confere("a tela exige cobranca:criar e agenda:gravar para mostrar o botão", /pode\("cobranca:criar"\) && pode\("agenda:gravar"\)/.test(conversasSrc));
+confere("recepção e direção veem o botão", veBotao("recepcao") && veBotao("direcao"));
+confere("comercial e enfermagem não veem o botão", !veBotao("comercial") && !veBotao("enfermagem"));
+confere("todo perfil que vê o botão abre a tela Agenda", ORDEM_PERFIS.filter(veBotao).every((p) => p === "admin" || telasDoPerfil(p).includes("agenda")));
 
 const adm = await entrarAdmin();
 await conferePerfil("admin", adm.chama);

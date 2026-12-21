@@ -33,6 +33,21 @@ Em **Integrações → Prontidão para a produção** (ou `npm run producao:conf
 | `MP_PAYOUT` | `desligado` | `desligado` | depende da assinatura do Mercado Pago |
 | `BACKUP_S3_*` | — | bucket de produção (chave só leitura) | — |
 
+### WhatsApp: número da recepção também no celular (coexistência)
+
+O número (21) 98460-6091 é o da recepção e está no app do celular. Se a direção escolher mantê-lo no
+**WhatsApp Business** do celular e ligá-lo também ao painel (coexistência da Meta):
+
+- O app do celular precisa ser o **WhatsApp Business** (o comum pode ser migrado mantendo as conversas).
+- No app da Meta (developers.facebook.com › WhatsApp › Configuração), webhook em
+  `https://<domínio do painel>/webhooks/meta` com o `WA_VERIFY_TOKEN`, assinando os campos **`messages`** e
+  **`smb_message_echoes`**. Sem o segundo, as respostas dadas pelo celular não aparecem no painel.
+- O painel grava cada resposta do celular na conversa como saída "celular da clínica", zera as não lidas e
+  descarta o rascunho da IA que ficou sem sentido. Teste: etapa "WhatsApp" do `funcional-local.mjs`.
+- O histórico antigo do celular não é importado pelo painel; as conversas começam a aparecer a partir da ligação.
+- Antes de qualquer mudança no número, confirmar com a direção. Nunca apagar a conta do WhatsApp do celular
+  sem essa decisão.
+
 ## Sequência do dia 22/12
 
 1. **7h00** · BMS: backup manual do Postgres no Coolify e `npm run producao:conferir` sem "falta".

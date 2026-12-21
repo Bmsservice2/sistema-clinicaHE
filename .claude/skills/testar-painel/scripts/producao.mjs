@@ -96,7 +96,46 @@ etapa("Integrações e prontidão");
 const [stPr, pr] = await chama("GET", "/api/integracoes/prontidao");
 confere("prontidão abre", stPr === 200, stPr);
 if (pr) console.log(`  ℹ️  prontidão: ${JSON.stringify(pr).slice(0, 400)}`);
-const [stIn] = await chama("GET", "/api/integracoes");
+const [stIn, integ] = await chama("GET", "/api/integracoes");
 confere("integrações abre", stIn === 200, stIn);
+
+// ───── 8. Caixa de cobranças (e-mail) ─────
+etapa("Caixa de cobranças (e-mail)");
+const conector = (nome) => integ?.conectores?.find((c) => c.conector === nome);
+const sinc = (chave) => integ?.sincronizacoes?.find((x) => x.chave === chave);
+const horasDesde = (d) => (d ? (Date.now() - new Date(d).getTime()) / 3600_000 : Infinity);
+const [, caixa] = await chama("GET", "/api/financeiro/emails");
+const email = conector("email");
+if (!email?.detalhes?.configurado) aviso("caixa de cobranças sem credencial (Gmail ou Microsoft 365)");
+else {
+  confere("acesso à caixa funcionando (conector e-mail verde)", email.ok === true, email.ultimoErro);
+  confere("a caixa lida é a da regra financeiro.email_caixa", caixa?.conectado === true && !!caixa?.caixa, caixa?.caixa);
+  if (caixa?.caixa?.endsWith("@bmsservice.com.br")) aviso(`a caixa ainda é a de teste da BMS (${caixa.caixa})`);
+  const le = sinc("financeiro.email");
+  confere("última leitura da caixa sem erro", le?.ok === true, le?.resumo);
+  confere("a caixa foi lida nas últimas 2 h (lê a cada 30 min)", horasDesde(le?.executadaEm) < 2, le?.executadaEm);
+  confere("nenhum e-mail lido com erro", (caixa?.resumo?.erros ?? 0) === 0, caixa?.resumo);
+  const resumo = sinc("financeiro.resumo");
+  if (resumo) confere("último resumo da direção enviado", resumo.ok === true || /desligado|fim de semana|nada/i.test(resumo.resumo ?? ""), resumo.resumo);
+  else aviso("o resumo da direção ainda não rodou");
+}
+const privacidade = await fetch(BASE + "/privacidade").then((r) => r.text()).catch(() => "");
+confere("a política de privacidade cita o e-mail de contato e o Uso Limitado do Google", privacidade.includes("Uso Limitado") && privacidade.includes("@"));
+
+// ───── 9. WhatsApp ─────
+etapa("WhatsApp (Meta)");
+const vt = await fetch(BASE + "/webhooks/meta?hub.mode=subscribe&hub.verify_token=codigo-errado-de-teste&hub.challenge=1").then((r) => r.status).catch(() => 0);
+confere("webhook da Meta recusa código de verificação errado (403)", vt === 403, vt);
+const wa = conector("whatsapp");
+if (!wa?.detalhes?.configurado) aviso("WhatsApp ainda sem credenciais do número real (WA_*): conferências do número puladas");
+else {
+  confere("conector do WhatsApp verde (token e número)", wa.ok === true, wa.ultimoErro);
+  confere("número conectado informado pela Meta", !!wa.detalhes?.display_phone_number, wa.detalhes);
+  console.log(`  ℹ️  número ${wa.detalhes?.display_phone_number} · nome "${wa.detalhes?.verified_name}" · qualidade ${wa.detalhes?.quality_rating ?? "?"} · limite ${wa.detalhes?.messaging_limit_tier ?? "?"}`);
+  if (wa.detalhes?.quality_rating && wa.detalhes.quality_rating !== "GREEN") aviso(`qualidade do número na Meta: ${wa.detalhes.quality_rating}`);
+}
+console.log(`  ℹ️  envio pelo WhatsApp: ${integ?.modos?.whatsappEnvio ?? "?"}`);
+{
+}
 
 fim("Produção (só leitura)");

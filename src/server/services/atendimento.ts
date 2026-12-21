@@ -1,9 +1,9 @@
 import { and, arrayOverlaps, eq, inArray, sql } from "drizzle-orm";
 import { auditar, type Ator } from "../auditoria.js";
 import type { Db } from "../db/client.js";
-import { consentimentos, conversas, mensagens, pacientes, reabordagens, templatesWhatsapp, webhookEventos } from "../db/schema.js";
+import { consentimentos, conversas, mensagens, pacientes, rascunhos, reabordagens, templatesWhatsapp, webhookEventos } from "../db/schema.js";
 import type { Env } from "../env.js";
-import { lerWebhookMeta } from "../connectors/whatsapp/cliente.js";
+import { lerWebhookMeta, type EcoDoCelular } from "../connectors/whatsapp/cliente.js";
 import type { MedxCliente } from "../connectors/medx/cliente.js";
 import { normalizarTelefone, telefoneLocal, variacoesTelefone } from "../lib/telefone.js";
 import { FILAS, type Fila } from "../queue/fila.js";
@@ -71,7 +71,7 @@ export async function vincularPaciente(db: Db, medx: MedxCliente | null, telefon
 export async function processarWebhookMeta(db: Db, fila: Fila, medx: MedxCliente | null, eventoId: string) {
   const [ev] = await db.select().from(webhookEventos).where(eq(webhookEventos.id, eventoId));
   if (!ev || ev.processadoEm) return;
-  const { mensagens: recebidas, status } = lerWebhookMeta(ev.payload);
+  const { mensagens: recebidas, status, ecos } = lerWebhookMeta(ev.payload);
 
   for (const m of recebidas) {
     const telefone = normalizarTelefone(m.de) ?? m.de;
@@ -145,6 +145,9 @@ export async function processarWebhookMeta(db: Db, fila: Fila, medx: MedxCliente
     await fila.send(FILAS.iaClassificar, { mensagemId: nova.id }, { singletonKey: `cls:${conv.id}`, singletonSeconds: 5 });
   }
 
+  // Coexistência: o que a recepção mandou pelo celular entra na conversa como resposta da clínica.
+  for (const e of ecos) await registrarEcoDoCelular(db, medx, e);
+
   for (const s of status) {
     await db
       .update(mensagens)
@@ -153,6 +156,51 @@ export async function processarWebhookMeta(db: Db, fila: Fila, medx: MedxCliente
   }
 
   await db.update(webhookEventos).set({ processadoEm: new Date() }).where(eq(webhookEventos.id, ev.id));
+}
+
+/**
+ * Mensagem enviada pelo app WhatsApp Business do celular (coexistência): grava como saída "pelo celular",
+ * zera as não lidas (a conversa já foi respondida) e descarta o rascunho da IA que ficou sem sentido.
+ * Reentrega da Meta não duplica (waMessageId único).
+ */
+export async function registrarEcoDoCelular(db: Db, medx: MedxCliente | null, e: EcoDoCelular) {
+  const telefone = normalizarTelefone(e.para) ?? e.para;
+  let [conv] = await db.select().from(conversas).where(eq(conversas.telefone, telefone));
+  if (!conv) {
+    let pacienteId: string | null = null;
+    try {
+      pacienteId = (await vincularPaciente(db, medx, telefone))?.id ?? null;
+    } catch (err) {
+      console.warn("[atendimento] vínculo com o MedX falhou; segue sem paciente", err);
+    }
+    [conv] = await db.insert(conversas).values({ telefone, pacienteId }).onConflictDoNothing().returning();
+    conv ??= (await db.select().from(conversas).where(eq(conversas.telefone, telefone)))[0];
+  }
+  if (!conv) return null;
+  const [nova] = await db
+    .insert(mensagens)
+    .values({
+      conversaId: conv.id,
+      direcao: "saida",
+      waMessageId: e.waMessageId,
+      tipo: e.tipo,
+      texto: e.texto,
+      payload: { ...(e.bruto as object), origem: "celular" },
+      status: "enviada",
+      em: e.em,
+    })
+    .onConflictDoNothing({ target: mensagens.waMessageId })
+    .returning();
+  if (!nova) return null;
+  await db
+    .update(conversas)
+    .set({ ultimaMensagemEm: e.em, naoLidas: 0, status: "aguardando_paciente" })
+    .where(and(eq(conversas.id, conv.id), sql`coalesce(${conversas.ultimaEntradaEm}, 'epoch'::timestamptz) <= ${e.em.toISOString()}::timestamptz`));
+  await db
+    .update(rascunhos)
+    .set({ status: "substituido" })
+    .where(and(eq(rascunhos.conversaId, conv.id), eq(rascunhos.status, "pendente"), sql`${rascunhos.criadoEm} <= ${e.em.toISOString()}::timestamptz`));
+  return nova;
 }
 
 const traduzStatus = (s: string) => ({ sent: "enviada", delivered: "entregue", read: "lida" })[s] ?? s;

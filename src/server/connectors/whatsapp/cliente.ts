@@ -131,6 +131,18 @@ export interface MensagemRecebida {
   referral?: { source_type?: string; source_id?: string; source_url?: string; headline?: string; body?: string; ctwa_clid?: string };
   bruto: unknown;
 }
+/**
+ * Coexistência (número no app WhatsApp Business do celular e na API ao mesmo tempo): a mensagem que a
+ * recepção manda pelo celular chega no webhook como eco ("smb_message_echoes"), com `to` = paciente.
+ */
+export interface EcoDoCelular {
+  waMessageId: string;
+  para: string;
+  em: Date;
+  tipo: string;
+  texto: string | null;
+  bruto: unknown;
+}
 export interface StatusRecebido {
   waMessageId: string;
   status: string; // sent | delivered | read | failed
@@ -159,15 +171,28 @@ interface WebhookMeta {
           referral?: { source_type?: string; source_id?: string; source_url?: string; headline?: string; body?: string; ctwa_clid?: string };
         }[];
         statuses?: { id: string; status: string; timestamp: string; errors?: { title?: string; message?: string }[] }[];
+        /** Coexistência: mensagens enviadas pelo app WhatsApp Business do celular (campo smb_message_echoes). */
+        message_echoes?: {
+          id: string;
+          from: string;
+          to: string;
+          timestamp: string;
+          type: string;
+          text?: { body: string };
+          image?: { caption?: string };
+          document?: { caption?: string; filename?: string };
+          video?: { caption?: string };
+        }[];
       };
     }[];
   }[];
 }
 
-export function lerWebhookMeta(payload: unknown): { mensagens: MensagemRecebida[]; status: StatusRecebido[] } {
-  const p = payload as WebhookMeta;
+export function lerWebhookMeta(payload: unknown): { mensagens: MensagemRecebida[]; status: StatusRecebido[]; ecos: EcoDoCelular[] } {
+  const p = (payload ?? {}) as WebhookMeta;
   const mensagens: MensagemRecebida[] = [];
   const status: StatusRecebido[] = [];
+  const ecos: EcoDoCelular[] = [];
   for (const e of p.entry ?? [])
     for (const c of e.changes ?? []) {
       const v = c.value;
@@ -201,6 +226,15 @@ export function lerWebhookMeta(payload: unknown): { mensagens: MensagemRecebida[
           em: new Date(Number(s.timestamp) * 1000),
           erro: s.errors?.map((x) => x.message ?? x.title).join("; "),
         });
+      for (const m of v.message_echoes ?? [])
+        ecos.push({
+          waMessageId: m.id,
+          para: m.to,
+          em: new Date(Number(m.timestamp) * 1000),
+          tipo: m.type,
+          texto: m.text?.body ?? m.image?.caption ?? m.document?.caption ?? m.video?.caption ?? null,
+          bruto: m,
+        });
     }
-  return { mensagens, status };
+  return { mensagens, status, ecos };
 }

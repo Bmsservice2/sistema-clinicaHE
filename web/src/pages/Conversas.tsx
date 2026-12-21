@@ -648,7 +648,7 @@ function ConversaAberta({ id, pode, voltar }: { id: string; pode: (p: string) =>
           <h3>
             Sinal <Ajuda id="atendimento.conversas.sinal" />
           </h3>
-          {pode("cobranca:criar") && !d.lateral.cobrancas.some((s) => s.status === "aguardando" || s.status === "criada") && (
+          {pode("cobranca:criar") && pode("agenda:gravar") && !d.lateral.cobrancas.some((s) => s.status === "aguardando" || s.status === "criada") && (
             <Link className="botao" style={{ width: "100%", marginBottom: 6 }} to={`/agenda?c=${c.id}`}>
               Agendar e cobrar sinal
             </Link>

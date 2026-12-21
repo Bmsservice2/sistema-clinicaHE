@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-21-whatsapp-celular",
+    data: "2026-12-21",
+    titulo: "Respostas pelo celular da clínica aparecem nas Conversas",
+    tela: "/conversas",
+    paraQue: "Deixar o número da recepção funcionando no celular e no painel ao mesmo tempo, sem perder nenhuma resposta.",
+    comoFunciona: "Quando o número da clínica estiver ligado também ao painel, o que a recepção mandar pelo WhatsApp do celular entra na conversa marcado \"celular da clínica\", e a conversa sai de Aguardando. O botão \"Agendar e cobrar sinal\" agora aparece só para a recepção e a direção, que marcam as consultas.",
+  },
+  {
     id: "2026-12-21-caixa-gmail-duplicadas",
     data: "2026-12-21",
     titulo: "Caixa de cobranças lendo o Gmail da clínica",

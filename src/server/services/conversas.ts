@@ -165,7 +165,7 @@ export async function detalharConversa(db: Db, u: Usuario, id: string) {
         status: mensagens.status,
         erro: mensagens.erro,
         em: mensagens.em,
-        enviadaPor: usuarios.nome,
+        enviadaPor: sql<string | null>`coalesce(${usuarios.nome}, case when ${mensagens.payload}->>'origem' = 'celular' then 'celular da clínica' end)`,
         rascunhoId: mensagens.rascunhoId,
       })
       .from(mensagens)

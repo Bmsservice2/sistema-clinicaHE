@@ -21,6 +21,8 @@ su postgres -c "psql -tc \"select 1 from pg_database where datname='he'\"" | gre
 export DATABASE_URL=postgres://he:he@localhost:5432/he
 export APP_SECRET=$(printf 'x%.0s' {1..40}) PORT=3999 APP_ROLE=web NODE_ENV=development
 export MEDX_BASE_URL=http://localhost:4555 MEDX_INTEGRATION_TOKEN=teste
+# Segredo de teste do webhook da Meta: o funcional-local assina as mensagens simuladas com ele.
+export WA_APP_SECRET=segredo-local-wa WA_VERIFY_TOKEN=verifica-local
 export PAINEL_URL=http://localhost:3999 PAINEL_EMAIL=teste@exemplo.com PAINEL_SENHA=SenhaLocal12345
 
 # 3. Build e processos (reinicia o servidor para aplicar as migrações novas)

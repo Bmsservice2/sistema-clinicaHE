@@ -122,6 +122,7 @@ export function htmlParaTexto(html: string) {
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/[ \t]+/g, " ")
+    .replace(/ *\n */g, "\n")
     .replace(/\n\s*\n+/g, "\n")
     .trim();
 }

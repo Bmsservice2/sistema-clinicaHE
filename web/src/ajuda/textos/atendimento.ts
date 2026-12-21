@@ -13,6 +13,7 @@ export const atendimento = {
       "Ajuste o texto se quiser e clique em Enviar.",
       "Use a ficha do paciente, à direita, para ver consultas, sinal e encaminhar a conversa. Quando a tela é estreita, a ficha fica guardada: clique em Ficha, no alto da conversa, para abrir e em Fechar para guardar.",
       "Para mudar o tamanho da lista ou da ficha, arraste a barrinha entre os blocos. Dois cliques na barrinha voltam ao tamanho padrão.",
+      "Se alguém responder pelo WhatsApp do celular da clínica, a resposta também aparece aqui, marcada \"celular da clínica\", e a conversa sai de Aguardando.",
     ],
     dica: "Nada é enviado sozinho: a mensagem só sai quando alguém da equipe clica em Enviar.",
   },
@@ -170,6 +171,7 @@ export const atendimento = {
     comoUsar: [
       'Para marcar e cobrar, clique em "Agendar e cobrar sinal". Você vai para a tela Agenda e sinal já com esta conversa.',
       "Lá você escolhe o horário e o sistema gera o Pix.",
+      "O botão aparece só para a recepção e a direção, que marcam as consultas. No comercial, avise a recepção para marcar e cobrar.",
     ],
     dica: "Se o Pix não for pago no prazo, o horário volta a ficar livre na agenda.",
   },

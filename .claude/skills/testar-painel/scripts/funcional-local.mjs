@@ -1,6 +1,7 @@
 // Testes funcionais que GRAVAM dados: só rodam no servidor local (recusam produção).
 // Precisa de DATABASE_URL (o mesmo banco do servidor local) para as conferências direto no banco.
 // Tudo o que é criado usa e-mail @teste.local ou erro='teste-skill' e é apagado no fim.
+import crypto from "node:crypto";
 import pg from "pg";
 import { BASE, LOCAL, entrar, entrarAdmin, cliente, etapa, confere, aviso, fim, ORDEM_PERFIS } from "./comum.mjs";
 
@@ -425,6 +426,72 @@ try {
   confere("auditoria acha pelo nome de quem fez com uma letra errada (“Dir Skkill”)", (aud1.itens ?? aud1).some?.((x) => x.usuario === "Dir Skill"), aud1);
   const [, aud2] = await A("GET", `/api/auditoria?texto=${encodeURIComponent("trocou a propria senha")}&limite=50`);
   confere("auditoria acha a ação sem acento (“propria” → “própria”)", (aud2.itens ?? aud2).length > 0, aud2);
+
+  // ───── WhatsApp: webhook da Meta e coexistência (número também no app do celular) ─────
+  etapa("WhatsApp: mensagem do paciente e resposta pelo celular (coexistência)");
+  {
+    const SEGREDO = process.env.WA_APP_SECRET_TESTE || "segredo-local-wa";
+    const espera = async (sql, args, ok, seg = 60) => {
+      for (let k = 0; k < seg; k++) {
+        const r = await db.query(sql, args);
+        if (ok(r.rows)) return r.rows;
+        await new Promise((x) => setTimeout(x, 1000));
+      }
+      return (await db.query(sql, args)).rows;
+    };
+    const posta = (obj, segredo = SEGREDO) => {
+      const corpo = JSON.stringify(obj);
+      const sig = "sha256=" + crypto.createHmac("sha256", segredo).update(corpo).digest("hex");
+      return fetch(BASE + "/webhooks/meta", { method: "POST", headers: { "content-type": "application/json", "x-hub-signature-256": sig }, body: corpo }).then((r) => r.status);
+    };
+    const tel = "55219" + String(marca).slice(-8);
+    const tel2 = "55218" + String(marca).slice(-8);
+    const agora = Math.floor(Date.now() / 1000);
+    const valor = (v, field = "messages") => ({ object: "whatsapp_business_account", entry: [{ id: "WABA", changes: [{ field, value: { messaging_product: "whatsapp", metadata: { phone_number_id: "PNID" }, ...v } }] }] });
+    const msgPaciente = valor({ contacts: [{ wa_id: tel, profile: { name: "Paciente Skill" } }], messages: [{ id: `wamid.skill.${marca}.1`, from: tel, timestamp: String(agora), type: "text", text: { body: "Oi, quero remarcar" } }] });
+    const eco = valor({ message_echoes: [{ id: `wamid.skill.${marca}.eco`, from: "5521984606091", to: tel, timestamp: String(agora + 30), type: "text", text: { body: "Claro! Qual dia fica melhor?" } }] }, "smb_message_echoes");
+
+    const st0 = await posta(msgPaciente);
+    if (st0 === 401) {
+      aviso("servidor local sem WA_APP_SECRET=segredo-local-wa: etapa do WhatsApp pulada (veja o comando do servidor na skill)");
+    } else {
+      confere("webhook com assinatura certa → 200", st0 === 200, st0);
+      const [conv] = await espera("select id, nao_lidas, status from conversas where telefone = $1", [tel], (r) => r.length > 0);
+      confere("mensagem do paciente abre a conversa com 1 não lida", conv && conv.nao_lidas === 1, conv);
+      if (conv) {
+        await db.query("insert into rascunhos (conversa_id, modelo, texto_ia, status, criado_em) values ($1, 'teste-skill', 'rascunho antigo', 'pendente', now() - interval '1 minute')", [conv.id]);
+        confere("eco do celular → 200", (await posta(eco)) === 200);
+        const saida = await espera("select texto, status, payload->>'origem' as origem from mensagens where wa_message_id = $1", [`wamid.skill.${marca}.eco`], (r) => r.length > 0);
+        confere("a resposta mandada pelo celular entra na conversa como saída", saida[0]?.texto === "Claro! Qual dia fica melhor?" && saida[0]?.origem === "celular" && saida[0]?.status === "enviada", saida);
+        const [c2] = (await db.query("select nao_lidas, status from conversas where id = $1", [conv.id])).rows;
+        confere("conversa respondida pelo celular sai de Aguardando (0 não lidas, aguardando paciente)", c2.nao_lidas === 0 && c2.status === "aguardando_paciente", c2);
+        const [rz] = (await db.query("select status from rascunhos where conversa_id = $1 and modelo = 'teste-skill'", [conv.id])).rows;
+        confere("rascunho da IA que ficou sem sentido é descartado (substituído)", rz?.status === "substituido", rz);
+        const [, det] = await A("GET", `/api/conversas/${conv.id}`);
+        const m = (det?.mensagens ?? []).find((x) => x.texto === "Claro! Qual dia fica melhor?");
+        confere('na tela, a mensagem aparece "celular da clínica"', m?.enviadaPor === "celular da clínica", m);
+
+        // Reentrega da Meta (acontece): nada duplica.
+        await posta(eco);
+        await posta(msgPaciente);
+        await new Promise((x) => setTimeout(x, 6000));
+        const [{ n }] = (await db.query("select count(*)::int as n from mensagens where conversa_id = $1", [conv.id])).rows;
+        const [c3] = (await db.query("select nao_lidas from conversas where id = $1", [conv.id])).rows;
+        confere("reentrega da mesma mensagem e do mesmo eco não duplica nem volta a marcar não lida", n === 2 && c3.nao_lidas === 0, { n, c3 });
+      }
+      // Eco para um número que ainda não tinha conversa (a recepção puxou assunto pelo celular).
+      await posta(valor({ message_echoes: [{ id: `wamid.skill.${marca}.eco2`, from: "5521984606091", to: tel2, timestamp: String(agora), type: "text", text: { body: "Olá, aqui é a Clínica HE" } }] }, "smb_message_echoes"));
+      const nova = await espera("select c.nao_lidas, m.direcao from conversas c join mensagens m on m.conversa_id = c.id where c.telefone = $1", [tel2], (r) => r.length > 0);
+      confere("eco para número novo cria a conversa com a mensagem de saída e 0 não lidas", nova[0]?.direcao === "saida" && nova[0]?.nao_lidas === 0, nova);
+
+      confere("assinatura errada → 401", (await posta(msgPaciente, "segredo-errado")) === 401);
+      const [{ ruins }] = (await db.query("select count(*)::int as ruins from webhook_eventos where assinatura_ok = false and payload::text like $1", [`%skill.${marca}%`])).rows;
+      confere("evento com assinatura errada fica gravado para investigar", ruins >= 1, ruins);
+
+      await db.query("delete from conversas where telefone = any($1)", [[tel, tel2]]);
+      await db.query("delete from webhook_eventos where payload::text like $1", [`%skill.${marca}%`]);
+    }
+  }
 } catch (e) {
   confere("o teste rodou até o fim", false, e.stack || String(e));
 } finally {
