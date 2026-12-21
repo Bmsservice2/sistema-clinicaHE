@@ -254,7 +254,7 @@ export function Integracoes({ pode, souAdmin }: { pode: (p: string) => boolean; 
               <li key={x.chave}>
                 <div style={{ minWidth: 0 }}>
                   <b style={{ fontSize: 13 }}>{LEITURAS[x.chave] ?? x.chave}</b>
-                  <div className="mudo" style={{ fontSize: 12 }}>{x.resumo ?? "—"}</div>
+                  <div className="mudo" style={{ fontSize: 12, overflowWrap: "anywhere" }}>{x.resumo ?? "—"}</div>
                 </div>
                 <span className={`pilula ${x.ok === false ? "p-vermelho" : "p-cinza"}`}>{x.executadaEm ? dataHora(x.executadaEm) : "—"}</span>
               </li>

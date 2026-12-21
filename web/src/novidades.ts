@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-21-integracoes-celular",
+    data: "2026-12-21",
+    titulo: "Leituras automáticas cabem no celular",
+    tela: "/integracoes",
+    paraQue: "Ver no celular a data e a hora de cada leitura automática sem nada cortado.",
+    comoFunciona: "Em Integrações › Leituras automáticas, um endereço de e-mail longo no resumo agora quebra a linha, e a data de cada leitura volta a aparecer inteira na tela do celular. No computador, nada mudou.",
+  },
+  {
     id: "2026-12-21-whatsapp-celular",
     data: "2026-12-21",
     titulo: "Respostas pelo celular da clínica aparecem nas Conversas",
