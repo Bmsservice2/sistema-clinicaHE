@@ -20,6 +20,7 @@ import { rotasObjecoes } from "./routes/objecoes.js";
 import { rotasReabordagem } from "./routes/reabordagem.js";
 import { rotasReativacao } from "./routes/reativacao.js";
 import { rotasWebhooks } from "./routes/webhooks.js";
+import { rotasPrivacidade } from "./privacidade.js";
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -121,6 +122,7 @@ export async function criarApp(ctx: Contexto) {
   rotasAgenda(app, ctx);
   rotasEtapa2(app, ctx);
   rotasWebhooks(app, ctx);
+  rotasPrivacidade(app);
 
   // Painel (SPA) servido pelo mesmo processo.
   const web = path.join(raiz, "dist/web");

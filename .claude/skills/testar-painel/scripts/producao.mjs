@@ -30,6 +30,10 @@ if (fs.existsSync(local)) {
   else console.log(`  ℹ️  o nome do pacote no ar difere do build local: é normal (o servidor compila em outro ambiente). A conferência que vale é a da novidade acima.`);
 }
 
+// Política de privacidade pública (link usado na autorização do Google para o Gmail da clínica).
+const priv = await fetch(BASE + "/privacidade").then(async (r) => ({ status: r.status, tipo: r.headers.get("content-type") || "", corpo: await r.text() })).catch((e) => ({ status: 0, tipo: "", corpo: String(e) }));
+confere("/privacidade abre sem login (política de privacidade)", priv.status === 200 && priv.tipo.includes("text/html") && priv.corpo.includes("Política de Privacidade"), `${priv.status} ${priv.tipo}`);
+
 // ───── 3. Conta admin ─────
 etapa("Entrar como admin BMS");
 const { chama, eu } = await entrarAdmin();

@@ -14,6 +14,13 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-21-politica-privacidade",
+    data: "2026-12-21",
+    titulo: "Página pública de Política de Privacidade",
+    paraQue: "Permitir a autorização do Google para o painel ler a caixa de cobranças (Gmail) da clínica, que exige um link de política de privacidade.",
+    comoFunciona: "O endereço /privacidade do painel abre sem login e explica, em linguagem simples, o que o painel faz com o e-mail da clínica (lê boletos e cobranças e envia o resumo da direção) e com os demais dados, e como pedir informações. Nada mudou nas telas do painel.",
+  },
+  {
     id: "2026-12-17-roteiro-comercial",
     data: "2026-12-17",
     titulo: "Roteiro do comercial: objeção nova vai para a direção",

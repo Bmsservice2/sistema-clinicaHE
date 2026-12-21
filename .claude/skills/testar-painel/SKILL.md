@@ -78,6 +78,7 @@ node .claude/skills/testar-painel/scripts/telas.cjs <pasta-no-scratchpad>
 ```
 `producao.mjs` confere: servidor e banco no ar; **a versão no ar é a do código** (procura o id da novidade
 mais nova de `web/src/novidades.ts` dentro do pacote publicado; se não achar, o Redeploy não pegou);
+a página pública `/privacidade` (política de privacidade usada na autorização do Gmail) abre sem login;
 login admin; usuários (ordem, 2FA, nenhuma conta de teste esquecida); auditoria (admin escondido, filtro,
 Meus registros); barra da IA (limite = regra, contas fecham); prontidão e integrações.
 
