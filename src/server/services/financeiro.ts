@@ -87,21 +87,41 @@ export function conferirLeitura(d: DadosConta, agora = new Date()) {
   return { valor, vencimento, leitura: conferida ? "conferida" : "revisar", detalhe: { avisos, linha: linha ? { valido: linha.valido, valor: linha.valor, vencimento: linha.vencimento, tipo: linha.tipo } : null } };
 }
 
+/** Palavras do nome que não identificam o fornecedor (tipo de empresa, preposições). */
+const GENERICAS = new Set(["ltda", "sa", "s", "a", "me", "epp", "eireli", "cia", "de", "da", "do", "das", "dos", "e", "the", "inc", "brasil", "banco", "grupo", "clinica", "laboratorio", "farmacia", "distribuidora", "comercio", "industria", "servicos"]);
+function palavrasFornecedor(nome: string) {
+  return nome
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(" ")
+    .filter((p) => p && !GENERICAS.has(p));
+}
+
+/**
+ * O mesmo fornecedor escrito de jeitos diferentes pela IA ("Tecnoponto" × "Tecnoponto Tecnologia",
+ * "Raro Fibra" × "Provedor do Brasil (Raro Fibra)", "Vivo" × "Vivo (Telefônica Brasil)"). Puro.
+ */
+export function fornecedorParecido(a: string, b: string) {
+  const x = palavrasFornecedor(a);
+  const y = palavrasFornecedor(b);
+  if (!x.length || !y.length) return a.trim().toLowerCase() === b.trim().toLowerCase();
+  if (x[0] === y[0]) return true;
+  const [menor, maior] = x.length <= y.length ? [x, y] : [y, x];
+  return ` ${maior.join(" ")} `.includes(` ${menor.join(" ")} `);
+}
+
 async function duplicada(db: Db, d: { linhaDigitavel: string | null; fornecedor: string; valor: number | null; vencimento: string | null; numeroDocumento?: string | null; parcela?: string | null }) {
-  // 2ª via da mesma nota/parcela do mesmo fornecedor.
+  // 2ª via da mesma nota/parcela do mesmo fornecedor (nome escrito igual ou parecido).
   if (d.numeroDocumento) {
-    const [x] = await db
-      .select({ id: contasPagar.id })
+    const xs = await db
+      .select({ id: contasPagar.id, fornecedor: contasPagar.fornecedor })
       .from(contasPagar)
-      .where(
-        and(
-          sql`lower(${contasPagar.fornecedor}) = lower(${d.fornecedor})`,
-          eq(contasPagar.numeroDocumento, d.numeroDocumento),
-          sql`${contasPagar.parcela} is not distinct from ${d.parcela ?? null}`,
-          ne(contasPagar.status, "cancelada"),
-        ),
-      )
-      .limit(1);
+      .where(and(eq(contasPagar.numeroDocumento, d.numeroDocumento), sql`${contasPagar.parcela} is not distinct from ${d.parcela ?? null}`, ne(contasPagar.status, "cancelada")))
+      .limit(50);
+    const x = xs.find((c) => fornecedorParecido(c.fornecedor, d.fornecedor));
     if (x) return x.id;
   }
   if (d.linhaDigitavel) {
@@ -112,19 +132,14 @@ async function duplicada(db: Db, d: { linhaDigitavel: string | null; fornecedor:
       .limit(1);
     if (x) return x.id;
   }
+  // Mesmo valor e mesmo vencimento de um fornecedor com nome igual ou parecido.
   if (d.valor != null && d.vencimento) {
-    const [x] = await db
-      .select({ id: contasPagar.id })
+    const xs = await db
+      .select({ id: contasPagar.id, fornecedor: contasPagar.fornecedor })
       .from(contasPagar)
-      .where(
-        and(
-          sql`lower(${contasPagar.fornecedor}) = lower(${d.fornecedor})`,
-          eq(contasPagar.valor, d.valor.toFixed(2)),
-          eq(contasPagar.vencimento, d.vencimento),
-          ne(contasPagar.status, "cancelada"),
-        ),
-      )
-      .limit(1);
+      .where(and(eq(contasPagar.valor, d.valor.toFixed(2)), eq(contasPagar.vencimento, d.vencimento), ne(contasPagar.status, "cancelada")))
+      .limit(50);
+    const x = xs.find((c) => fornecedorParecido(c.fornecedor, d.fornecedor));
     if (x) return x.id;
   }
   return null;

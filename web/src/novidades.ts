@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-21-caixa-gmail-duplicadas",
+    data: "2026-12-21",
+    titulo: "Caixa de cobranças lendo o Gmail da clínica",
+    tela: "/financeiro",
+    paraQue: "Os boletos e cobranças que chegam no e-mail da clínica viram contas a pagar sozinhos, e a mesma conta não aparece duas vezes.",
+    comoFunciona: "O painel lê a caixa clinicaheperformance@gmail.com a cada 30 minutos e envia o resumo da direção por ela. A conta repetida agora é marcada como \"Possível duplicada\" também quando o nome do fornecedor vem escrito de outro jeito (por exemplo, \"Tecnoponto\" e \"Tecnoponto Tecnologia\").",
+  },
+  {
     id: "2026-12-21-politica-privacidade",
     data: "2026-12-21",
     titulo: "Página pública de Política de Privacidade",

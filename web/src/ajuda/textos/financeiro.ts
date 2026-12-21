@@ -277,7 +277,7 @@ export const financeiro = {
       "A pagar: chegou, falta a direção aprovar.",
       "Pagamento aprovado: a direção aprovou, falta pagar.",
       "Paga: já foi paga. Embaixo aparece se já foi lançada no MedX.",
-      "Possível duplicada: parece repetida. Confira e cancele se for.",
+      "Possível duplicada: já existe uma conta do mesmo fornecedor (mesmo com o nome escrito de outro jeito) com a mesma nota, o mesmo boleto ou o mesmo valor e vencimento. Confira e cancele se for repetida.",
       "Cancelada: não será paga.",
     ],
   },

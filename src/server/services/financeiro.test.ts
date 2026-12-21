@@ -3,7 +3,7 @@ import { mod10, mod11Bancario } from "../lib/boleto.js";
 
 process.env.DATABASE_URL ??= "postgres://x@localhost/x";
 process.env.APP_SECRET ??= "x".repeat(40);
-const { conferirLeitura, lerRelatorioMp } = await import("./financeiro.js");
+const { conferirLeitura, fornecedorParecido, lerRelatorioMp } = await import("./financeiro.js");
 
 function linha(fator: number, centavos: number) {
   const livre = "1234567890123456789012345";
@@ -57,5 +57,21 @@ describe("relatório do Mercado Pago (C3)", () => {
       ["pix_recebido", 175],
       ["conta_paga", -742.15],
     ]);
+  });
+});
+
+describe("duplicada: mesmo fornecedor com nome escrito de outro jeito", () => {
+  it("reconhece variações do nome", () => {
+    expect(fornecedorParecido("Tecnoponto", "Tecnoponto Tecnologia")).toBe(true);
+    expect(fornecedorParecido("Raro Fibra", "Provedor do Brasil (Raro Fibra)")).toBe(true);
+    expect(fornecedorParecido("Vivo (Telefônica Brasil)", "Vivo")).toBe(true);
+    expect(fornecedorParecido("SND Distribuição", "SND Distribuição de Produtos de Informática S/A")).toBe(true);
+    expect(fornecedorParecido("ENEL", "enel")).toBe(true);
+  });
+  it("não confunde fornecedores diferentes", () => {
+    expect(fornecedorParecido("Tecnoponto", "Adobe")).toBe(false);
+    expect(fornecedorParecido("Banco Itaú", "Banco Bradesco")).toBe(false);
+    expect(fornecedorParecido("Clínica Alfa", "Clínica Beta")).toBe(false);
+    expect(fornecedorParecido("Vivo", "Claro")).toBe(false);
   });
 });
