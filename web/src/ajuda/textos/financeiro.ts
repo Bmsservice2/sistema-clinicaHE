@@ -253,7 +253,7 @@ export const financeiro = {
     titulo: "Quem deve",
     paraQue: "Lista todos os pacientes com parcela vencida, do maior valor para o menor.",
     comoUsar: [
-      "Cada linha é um paciente: o valor em aberto, quantas parcelas, desde quando está vencido e há quantos dias (coluna Atraso).",
+      "Cada linha é um paciente: o valor em aberto, quantas parcelas, desde quando está vencido e há quantos dias (coluna Vencido desde).",
       "Em vermelho, atrasos de mais de 60 dias.",
       "Use os filtros acima da tabela para achar alguém ou um grupo de atraso.",
     ],

@@ -244,14 +244,17 @@ const VIEWPORTS = [
     if (await deve.waitFor({ timeout: 10000 }).then(() => true, () => false)) {
       if (await deve.locator("table").count()) {
         const cab = ((await deve.locator("thead").textContent()) || "").toLowerCase();
-        for (const c of ["paciente", "valor em aberto", "parcelas", "vencido desde", "atraso"]) if (!cab.includes(c)) anota(vpAtual, rota, `Quem deve: cabeçalho sem a coluna "${c}"`);
+        for (const c of ["paciente", "valor em aberto", "parcelas", "vencido desde"]) if (!cab.includes(c)) anota(vpAtual, rota, `Quem deve: cabeçalho sem a coluna "${c}"`);
         const total = await deve.locator("tbody tr").count();
         await deve.getByRole("searchbox", { name: "Buscar paciente" }).fill("zzzz-ninguem");
         if (!(await deve.getByText("Ninguém encontrado com esse filtro.").isVisible())) anota(vpAtual, rota, "Quem deve: busca sem resultado não mostrou o aviso");
         await deve.getByRole("searchbox", { name: "Buscar paciente" }).fill("");
         await deve.getByRole("button", { name: "mais de 90 dias", exact: true }).click();
-        const dias = await deve.locator("tbody tr td:last-child").allTextContents();
-        if (dias.some((x) => parseInt(x, 10) <= 90)) anota(vpAtual, rota, "Quem deve: filtro mais de 90 dias mostrou atraso menor");
+        const dias = (await deve.locator("tbody tr td:last-child").allTextContents()).map((x) => parseInt(x.match(/há (\d+)/)?.[1] ?? "0", 10));
+        if (dias.some((x) => x <= 90)) anota(vpAtual, rota, "Quem deve: filtro mais de 90 dias mostrou atraso menor");
+        // As colunas cabem no bloco em 1440 px (sem precisar rolar para o lado).
+        const sobra = await deve.locator("table").evaluate((t) => t.scrollWidth - (t.parentElement?.clientWidth ?? t.scrollWidth));
+        if (sobra > 2) anota(vpAtual, rota, `Quem deve: a tabela passa ${sobra}px da largura do bloco (precisa rolar para o lado)`);
         await deve.getByRole("button", { name: "Todas", exact: true }).click();
         resumo.push(`[computador] /financeiro › Quem deve: ${total} paciente(s), cabeçalho e filtros conferidos (${dias.length} com mais de 90 dias)`);
       } else resumo.push("[computador] /financeiro › Quem deve: sem parcela vencida (nada para filtrar)");

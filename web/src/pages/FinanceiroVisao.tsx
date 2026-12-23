@@ -722,7 +722,7 @@ export function AReceber() {
                     <div className="rolagem" style={{ maxHeight: 360 }}>
                       <table className="tabela">
                         <thead>
-                          <tr><th>Paciente</th><th className="num">Valor em aberto</th><th className="num">Parcelas</th><th>Vencido desde</th><th className="num">Atraso</th></tr>
+                          <tr><th>Paciente</th><th className="num">Valor em aberto</th><th className="num">Parcelas</th><th>Vencido desde</th></tr>
                         </thead>
                         <tbody>
                           {devedores.map((x) => (
@@ -730,8 +730,7 @@ export function AReceber() {
                               <td>{x.nome}</td>
                               <td className="num">{reais(x.valor)}</td>
                               <td className="num">{x.parcelas}</td>
-                              <td>{dataBr(x.maisAntigo)}</td>
-                              <td className={`num ${x.dias > 60 ? "texto-vermelho" : ""}`} style={{ whiteSpace: "nowrap" }}>{x.dias} dias</td>
+                              <td className={x.dias > 60 ? "texto-vermelho" : ""}>{dataBr(x.maisAntigo)} · há {x.dias} dias</td>
                             </tr>
                           ))}
                         </tbody>
