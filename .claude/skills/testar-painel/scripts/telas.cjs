@@ -244,26 +244,33 @@ const VIEWPORTS = [
     if (await deve.waitFor({ timeout: 10000 }).then(() => true, () => false)) {
       if (await deve.locator("table").count()) {
         const cab = ((await deve.locator("thead").textContent()) || "").toLowerCase();
-        for (const c of ["paciente", "valor em aberto", "parcelas", "vencido desde"]) if (!cab.includes(c)) anota(vpAtual, rota, `Quem deve: cabeçalho sem a coluna "${c}"`);
+        for (const c of ["paciente", "valor", "parcelas", "vencido desde"]) if (!cab.includes(c)) anota(vpAtual, rota, `Quem deve: cabeçalho sem a coluna "${c}"`);
         const total = await deve.locator("tbody tr").count();
         await deve.getByRole("searchbox", { name: "Buscar paciente" }).fill("zzzz-ninguem");
         if (!(await deve.getByText("Ninguém encontrado com esse filtro.").isVisible())) anota(vpAtual, rota, "Quem deve: busca sem resultado não mostrou o aviso");
         await deve.getByRole("searchbox", { name: "Buscar paciente" }).fill("");
-        await deve.getByRole("button", { name: "mais de 90 dias", exact: true }).click();
+        await deve.getByRole("combobox", { name: "Atraso" }).selectOption("mais");
         const dias = (await deve.locator("tbody tr td:last-child").allTextContents()).map((x) => parseInt(x.match(/há (\d+)/)?.[1] ?? "0", 10));
         if (dias.some((x) => x <= 90)) anota(vpAtual, rota, "Quem deve: filtro mais de 90 dias mostrou atraso menor");
         // As colunas cabem no bloco em 1440 px (sem precisar rolar para o lado).
         const sobra = await deve.locator("table").evaluate((t) => t.scrollWidth - (t.parentElement?.clientWidth ?? t.scrollWidth));
         if (sobra > 2) anota(vpAtual, rota, `Quem deve: a tabela passa ${sobra}px da largura do bloco (precisa rolar para o lado)`);
-        await deve.getByRole("button", { name: "Todas", exact: true }).click();
+        await deve.getByRole("combobox", { name: "Atraso" }).selectOption("todas");
         // Parcelas: "1 parcela" só mostra quem tem 1 parcela vencida.
         await deve.getByRole("combobox", { name: "Parcelas" }).selectOption("1");
         const parc = (await deve.locator("tbody tr td:nth-child(3)").allTextContents()).map((x) => parseInt(x, 10));
         if (parc.some((x) => x !== 1)) anota(vpAtual, rota, "Quem deve: filtro 1 parcela mostrou quem tem mais parcelas");
         await deve.getByRole("combobox", { name: "Parcelas" }).selectOption("todas");
-        // Vencimento: "vencido até" muito antigo não acha ninguém; "Limpar filtros" volta a mostrar todos.
-        await deve.getByLabel("Vencido até").fill("2000-01-01");
-        if (!(await deve.getByText("Ninguém encontrado com esse filtro.").isVisible())) anota(vpAtual, rota, "Quem deve: filtro de vencimento não filtrou");
+        // Vencimento "Há mais de 3 meses": só parcelas mais antigas que o início do mês de 3 meses atrás.
+        await deve.getByRole("combobox", { name: "Vencimento" }).selectOption("mais3");
+        const hj = new Date(); const lim = new Date(hj.getFullYear(), hj.getMonth() - 3, 1);
+        const datas = (await deve.locator("tbody tr td:last-child").allTextContents()).map((x) => { const m = x.match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null; });
+        if (datas.some((d) => !d || d >= lim)) anota(vpAtual, rota, "Quem deve: filtro Há mais de 3 meses mostrou vencimento mais recente");
+        // Filtros numa linha só, sem quebrar, no computador.
+        const tops = await deve.locator(".filtros-linha > input, .filtros-linha > select").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+        if (new Set(tops).size > 1) anota(vpAtual, rota, "Quem deve: os filtros quebraram em mais de uma linha");
+        const vazou = await deve.locator(".filtros-linha").evaluate((el) => el.scrollWidth - el.clientWidth);
+        if (vazou > 2) anota(vpAtual, rota, `Quem deve: os filtros passam ${vazou}px da largura do bloco`);
         await deve.getByRole("button", { name: "Limpar filtros" }).click();
         if ((await deve.locator("tbody tr").count()) !== total) anota(vpAtual, rota, "Quem deve: Limpar filtros não voltou a mostrar todos");
         resumo.push(`[computador] /financeiro › Quem deve: ${total} paciente(s), cabeçalho e filtros conferidos (${dias.length} com mais de 90 dias, ${parc.length} com 1 parcela)`);

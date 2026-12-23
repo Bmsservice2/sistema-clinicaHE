@@ -483,6 +483,19 @@ button.link { background: none; border: 0; padding: 0; color: var(--ouro); curso
 .lembrete-linha.fora td { opacity: 0.6; }
 .barra-lote { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .barra-lote select { width: auto; }
+/* Filtros numa linha só (Financeiro › Quem deve): os campos dividem a largura e encolhem sem quebrar a linha. */
+.filtros-linha { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.filtros-linha > select { flex: 0 1 auto; min-width: 0; width: auto; font-size: 13px; padding-left: 6px; padding-right: 0; }
+.filtros-linha > input { flex: 1 1 0; min-width: 104px; width: auto; font-size: 13px; padding-left: 9px; padding-right: 6px; }
+/* Bloco estreito (notebook): a busca fica na linha de cima e as listas lado a lado embaixo. */
+@media (max-width: 1439px) {
+  .filtros-linha { flex-wrap: wrap; }
+  .filtros-linha > input { flex-basis: 100%; }
+  .filtros-linha > select { flex: 1 1 0; }
+}
+@media (max-width: 700px) {
+  .filtros-linha > select { flex: 1 1 40%; }
+}
 .previa-modelo { white-space: pre-wrap; font-size: 13px; background: var(--creme); border: 1px dashed var(--linha); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
 .barra-pct { height: 8px; background: #e9dcc7; border-radius: 99px; overflow: hidden; min-width: 80px; }
 .barra-pct i { display: block; height: 100%; background: linear-gradient(90deg, #8a5f24, #c99a52); border-radius: 99px; }

@@ -621,11 +621,11 @@ interface DadosReceber {
 }
 
 const FAIXAS_ATRASO = [
-  ["todas", "Todas", 0, Infinity],
-  ["30", "1 a 30 dias", 0, 30],
-  ["60", "31 a 60 dias", 31, 60],
-  ["90", "61 a 90 dias", 61, 90],
-  ["mais", "mais de 90 dias", 91, Infinity],
+  ["todas", "Atraso", 0, Infinity],
+  ["30", "1–30 dias", 0, 30],
+  ["60", "31–60 dias", 31, 60],
+  ["90", "61–90 dias", 61, 90],
+  ["mais", "90+ dias", 91, Infinity],
 ] as const;
 const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -635,8 +635,7 @@ export function AReceber() {
   const [faixa, setFaixa] = useState<(typeof FAIXAS_ATRASO)[number][0]>("todas");
   const [ordem, setOrdem] = useState<"valor" | "atraso" | "nome">("valor");
   const [parcelas, setParcelas] = useState<"todas" | "1" | "2" | "3+">("todas");
-  const [vencDe, setVencDe] = useState("");
-  const [vencAte, setVencAte] = useState("");
+  const [venc, setVenc] = useState<"todos" | "este" | "passado" | "2a3" | "mais3">("todos");
   if (q.isLoading) return <div className="cartao"><div className="vazio">Carregando…</div></div>;
   if (q.error) return <div className="aviso erro">{(q.error as Error).message}</div>;
   const d = q.data!;
@@ -645,14 +644,22 @@ export function AReceber() {
   const faturado = d.medx?.fonteEntradas === "faturas";
   const [, , de, ate] = FAIXAS_ATRASO.find((f) => f[0] === faixa)!;
   const termo = semAcento(busca.trim());
-  const filtrando = !!(termo || faixa !== "todas" || parcelas !== "todas" || vencDe || vencAte);
+  const filtrando = !!(termo || faixa !== "todas" || parcelas !== "todas" || venc !== "todos");
   const limpar = () => {
     setBusca("");
     setFaixa("todas");
     setParcelas("todas");
-    setVencDe("");
-    setVencAte("");
+    setVenc("todos");
   };
+  // Vencimento pelo mês da parcela mais antiga: este mês, mês passado, há 2 a 3 meses, há mais de 3 meses.
+  const hoje = new Date();
+  const inicioMes = (atras: number) => {
+    const m = new Date(hoje.getFullYear(), hoje.getMonth() - atras, 1);
+    return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}-01`;
+  };
+  const [ini0, ini1, ini3] = [inicioMes(0), inicioMes(1), inicioMes(3)];
+  const noVencimento = (d: string) =>
+    venc === "todos" || (venc === "este" ? d >= ini0 : venc === "passado" ? d >= ini1 && d < ini0 : venc === "2a3" ? d >= ini3 && d < ini1 : d < ini3);
   const devedores = (r?.devedores ?? [])
     .filter(
       (x) =>
@@ -660,8 +667,7 @@ export function AReceber() {
         x.dias <= ate &&
         (!termo || semAcento(x.nome).includes(termo)) &&
         (parcelas === "todas" || (parcelas === "3+" ? x.parcelas >= 3 : x.parcelas === Number(parcelas))) &&
-        (!vencDe || x.maisAntigo >= vencDe) &&
-        (!vencAte || x.maisAntigo <= vencAte),
+        noVencimento(x.maisAntigo),
     )
     .sort((a, b) => (ordem === "nome" ? a.nome.localeCompare(b.nome, "pt-BR") : ordem === "atraso" ? b.dias - a.dias : b.valor - a.valor));
   return (
@@ -714,43 +720,45 @@ export function AReceber() {
                 <div className="vazio">Nenhuma parcela vencida. 🎉</div>
               ) : (
                 <>
-                  <div className="barra-lote">
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                  <div className="filtros-linha">
+                    <input type="search" aria-label="Buscar paciente" placeholder="Buscar…" value={busca} onChange={(e) => setBusca(e.target.value)} />
+                    <select aria-label="Atraso" value={faixa} onChange={(e) => setFaixa(e.target.value as typeof faixa)}>
                       {FAIXAS_ATRASO.map(([k, rot]) => (
-                        <button key={k} className={`chip ${faixa === k ? "ativo" : ""}`} onClick={() => setFaixa(k)}>
+                        <option key={k} value={k}>
                           {rot}
-                        </button>
+                        </option>
                       ))}
-                      <Ajuda id="financeiro.receber.filtros" />
-                    </div>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                      <input type="search" aria-label="Buscar paciente" placeholder="Buscar paciente…" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ maxWidth: 200 }} />
-                      <select aria-label="Ordenar por" value={ordem} onChange={(e) => setOrdem(e.target.value as typeof ordem)} style={{ width: "auto" }}>
-                        <option value="valor">Maior valor</option>
-                        <option value="atraso">Mais atrasado</option>
-                        <option value="nome">Nome (A–Z)</option>
-                      </select>
-                      <select aria-label="Parcelas" value={parcelas} onChange={(e) => setParcelas(e.target.value as typeof parcelas)} style={{ width: "auto" }}>
-                        <option value="todas">Todas as parcelas</option>
-                        <option value="1">1 parcela</option>
-                        <option value="2">2 parcelas</option>
-                        <option value="3+">3 ou mais</option>
-                      </select>
-                    </div>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                      <span className="mudo" style={{ fontSize: 13 }}>Vencido entre</span>
-                      <input type="date" aria-label="Vencido a partir de" value={vencDe} max={vencAte || undefined} onChange={(e) => setVencDe(e.target.value)} style={{ width: "auto" }} />
-                      <span className="mudo" style={{ fontSize: 13 }}>e</span>
-                      <input type="date" aria-label="Vencido até" value={vencAte} min={vencDe || undefined} onChange={(e) => setVencAte(e.target.value)} style={{ width: "auto" }} />
-                      {filtrando && (
-                        <button type="button" className="botao" onClick={limpar}>
-                          Limpar filtros
-                        </button>
-                      )}
-                    </div>
+                    </select>
+                    <select aria-label="Parcelas" value={parcelas} onChange={(e) => setParcelas(e.target.value as typeof parcelas)}>
+                      <option value="todas">Parcelas</option>
+                      <option value="1">1 parcela</option>
+                      <option value="2">2 parcelas</option>
+                      <option value="3+">3 ou mais</option>
+                    </select>
+                    <select aria-label="Vencimento" value={venc} onChange={(e) => setVenc(e.target.value as typeof venc)}>
+                      <option value="todos">Vencimento</option>
+                      <option value="este">Este mês</option>
+                      <option value="passado">Mês passado</option>
+                      <option value="2a3">2 a 3 meses</option>
+                      <option value="mais3">3+ meses</option>
+                    </select>
+                    <select aria-label="Ordenar por" value={ordem} onChange={(e) => setOrdem(e.target.value as typeof ordem)}>
+                      <option value="valor">Por valor</option>
+                      <option value="atraso">Por atraso</option>
+                      <option value="nome">Por nome</option>
+                    </select>
                   </div>
                   <div className="mudo" style={{ fontSize: 12, marginBottom: 6 }}>
                     {devedores.length} de {r.totalDevedores ?? r.devedores.length} paciente(s)
+                    {filtrando && (
+                      <>
+                        {" · "}
+                        <button type="button" className="link-botao" onClick={limpar}>
+                          Limpar filtros
+                        </button>
+                      </>
+                    )}{" "}
+                    <Ajuda id="financeiro.receber.filtros" />
                   </div>
                   {devedores.length === 0 ? (
                     <div className="vazio">Ninguém encontrado com esse filtro.</div>
@@ -758,7 +766,7 @@ export function AReceber() {
                     <div className="rolagem" style={{ maxHeight: 360 }}>
                       <table className="tabela">
                         <thead>
-                          <tr><th>Paciente</th><th className="num">Valor em aberto</th><th className="num">Parcelas</th><th>Vencido desde</th></tr>
+                          <tr><th>Paciente</th><th className="num">Valor</th><th className="num">Parcelas</th><th>Vencido desde</th></tr>
                         </thead>
                         <tbody>
                           {devedores.map((x) => (

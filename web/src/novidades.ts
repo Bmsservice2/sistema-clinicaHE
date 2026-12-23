@@ -19,7 +19,7 @@ export const NOVIDADES: Novidade[] = [
     titulo: "Quem deve: filtros de parcelas e de vencimento",
     tela: "/financeiro",
     paraQue: "Achar mais rápido um grupo de pacientes que devem: por quantas parcelas estão em aberto ou por quando venceram.",
-    comoFunciona: "Em Financeiro › A receber › Quem deve, escolha Parcelas (1, 2 ou 3 ou mais) e as datas em \"Vencido entre\". Os filtros funcionam junto com a busca pelo nome e o tempo de atraso. \"Limpar filtros\" volta a mostrar todos.",
+    comoFunciona: "Em Financeiro › A receber › Quem deve, os filtros ficam numa linha só: busca pelo nome, Atraso, Parcelas (1, 2 ou 3 ou mais), Vencimento (este mês, mês passado, 2 a 3 meses ou 3+ meses) e a ordem (por valor, atraso ou nome). \"Limpar filtros\" volta a mostrar todos.",
   },
   {
     id: "2026-12-23-financeiro-listas-enfermagem",
