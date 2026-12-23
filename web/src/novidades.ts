@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-23-fornecedor-excecoes",
+    data: "2026-12-23",
+    titulo: "Regras e problemas de cada fornecedor",
+    tela: "/estoque?aba=fornecedores",
+    paraQue: "Guardar o jeito de cada fornecedor (por onde pedir, valor mínimo, dias de entrega, receita junto) e anotar os problemas, para a direção decidir de quem comprar.",
+    comoFunciona: "Em Estoque › Fornecedores, a direção edita as regras de cada um e pode bloquear um fornecedor com o motivo: o pedido sugerido passa a usar o fornecedor alternativo do item (escolha em Estoque › Compra do item). Todos veem o histórico de 6 meses e registram ocorrências (atraso, item errado, validade curta…), também pelo botão \"Registrar problema\" do pedido. O pedido mostra avisos (bloqueado, abaixo do mínimo, mandar a receita, costuma atrasar) e ganhou o botão \"Mover\" para passar um item a outro fornecedor. Atraso e entrega incompleta são anotados sozinhos ao registrar o recebimento.",
+  },
+  {
     id: "2026-12-23-tablet",
     data: "2026-12-23",
     titulo: "Painel ajustado para o tablet",

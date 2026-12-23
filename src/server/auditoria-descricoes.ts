@@ -101,6 +101,11 @@ export const DESCRICOES: Record<string, string> = {
   "compras.cancelar": "Cancelou um pedido de compra",
   "fornecedor.criado": "Cadastrou um fornecedor",
   "fornecedor.alterado": "Alterou um fornecedor",
+  "fornecedor.bloqueado": "Bloqueou um fornecedor",
+  "fornecedor.desbloqueado": "Desbloqueou um fornecedor",
+  "fornecedor.ocorrencia": "Registrou uma ocorrência com o fornecedor",
+  "fornecedor.ocorrencia_apagada": "Apagou uma ocorrência do fornecedor",
+  "compras.item_movido": "Moveu um item para outro fornecedor",
   // financeiro
   "financeiro.conta_registrada": "Registrou uma conta a pagar",
   "financeiro.conta_editada": "Editou uma conta a pagar",

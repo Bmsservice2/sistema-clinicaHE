@@ -46,7 +46,7 @@ describe("pedido de compra · enfermagem", () => {
   });
   it("registra a entrega", async () => {
     const b = bancoSimulado("enviado");
-    expect(await receber(b.db, enfermeira, "p1", [{ itemId: 10, quantidade: 2 }])).toEqual({ completo: true });
+    expect(await receber(b.db, enfermeira, "p1", [{ itemId: 10, quantidade: 2 }])).toEqual({ completo: true, ocorrencias: [] });
     expect(b.statusGravado()).toBe("entregue");
   });
   it("cancela o que ainda não foi aprovado", async () => {

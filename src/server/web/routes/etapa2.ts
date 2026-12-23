@@ -13,7 +13,24 @@ import { pode } from "../../auth/permissoes.js";
 import { painelDirecao } from "../../services/direcao.js";
 import { painelBaixas, registrarBaixa, salvarInsumo } from "../../services/baixaDose.js";
 import { avisarFim, avisoDeFalta, ErroAplicacao, filaEnfermagem, procedimentosDoMedx, programarSessoes, salvarProtocolo, sugerirSessoes, sugestaoDeProtocolo } from "../../services/aplicacao.js";
-import { alterarPedido, configurarItem, editarItens, gerarSugeridos, mudarStatus, novoPedido, painelCompras, receber, receitaDoPedido, salvarFornecedor } from "../../services/compras.js";
+import {
+  alterarPedido,
+  apagarOcorrencia,
+  bloquearFornecedor,
+  configurarItem,
+  editarItens,
+  gerarSugeridos,
+  listarOcorrencias,
+  moverItem,
+  mudarStatus,
+  novoPedido,
+  painelCompras,
+  receber,
+  receitaDoPedido,
+  registrarOcorrencia,
+  salvarFornecedor,
+} from "../../services/compras.js";
+import { CANAIS_PEDIDO, TIPOS_OCORRENCIA } from "../../services/fornecedorRegras.js";
 import { acompanhar, ajustarItem, buscarNoMedx, deixarDeAcompanhar, ErroEstoque, painelEstoque } from "../../services/estoque.js";
 import { medicaoFaltas } from "../../services/medicao.js";
 import { alterarRetorno, enviarRetornos, telaRetornos } from "../../services/retornos.js";
@@ -307,6 +324,17 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
     }
   });
 
+  // Exceções por fornecedor: troca o item de fornecedor (promoção, falta, fornecedor bloqueado).
+  app.post("/api/compras/:id/mover", lerEstoque, async (req, reply) => {
+    try {
+      const id = z.string().uuid().parse((req.params as { id: string }).id);
+      const d = z.object({ itemId: z.number().int(), fornecedorId: z.string().uuid() }).parse(req.body);
+      return await moverItem(db, req.usuario!, id, d.itemId, d.fornecedorId, podeAprovar(req));
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
   app.post("/api/compras/:id/:acao", lerEstoque, async (req, reply) => {
     try {
       const p = z.object({ id: z.string().uuid(), acao: z.enum(["pedir_aprovacao", "aprovar", "devolver", "enviado", "cancelar", "receber"]) }).parse(req.params);
@@ -336,6 +364,10 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
           prazoEntregaDias: z.number().int().min(1).max(120).nullish(),
           observacao: z.string().max(300).nullish(),
           ativo: z.boolean().optional(),
+          canalPedido: z.enum(CANAIS_PEDIDO).nullish(),
+          receitaNoPedido: z.boolean().optional(),
+          pedidoMinimo: z.number().min(0).max(1_000_000).nullish(),
+          diasEntrega: z.array(z.number().int().min(0).max(6)).max(7).nullish(),
         })
         .parse(req.body);
       return { id: (await salvarFornecedor(db, req.usuario!, d)).id };
@@ -344,10 +376,52 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
     }
   });
 
+  app.post("/api/fornecedores/:id/bloqueio", { preHandler: exigir("estoque:aprovar_pedido") }, async (req, reply) => {
+    try {
+      const id = z.string().uuid().parse((req.params as { id: string }).id);
+      const d = z.object({ bloqueado: z.boolean(), motivo: z.string().max(300).nullish() }).parse(req.body);
+      await bloquearFornecedor(db, req.usuario!, id, d);
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  // Ocorrências: a enfermagem registra o problema na entrega (estoque:ler); apagar a manual é da direção.
+  app.get("/api/fornecedores/:id/ocorrencias", lerEstoque, async (req, reply) => {
+    try {
+      return await listarOcorrencias(db, z.string().uuid().parse((req.params as { id: string }).id));
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.post("/api/fornecedores/:id/ocorrencias", lerEstoque, async (req, reply) => {
+    try {
+      const id = z.string().uuid().parse((req.params as { id: string }).id);
+      const d = z.object({ tipo: z.enum(TIPOS_OCORRENCIA), descricao: z.string().max(500).nullish(), pedidoId: z.string().uuid().nullish() }).parse(req.body);
+      return { id: (await registrarOcorrencia(db, req.usuario!, id, d)).id };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.delete("/api/fornecedores/:id/ocorrencias/:ocorrenciaId", { preHandler: exigir("estoque:aprovar_pedido") }, async (req, reply) => {
+    try {
+      const p = z.object({ id: z.string().uuid(), ocorrenciaId: z.string().uuid() }).parse(req.params);
+      await apagarOcorrencia(db, req.usuario!, p.id, p.ocorrenciaId);
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
   app.post("/api/estoque/itens/:id/compra", { preHandler: exigir("estoque:aprovar_pedido") }, async (req, reply) => {
     try {
       const id = z.coerce.number().int().parse((req.params as { id: string }).id);
-      const d = z.object({ fornecedorId: z.string().uuid().nullish(), controlado: z.boolean().optional(), custoUnitario: z.number().min(0).nullish() }).parse(req.body);
+      const d = z
+        .object({ fornecedorId: z.string().uuid().nullish(), fornecedorAlternativoId: z.string().uuid().nullish(), controlado: z.boolean().optional(), custoUnitario: z.number().min(0).nullish() })
+        .parse(req.body);
       await configurarItem(db, req.usuario!, id, d);
       return { ok: true };
     } catch (e) {

@@ -17,6 +17,12 @@ interface ItemPedido {
   recebido: number;
   entradaNoMedx: number | null;
 }
+type Canal = "whatsapp" | "email" | "telefone" | "outro";
+type TipoOcorrencia = "atraso" | "entrega_parcial" | "item_errado" | "validade_curta" | "falta_produto" | "outro";
+interface Aviso {
+  tipo: "bloqueado" | "pedido_minimo" | "receita_no_pedido" | "atraso";
+  texto: string;
+}
 interface Fornecedor {
   id: string;
   nome: string;
@@ -26,6 +32,27 @@ interface Fornecedor {
   prazoEntregaDias: number | null;
   observacao: string | null;
   ativo: boolean;
+  bloqueado: boolean;
+  motivoBloqueio: string | null;
+  bloqueadoEm: string | null;
+  canalPedido: Canal | null;
+  receitaNoPedido: boolean;
+  pedidoMinimo: number | null;
+  diasEntrega: number[] | null;
+  historico?: { ocorrencias: { total: number; porTipo: Partial<Record<TipoOcorrencia, number>> }; atrasoMedioDias: number | null; entregasAtrasadas: number };
+  itensAlternativos?: { itemId: number; nome: string }[];
+}
+interface Ocorrencia {
+  id: string;
+  fornecedorId: string;
+  pedidoId: string | null;
+  pedidoNumero: number | null;
+  tipo: TipoOcorrencia;
+  descricao: string | null;
+  automatica: boolean;
+  registradaPor: string | null;
+  registradaPorNome: string | null;
+  em: string;
 }
 interface Pedido {
   id: string;
@@ -44,7 +71,20 @@ interface Pedido {
   entregueEm: string | null;
   canceladoMotivo: string | null;
   fornecedorId: string | null;
-  fornecedor: { id: string; nome: string; telefone: string | null; email: string | null; prazoEntregaDias: number | null } | null;
+  fornecedor: {
+    id: string;
+    nome: string;
+    telefone: string | null;
+    email: string | null;
+    prazoEntregaDias: number | null;
+    canalPedido?: Canal | null;
+    bloqueado?: boolean;
+    motivoBloqueio?: string | null;
+    receitaNoPedido?: boolean;
+    pedidoMinimo?: number | null;
+    diasEntrega?: number[] | null;
+  } | null;
+  avisos?: Aviso[];
   itens: ItemPedido[];
   total: number | null;
   atrasado: boolean;
@@ -55,7 +95,7 @@ export interface DadosCompras {
   resumo: { rascunhos: number; aguardandoAprovacao: number; paraEnviar: number; aCaminho: number; atrasados: number };
   pedidos: Pedido[];
   fornecedores: Fornecedor[];
-  itens: { itemId: number; nome: string; apresentacao: string | null; saldo: number; fornecedorId: string | null; controlado: boolean; custoUnitario: number | null }[];
+  itens: { itemId: number; nome: string; apresentacao: string | null; saldo: number; fornecedorId: string | null; fornecedorAlternativoId?: string | null; controlado: boolean; custoUnitario: number | null }[];
   podeAprovar: boolean;
 }
 
@@ -68,6 +108,23 @@ const STATUS: Record<Pedido["status"], [string, string]> = {
   entregue: ["Entregue", "p-verde"],
   cancelado: ["Cancelado", "p-cinza"],
 };
+const CANAIS: [Canal, string][] = [
+  ["whatsapp", "WhatsApp"],
+  ["email", "E-mail"],
+  ["telefone", "Telefone"],
+  ["outro", "Outro"],
+];
+export const TIPOS_OCORRENCIA: [TipoOcorrencia, string][] = [
+  ["atraso", "Atraso na entrega"],
+  ["entrega_parcial", "Entrega parcial (faltou parte)"],
+  ["item_errado", "Item errado"],
+  ["validade_curta", "Validade curta"],
+  ["falta_produto", "Falta de produto"],
+  ["outro", "Outro problema"],
+];
+const nomeTipo = (t: TipoOcorrencia) => TIPOS_OCORRENCIA.find(([k]) => k === t)?.[1] ?? t;
+const DIAS_SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const nomeFornecedor = (f: Fornecedor) => (f.bloqueado ? `${f.nome} (bloqueado)` : f.nome);
 const reais = (v: number | null) => (v == null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
 const num = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 const dia = (d: string | null) => (d ? new Date(`${d.slice(0, 10)}T12:00:00-03:00`).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }) : "—");
@@ -93,12 +150,34 @@ export function Pedidos() {
     qc.invalidateQueries({ queryKey: ["menu"] });
   };
   const acao = useMutation({
-    mutationFn: ({ rota, corpo }: { rota: string; corpo?: unknown; ok?: string }) => api<{ pedidos?: number; itens?: number; semFornecedor?: string[]; completo?: boolean }>(rota, { corpo: corpo ?? {} }),
+    mutationFn: ({ rota, corpo }: { rota: string; corpo?: unknown; ok?: string }) =>
+      api<{
+        pedidos?: number;
+        itens?: number;
+        semFornecedor?: string[];
+        semFornecedorDetalhe?: { itemId: number; nome: string; motivo: string }[];
+        grupos?: { numero: number; fornecedor: string; viaAlternativo?: string[] }[];
+        completo?: boolean;
+        ocorrencias?: string[];
+      }>(rota, { corpo: corpo ?? {} }),
     onSuccess: (r, v) => {
-      if (r?.semFornecedor)
+      if (r?.semFornecedor) {
+        const fora = r.semFornecedorDetalhe?.length ? r.semFornecedorDetalhe.map((x) => `${x.nome} (${x.motivo})`) : r.semFornecedor;
+        const alternativos = (r.grupos ?? []).filter((g) => g.viaAlternativo?.length).map((g) => `${g.viaAlternativo!.join(", ")} → pedido nº ${g.numero} (${g.fornecedor})`);
         setMsg({
-          tipo: r.semFornecedor.length ? "info" : "ok",
-          texto: `${r.itens ?? 0} itens em ${r.pedidos ?? 0} pedidos novos (rascunhos completados também).${r.semFornecedor.length ? ` Sem fornecedor cadastrado: ${r.semFornecedor.join(", ")} — defina na aba Estoque.` : ""}`,
+          tipo: fora.length || alternativos.length ? "info" : "ok",
+          texto: [
+            `${r.itens ?? 0} itens em ${r.pedidos ?? 0} pedidos novos (rascunhos completados também).`,
+            alternativos.length ? `Foram para o fornecedor alternativo, porque o principal está bloqueado ou inativo: ${alternativos.join("; ")}.` : "",
+            fora.length ? `Ficaram de fora: ${fora.join(", ")} — defina o fornecedor (ou o alternativo) na aba Estoque.` : "",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        });
+      } else if (r?.ocorrencias?.length)
+        setMsg({
+          tipo: "info",
+          texto: `${v.ok ?? "Feito."} Ficou anotado no histórico do fornecedor: ${r.ocorrencias.map((t) => nomeTipo(t as TipoOcorrencia).toLowerCase()).join(" e ")}.`,
         });
       else if (v.ok) setMsg({ tipo: "ok", texto: v.ok });
       recarregar();
@@ -171,14 +250,31 @@ export function Pedidos() {
       {lista.length === 0 ? (
         <div className="cartao vazio">Nenhum pedido em andamento. “Gerar pedido sugerido” monta um rascunho por fornecedor com os itens zerados, abaixo do mínimo ou com cobertura curta.</div>
       ) : (
-        lista.map((p) => <CartaoPedido key={p.id} p={p} d={d} acao={(rota, corpo, ok) => acao.mutate({ rota, corpo, ok })} erro={(t) => setMsg({ tipo: "erro", texto: t })} />)
+        lista.map((p) => (
+          <CartaoPedido
+            key={p.id}
+            p={p}
+            d={d}
+            acao={(rota, corpo, ok) => acao.mutate({ rota, corpo, ok })}
+            erro={(t) => setMsg({ tipo: "erro", texto: t })}
+            avisar={(t) => {
+              setMsg({ tipo: "ok", texto: t });
+              recarregar();
+            }}
+          />
+        ))
       )}
     </>
   );
 }
 
-function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: (rota: string, corpo?: unknown, ok?: string) => void; erro: (t: string) => void }) {
+function CartaoPedido({ p, d, acao, erro, avisar }: { p: Pedido; d: DadosCompras; acao: (rota: string, corpo?: unknown, ok?: string) => void; erro: (t: string) => void; avisar: (t: string) => void }) {
   const [qtd, setQtd] = useState<Record<number, string>>({});
+  const [movendo, setMovendo] = useState<number | null>(null);
+  const [problema, setProblema] = useState(false);
+  // Rascunho: todos movem. Aguardando aprovação: só quem aprova.
+  const movivel = p.status === "rascunho" || (p.status === "aguarda_aprovacao" && d.podeAprovar);
+  const destinos = d.fornecedores.filter((f) => f.ativo && !f.bloqueado && f.id !== p.fornecedorId);
   const [rec, setRec] = useState<Record<number, string>>({});
   const [novoItem, setNovoItem] = useState("");
   const editavel = p.status === "rascunho";
@@ -221,6 +317,14 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
       </div>
       {p.motivoDevolucao && p.status === "rascunho" && <div className="aviso atencao" style={{ marginBottom: 8 }}>Devolvido: {p.motivoDevolucao}</div>}
       {p.canceladoMotivo && <div className="mudo" style={{ marginBottom: 8 }}>Cancelado: {p.canceladoMotivo}</div>}
+      {!!p.avisos?.length && (
+        <div className={`aviso ${p.avisos.some((a) => a.tipo === "bloqueado") ? "erro" : "atencao"}`} style={{ marginBottom: 8 }}>
+          <b>Atenção neste pedido</b> <Ajuda id="estoque.pedido.avisos" />
+          {p.avisos.map((a) => (
+            <div key={a.tipo}>• {a.texto}</div>
+          ))}
+        </div>
+      )}
 
       {editavel && (
         <div className="campo" style={{ maxWidth: 320 }}>
@@ -229,11 +333,13 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
           </label>
           <select id={`f-${p.id}`} value={p.fornecedorId ?? ""} onChange={(e) => acao(`${base}/dados`, { fornecedorId: e.target.value || null })}>
             <option value="">— escolha —</option>
-            {d.fornecedores.filter((f) => f.ativo).map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.nome}
-              </option>
-            ))}
+            {d.fornecedores
+              .filter((f) => f.ativo)
+              .map((f) => (
+                <option key={f.id} value={f.id} disabled={f.bloqueado && f.id !== p.fornecedorId}>
+                  {nomeFornecedor(f)}
+                </option>
+              ))}
           </select>
         </div>
       )}
@@ -252,6 +358,11 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
             {["enviado", "parcial", "entregue"].includes(p.status) && (
               <th className="num">
                 Recebido <Ajuda id="estoque.pedido.recebido" />
+              </th>
+            )}
+            {movivel && (
+              <th>
+                Mover <Ajuda id="estoque.pedido.mover" />
               </th>
             )}
           </tr>
@@ -291,6 +402,35 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
                       value={rec[i.itemId] ?? String(p.status === "parcial" ? i.recebido : i.quantidade)}
                       onChange={(e) => setRec({ ...rec, [i.itemId]: e.target.value })}
                     />
+                  )}
+                </td>
+              )}
+              {movivel && (
+                <td>
+                  {movendo === i.itemId ? (
+                    <select
+                      aria-label={`Mover ${i.nome} para outro fornecedor`}
+                      autoFocus
+                      value=""
+                      style={{ maxWidth: 200 }}
+                      onBlur={() => setMovendo(null)}
+                      onChange={(e) => {
+                        const f = destinos.find((x) => x.id === e.target.value);
+                        if (f) acao(`${base}/mover`, { itemId: i.itemId, fornecedorId: f.id }, `${i.nome} foi para o rascunho de ${f.nome}.`);
+                        setMovendo(null);
+                      }}
+                    >
+                      <option value="">para qual fornecedor?</option>
+                      {destinos.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.nome}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <button className="botao" disabled={!destinos.length} title={destinos.length ? "" : "Não há outro fornecedor ativo e liberado."} onClick={() => setMovendo(i.itemId)}>
+                      Mover
+                    </button>
                   )}
                 </td>
               )}
@@ -373,7 +513,7 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
           </button>
         )}
         {d.podeAprovar && p.status === "aguarda_aprovacao" && <Ajuda id="estoque.pedido.devolver" />}
-        {p.bloqueio && ["aguarda_aprovacao", "rascunho"].includes(p.status) && <span className="texto-vermelho" style={{ fontSize: 13 }}>{p.bloqueio}</span>}
+        {p.bloqueio && ["aguarda_aprovacao", "rascunho"].includes(p.status) && !p.avisos?.some((a) => a.tipo === "bloqueado") && <span className="texto-vermelho" style={{ fontSize: 13 }}>{p.bloqueio}</span>}
         {p.status === "aprovado" && (
           <>
             <button className="botao" onClick={copiar}>
@@ -392,7 +532,7 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
               </a>
             )}
             {p.fornecedor?.email && <Ajuda id="estoque.pedido.email" />}
-            <button className="botao primario" onClick={() => acao(`${base}/enviado`, { como: tel ? "whatsapp" : p.fornecedor?.email ? "email" : "outro" }, `Pedido nº ${p.numero} marcado como enviado.`)}>
+            <button className="botao primario" onClick={() => acao(`${base}/enviado`, { como: p.fornecedor?.canalPedido ?? (tel ? "whatsapp" : p.fornecedor?.email ? "email" : "outro") }, `Pedido nº ${p.numero} marcado como enviado.`)}>
               Marcar como enviado
             </button>
             <Ajuda id="estoque.pedido.enviado" />
@@ -413,6 +553,12 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
           </button>
         )}
         {["enviado", "parcial"].includes(p.status) && <Ajuda id="estoque.pedido.receber" />}
+        {p.fornecedorId && ["enviado", "parcial", "entregue"].includes(p.status) && !problema && (
+          <button className="botao" onClick={() => setProblema(true)}>
+            Registrar problema
+          </button>
+        )}
+        {p.fornecedorId && ["enviado", "parcial", "entregue"].includes(p.status) && !problema && <Ajuda id="estoque.pedido.problema" />}
         {(["rascunho", "aguarda_aprovacao"].includes(p.status) || (d.podeAprovar && ["aprovado", "enviado", "parcial"].includes(p.status))) && (
           <button
             className="botao perigo"
@@ -426,6 +572,92 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
         )}
         {(["rascunho", "aguarda_aprovacao"].includes(p.status) || (d.podeAprovar && ["aprovado", "enviado", "parcial"].includes(p.status))) && <Ajuda id="estoque.pedido.cancelar" />}
       </div>
+      {problema && p.fornecedorId && (
+        <FormOcorrencia
+          fornecedorId={p.fornecedorId}
+          titulo={`Problema no pedido nº ${p.numero} · ${p.fornecedor?.nome ?? ""}`}
+          pedidoId={p.id}
+          onFechar={() => setProblema(false)}
+          onFeito={() => {
+            setProblema(false);
+            avisar(`Problema registrado no histórico de ${p.fornecedor?.nome ?? "fornecedor"}.`);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Registrar uma ocorrência (problema) com o fornecedor: tipo, descrição e, se quiser, o pedido. */
+function FormOcorrencia({
+  fornecedorId,
+  titulo,
+  pedidoId,
+  pedidos,
+  onFechar,
+  onFeito,
+}: {
+  fornecedorId: string;
+  titulo: string;
+  pedidoId?: string;
+  pedidos?: { id: string; numero: number }[];
+  onFechar: () => void;
+  onFeito: () => void;
+}) {
+  const qc = useQueryClient();
+  const [tipo, setTipo] = useState<TipoOcorrencia | "">("");
+  const [descricao, setDescricao] = useState("");
+  const [pedido, setPedido] = useState(pedidoId ?? "");
+  const salvar = useMutation({
+    mutationFn: () => api(`/api/fornecedores/${fornecedorId}/ocorrencias`, { corpo: { tipo, descricao: descricao.trim() || null, pedidoId: pedido || null } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["ocorrencias", fornecedorId] });
+      qc.invalidateQueries({ queryKey: ["compras"] });
+      onFeito();
+    },
+  });
+  return (
+    <div className="aviso info" style={{ marginTop: 10 }}>
+      <b>{titulo}</b> <Ajuda id="estoque.ocorrencia.nova" />
+      <div className="form-conta form-4" style={{ marginTop: 8 }}>
+        <div className="campo">
+          <label htmlFor={`oc-tipo-${fornecedorId}`}>O que aconteceu</label>
+          <select id={`oc-tipo-${fornecedorId}`} value={tipo} onChange={(e) => setTipo(e.target.value as TipoOcorrencia)}>
+            <option value="">— escolha —</option>
+            {TIPOS_OCORRENCIA.map(([k, t]) => (
+              <option key={k} value={k}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </div>
+        {pedidos && (
+          <div className="campo">
+            <label htmlFor={`oc-ped-${fornecedorId}`}>Pedido (se quiser)</label>
+            <select id={`oc-ped-${fornecedorId}`} value={pedido} onChange={(e) => setPedido(e.target.value)}>
+              <option value="">nenhum</option>
+              {pedidos.map((x) => (
+                <option key={x.id} value={x.id}>
+                  Pedido nº {x.numero}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <div className="campo" style={{ gridColumn: "span 2" }}>
+          <label htmlFor={`oc-desc-${fornecedorId}`}>Detalhes</label>
+          <input id={`oc-desc-${fornecedorId}`} maxLength={500} value={descricao} placeholder="ex.: faltaram 2 caixas" onChange={(e) => setDescricao(e.target.value)} />
+        </div>
+      </div>
+      <div className="acoes-linha">
+        <button className="botao primario" disabled={!tipo || salvar.isPending} onClick={() => salvar.mutate()}>
+          Registrar
+        </button>
+        <button className="botao" onClick={onFechar}>
+          Cancelar
+        </button>
+      </div>
+      {salvar.error && <div className="texto-vermelho" style={{ fontSize: 13, marginTop: 6 }}>{(salvar.error as Error).message}</div>}
     </div>
   );
 }
@@ -433,13 +665,38 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
 export function Fornecedores() {
   const qc = useQueryClient();
   const q = useCompras();
-  const vazio = { id: null as string | null, nome: "", contato: "", telefone: "", email: "", prazoEntregaDias: "", observacao: "" };
+  const vazio = {
+    id: null as string | null,
+    nome: "",
+    contato: "",
+    telefone: "",
+    email: "",
+    prazoEntregaDias: "",
+    observacao: "",
+    canalPedido: "" as Canal | "",
+    pedidoMinimo: "",
+    receitaNoPedido: false,
+    diasEntrega: [] as number[],
+  };
   const [form, setForm] = useState<typeof vazio | null>(null);
+  const [vendo, setVendo] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
   const salvar = useMutation({
     mutationFn: (f: typeof vazio) =>
       api("/api/fornecedores", {
-        corpo: { id: f.id, nome: f.nome, contato: f.contato || null, telefone: f.telefone || null, email: f.email || null, prazoEntregaDias: f.prazoEntregaDias ? Number(f.prazoEntregaDias) : null, observacao: f.observacao || null },
+        corpo: {
+          id: f.id,
+          nome: f.nome,
+          contato: f.contato || null,
+          telefone: f.telefone || null,
+          email: f.email || null,
+          prazoEntregaDias: f.prazoEntregaDias ? Number(f.prazoEntregaDias) : null,
+          observacao: f.observacao || null,
+          canalPedido: f.canalPedido || null,
+          pedidoMinimo: f.pedidoMinimo ? Number(f.pedidoMinimo.replace(",", ".")) || null : null,
+          receitaNoPedido: f.receitaNoPedido,
+          diasEntrega: f.diasEntrega.length && f.diasEntrega.length < 7 ? [...f.diasEntrega].sort() : null,
+        },
       }),
     onSuccess: () => {
       setMsg({ tipo: "ok", texto: "Fornecedor salvo." });
@@ -448,10 +705,26 @@ export function Fornecedores() {
     },
     onError: (e) => setMsg({ tipo: "erro", texto: (e as Error).message }),
   });
+  const bloqueio = useMutation({
+    mutationFn: (v: { id: string; bloqueado: boolean; motivo?: string }) => api(`/api/fornecedores/${v.id}/bloqueio`, { corpo: { bloqueado: v.bloqueado, motivo: v.motivo } }),
+    onSuccess: (_r, v) => {
+      setMsg({ tipo: "ok", texto: v.bloqueado ? "Fornecedor bloqueado. Ele não recebe pedidos até ser desbloqueado." : "Fornecedor desbloqueado." });
+      qc.invalidateQueries({ queryKey: ["compras"] });
+    },
+    onError: (e) => setMsg({ tipo: "erro", texto: (e as Error).message }),
+  });
   if (q.isLoading) return <div className="vazio">Carregando…</div>;
   if (q.error || !q.data) return <div className="aviso erro">{(q.error as Error)?.message}</div>;
   const podeEditar = q.data.podeAprovar;
   const usados = (id: string) => q.data!.itens.filter((i) => i.fornecedorId === id).length;
+  const fVendo = q.data.fornecedores.find((f) => f.id === vendo);
+  const regras = (f: Fornecedor) =>
+    [
+      f.canalPedido ? `pedido por ${CANAIS.find(([k]) => k === f.canalPedido)?.[1]}` : null,
+      f.pedidoMinimo ? `mínimo ${reais(f.pedidoMinimo)}` : null,
+      f.diasEntrega?.length ? `entrega ${f.diasEntrega.map((x) => DIAS_SEMANA[x]).join(", ")}` : null,
+      f.receitaNoPedido ? "mandar a receita junto" : null,
+    ].filter(Boolean);
   return (
     <>
       {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
@@ -480,9 +753,64 @@ export function Fornecedores() {
                 <input id={`fo-${k}`} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} type={k === "prazoEntregaDias" ? "number" : "text"} />
               </div>
             ))}
+            <div className="campo">
+              <label htmlFor="fo-canal">
+                Canal do pedido <Ajuda id="estoque.fornecedor.canal" />
+              </label>
+              <select id="fo-canal" value={form.canalPedido} onChange={(e) => setForm({ ...form, canalPedido: e.target.value as Canal | "" })}>
+                <option value="">automático</option>
+                {CANAIS.map(([k, t]) => (
+                  <option key={k} value={k}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="campo">
+              <label htmlFor="fo-minimo">
+                Pedido mínimo (R$) <Ajuda id="estoque.fornecedor.minimo" />
+              </label>
+              <input id="fo-minimo" type="number" min={0} step="0.01" inputMode="decimal" placeholder="sem mínimo" value={form.pedidoMinimo} onChange={(e) => setForm({ ...form, pedidoMinimo: e.target.value })} />
+            </div>
+            <div className="campo">
+              <span style={{ fontWeight: 600, fontSize: 13, color: "#4b3d2f" }}>
+                Receita junto do pedido <Ajuda id="estoque.fornecedor.receita" />
+              </span>
+              <label style={{ display: "flex", gap: 8, alignItems: "center", minHeight: 44, fontSize: 13 }}>
+                <input type="checkbox" style={{ width: 22, height: 22, minHeight: 0, flex: "none" }} checked={form.receitaNoPedido} onChange={(e) => setForm({ ...form, receitaNoPedido: e.target.checked })} /> exige a receita do controlado
+              </label>
+            </div>
+            <div className="campo" style={{ gridColumn: "1 / -1" }}>
+              <span style={{ fontWeight: 600, fontSize: 13, color: "#4b3d2f" }}>
+                Dias de entrega <Ajuda id="estoque.fornecedor.dias" />
+              </span>
+              <div className="chips dias-semana" role="group" aria-label="Dias de entrega">
+                {DIAS_SEMANA.map((t, n) => {
+                  const on = form.diasEntrega.includes(n);
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={on}
+                      className={`chip ${on ? "ativo" : ""}`}
+                      onClick={() => setForm({ ...form, diasEntrega: on ? form.diasEntrega.filter((x) => x !== n) : [...form.diasEntrega, n] })}
+                    >
+                      {t}
+                    </button>
+                  );
+                })}
+                <span className="mudo" style={{ fontSize: 12, alignSelf: "center" }}>
+                  {form.diasEntrega.length === 0 || form.diasEntrega.length === 7 ? "nenhum marcado = entrega em qualquer dia" : ""}
+                </span>
+              </div>
+            </div>
           </div>
           <div className="acoes-linha">
-            <button className="botao primario" disabled={form.nome.trim().length < 2 || salvar.isPending} onClick={() => salvar.mutate({ ...form, telefone: form.telefone && !form.telefone.replace(/\D/g, "").startsWith("55") ? `55${form.telefone}` : form.telefone })}>
+            <button
+              className="botao primario"
+              disabled={form.nome.trim().length < 2 || salvar.isPending}
+              onClick={() => salvar.mutate({ ...form, telefone: form.telefone && !form.telefone.replace(/\D/g, "").startsWith("55") ? `55${form.telefone}` : form.telefone })}
+            >
               Salvar
             </button>
             <button className="botao" onClick={() => setForm(null)}>
@@ -491,6 +819,7 @@ export function Fornecedores() {
           </div>
         </div>
       )}
+      {fVendo && <OcorrenciasFornecedor f={fVendo} pedidos={q.data.pedidos.filter((p) => p.fornecedorId === fVendo.id)} podeApagar={podeEditar} onFechar={() => setVendo(null)} />}
       <div className="cartao">
         <div className="barra-lote">
           <h3 style={{ margin: 0 }}>
@@ -509,38 +838,104 @@ export function Fornecedores() {
             <thead>
               <tr>
                 <th>Fornecedor</th>
-                <th>Contato</th>
                 <th className="num">Prazo</th>
                 <th className="num">
                   Itens <Ajuda id="estoque.fornecedores.itens" />
                 </th>
-                <th></th>
+                <th>
+                  6 meses <Ajuda id="estoque.fornecedores.historico" />
+                </th>
+                <th>
+                  Ações <Ajuda id="estoque.fornecedores.acoes" />
+                </th>
               </tr>
             </thead>
             <tbody>
-              {q.data.fornecedores.map((f) => (
-                <tr key={f.id}>
-                  <td>
-                    <b>{f.nome}</b>
-                    {f.observacao && <div className="mudo" style={{ fontSize: 12 }}>{f.observacao}</div>}
-                  </td>
-                  <td style={{ fontSize: 13 }}>{[f.contato, f.telefone, f.email].filter(Boolean).join(" · ") || "—"}</td>
-                  <td className="num">{f.prazoEntregaDias ? `${f.prazoEntregaDias} dias` : "padrão"}</td>
-                  <td className="num">{usados(f.id)}</td>
-                  <td>
-                    {podeEditar && (
-                      <button
-                        className="botao"
-                        onClick={() =>
-                          setForm({ id: f.id, nome: f.nome, contato: f.contato ?? "", telefone: f.telefone ?? "", email: f.email ?? "", prazoEntregaDias: f.prazoEntregaDias ? String(f.prazoEntregaDias) : "", observacao: f.observacao ?? "" })
-                        }
-                      >
-                        Editar
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {q.data.fornecedores.map((f) => {
+                const h = f.historico;
+                const alt = f.itensAlternativos?.length ?? 0;
+                return (
+                  <tr key={f.id} className={vendo === f.id ? "sel" : ""}>
+                    <td style={{ minWidth: 190 }}>
+                      <b>{f.nome}</b> {f.bloqueado && <span className="pilula p-vermelho">bloqueado</span>} {!f.ativo && <span className="pilula p-cinza">inativo</span>}
+                      <div className="mudo" style={{ fontSize: 12, overflowWrap: "anywhere" }}>{[f.contato, f.telefone, f.email].filter(Boolean).join(" · ") || "sem contato"}</div>
+                      {f.bloqueado && f.motivoBloqueio && (
+                        <div className="texto-vermelho" style={{ fontSize: 12 }}>
+                          Motivo: {f.motivoBloqueio}
+                          {f.bloqueadoEm ? ` (desde ${dataHora(f.bloqueadoEm).slice(0, 10)})` : ""}
+                        </div>
+                      )}
+                      {regras(f).length > 0 && <div className="mudo" style={{ fontSize: 12 }}>{regras(f).join(" · ")}</div>}
+                      {f.observacao && <div className="mudo" style={{ fontSize: 12 }}>{f.observacao}</div>}
+                    </td>
+                    <td className="num">{f.prazoEntregaDias ? `${f.prazoEntregaDias} dias` : "padrão"}</td>
+                    <td className="num">
+                      {usados(f.id)}
+                      {alt > 0 && <div className="mudo" style={{ fontSize: 12, whiteSpace: "nowrap" }}>+{alt} alternativo</div>}
+                    </td>
+                    <td style={{ fontSize: 13 }}>
+                      {h && h.ocorrencias.total > 0 ? (
+                        <>
+                          {h.ocorrencias.total} {h.ocorrencias.total === 1 ? "ocorrência" : "ocorrências"}
+                        </>
+                      ) : (
+                        <span className="mudo">sem ocorrência</span>
+                      )}
+                      {h?.atrasoMedioDias != null && h.atrasoMedioDias >= 1 && (
+                        <div className="texto-vermelho" style={{ fontSize: 12 }}>
+                          atrasa {num(h.atrasoMedioDias)} {h.atrasoMedioDias === 1 ? "dia" : "dias"} em média
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <div className="acoes-linha">
+                        {podeEditar && (
+                          <button
+                            className="botao"
+                            onClick={() =>
+                              setForm({
+                                id: f.id,
+                                nome: f.nome,
+                                contato: f.contato ?? "",
+                                telefone: f.telefone ?? "",
+                                email: f.email ?? "",
+                                prazoEntregaDias: f.prazoEntregaDias ? String(f.prazoEntregaDias) : "",
+                                observacao: f.observacao ?? "",
+                                canalPedido: f.canalPedido ?? "",
+                                pedidoMinimo: f.pedidoMinimo ? String(f.pedidoMinimo) : "",
+                                receitaNoPedido: f.receitaNoPedido,
+                                diasEntrega: f.diasEntrega ?? [],
+                              })
+                            }
+                          >
+                            Editar
+                          </button>
+                        )}
+                        {podeEditar &&
+                          (f.bloqueado ? (
+                            <button className="botao" disabled={bloqueio.isPending} onClick={() => confirm(`Desbloquear ${f.nome}? Ele volta a poder receber pedidos.`) && bloqueio.mutate({ id: f.id, bloqueado: false })}>
+                              Desbloquear
+                            </button>
+                          ) : (
+                            <button
+                              className="botao perigo"
+                              disabled={bloqueio.isPending}
+                              onClick={() => {
+                                const motivo = prompt(`Por que bloquear ${f.nome}?`)?.trim();
+                                if (motivo) bloqueio.mutate({ id: f.id, bloqueado: true, motivo: motivo.slice(0, 300) });
+                              }}
+                            >
+                              Bloquear
+                            </button>
+                          ))}
+                        <button className="botao" onClick={() => setVendo(vendo === f.id ? null : f.id)}>
+                          Ocorrências
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -549,12 +944,102 @@ export function Fornecedores() {
   );
 }
 
+/** Histórico de problemas com o fornecedor (manuais e automáticas). */
+function OcorrenciasFornecedor({ f, pedidos, podeApagar, onFechar }: { f: Fornecedor; pedidos: Pedido[]; podeApagar: boolean; onFechar: () => void }) {
+  const qc = useQueryClient();
+  const [nova, setNova] = useState(false);
+  const [ok, setOk] = useState<string | null>(null);
+  const q = useQuery({ queryKey: ["ocorrencias", f.id], queryFn: () => api<Ocorrencia[]>(`/api/fornecedores/${f.id}/ocorrencias`) });
+  const apagar = useMutation({
+    mutationFn: (id: string) => api(`/api/fornecedores/${f.id}/ocorrencias/${id}`, { metodo: "DELETE" }),
+    onSuccess: () => {
+      setOk("Ocorrência apagada.");
+      qc.invalidateQueries({ queryKey: ["ocorrencias", f.id] });
+      qc.invalidateQueries({ queryKey: ["compras"] });
+    },
+  });
+  return (
+    <div className="cartao" style={{ marginBottom: 14 }}>
+      <div className="barra-lote">
+        <h3 style={{ margin: 0 }}>
+          Ocorrências · {f.nome} <Ajuda id="estoque.fornecedor.ocorrencias" />
+        </h3>
+        <div className="acoes-linha">
+          {!nova && (
+            <button className="botao primario" onClick={() => { setNova(true); setOk(null); }}>
+              + Registrar ocorrência
+            </button>
+          )}
+          <button className="botao" onClick={onFechar}>
+            Fechar
+          </button>
+        </div>
+      </div>
+      {ok && <div className="aviso ok" style={{ marginBottom: 8 }}>{ok}</div>}
+      {apagar.error && <div className="aviso erro" style={{ marginBottom: 8 }}>{(apagar.error as Error).message}</div>}
+      {nova && (
+        <FormOcorrencia
+          fornecedorId={f.id}
+          titulo="Nova ocorrência"
+          pedidos={pedidos.map((p) => ({ id: p.id, numero: p.numero }))}
+          onFechar={() => setNova(false)}
+          onFeito={() => {
+            setNova(false);
+            setOk("Ocorrência registrada.");
+          }}
+        />
+      )}
+      {q.isLoading ? (
+        <div className="vazio">Carregando…</div>
+      ) : q.error ? (
+        <div className="aviso erro">{(q.error as Error).message}</div>
+      ) : !q.data?.length ? (
+        <div className="vazio">Nenhuma ocorrência registrada com este fornecedor.</div>
+      ) : (
+        <table className="tabela" style={{ marginTop: 10 }}>
+          <thead>
+            <tr>
+              <th>Quando</th>
+              <th>O que aconteceu</th>
+              <th>Pedido</th>
+              <th>Quem</th>
+              {podeApagar && <th></th>}
+            </tr>
+          </thead>
+          <tbody>
+            {q.data.map((o) => (
+              <tr key={o.id}>
+                <td style={{ whiteSpace: "nowrap" }}>{dataHora(o.em)}</td>
+                <td>
+                  <b>{nomeTipo(o.tipo)}</b> {o.automatica && <span className="pilula p-cinza">automática</span>}
+                  {o.descricao && <div className="mudo" style={{ fontSize: 12 }}>{o.descricao}</div>}
+                </td>
+                <td>{o.pedidoNumero ? `nº ${o.pedidoNumero}` : "—"}</td>
+                <td style={{ fontSize: 13 }}>{o.automatica ? "o painel" : o.registradaPorNome ?? "—"}</td>
+                {podeApagar && (
+                  <td>
+                    {!o.automatica && (
+                      <button className="botao perigo" disabled={apagar.isPending} onClick={() => confirm("Apagar esta ocorrência?") && apagar.mutate(o.id)}>
+                        Apagar
+                      </button>
+                    )}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
 /** Cadastro de compra do item (fornecedor, controlado, custo) dentro da linha do estoque. */
 export function CompraDoItem({ itemId }: { itemId: number }) {
   const qc = useQueryClient();
   const q = useCompras();
   const salvar = useMutation({
-    mutationFn: (corpo: { fornecedorId?: string | null; controlado?: boolean; custoUnitario?: number | null }) => api(`/api/estoque/itens/${itemId}/compra`, { corpo }),
+    mutationFn: (corpo: { fornecedorId?: string | null; fornecedorAlternativoId?: string | null; controlado?: boolean; custoUnitario?: number | null }) => api(`/api/estoque/itens/${itemId}/compra`, { corpo }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["compras"] }),
   });
   const it = q.data?.itens.find((i) => i.itemId === itemId);
@@ -565,11 +1050,20 @@ export function CompraDoItem({ itemId }: { itemId: number }) {
         Compra <Ajuda id="estoque.compraDoItem" />
       </div>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-        <select aria-label="Fornecedor do item" value={it.fornecedorId ?? ""} onChange={(e) => salvar.mutate({ fornecedorId: e.target.value || null })} style={{ maxWidth: 220 }}>
+        <select
+          aria-label="Fornecedor do item"
+          value={it.fornecedorId ?? ""}
+          onChange={(e) => {
+            const id = e.target.value || null;
+            // O alternativo nunca é igual ao principal: se escolher o alternativo como principal, o alternativo fica vazio.
+            salvar.mutate(id && id === it.fornecedorAlternativoId ? { fornecedorId: id, fornecedorAlternativoId: null } : { fornecedorId: id });
+          }}
+          style={{ maxWidth: 220 }}
+        >
           <option value="">sem fornecedor</option>
           {q.data.fornecedores.filter((f) => f.ativo).map((f) => (
             <option key={f.id} value={f.id}>
-              {f.nome}
+              {nomeFornecedor(f)}
             </option>
           ))}
         </select>
@@ -590,6 +1084,25 @@ export function CompraDoItem({ itemId }: { itemId: number }) {
             if (v !== it.custoUnitario) salvar.mutate({ custoUnitario: v });
           }}
         />
+      </div>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 8 }}>
+        <select
+          aria-label="Fornecedor alternativo do item"
+          value={it.fornecedorAlternativoId ?? ""}
+          disabled={!it.fornecedorId}
+          onChange={(e) => salvar.mutate({ fornecedorAlternativoId: e.target.value || null })}
+          style={{ maxWidth: 220 }}
+        >
+          <option value="">sem alternativo</option>
+          {q.data.fornecedores
+            .filter((f) => f.ativo && f.id !== it.fornecedorId)
+            .map((f) => (
+              <option key={f.id} value={f.id}>
+                alternativo: {nomeFornecedor(f)}
+              </option>
+            ))}
+        </select>
+        <Ajuda id="estoque.fornecedorAlternativo" />
       </div>
       {salvar.error && <div className="texto-vermelho" style={{ fontSize: 12 }}>{(salvar.error as Error).message}</div>}
     </div>

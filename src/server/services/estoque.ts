@@ -1,11 +1,12 @@
 import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { auditar } from "../auditoria.js";
 import type { Db } from "../db/client.js";
-import { estoqueItens, estoqueLotes, estoqueSaldos, sincronizacoes, type Usuario } from "../db/schema.js";
+import { estoqueItens, estoqueLotes, estoqueSaldos, fornecedores, sincronizacoes, type Usuario } from "../db/schema.js";
 import type { MedxCliente } from "../connectors/medx/cliente.js";
 import type { ItemEstoque, LoteEstoque } from "../connectors/medx/tipos.js";
 import { diaNaClinica } from "../lib/datas.js";
 import { DEMO_ID0 } from "../lib/demo.js";
+import { origemDoPrazo, prazoDoItem } from "./fornecedorRegras.js";
 import { lerRegra } from "./regras.js";
 
 /**
@@ -287,13 +288,15 @@ export async function painelEstoque(db: Db, agora = new Date()) {
   ]);
   const desde = diaNaClinica(new Date(agora.getTime() - janela * DIA));
   const limiteVenc = diaNaClinica(new Date(agora.getTime() + alertaVenc * DIA));
-  const [itens, serie, lotes, sinc, comSaida] = await Promise.all([
+  const [itens, serie, lotes, sinc, comSaida, forn] = await Promise.all([
     db.select().from(estoqueItens).orderBy(asc(estoqueItens.nome)),
     db.select().from(estoqueSaldos).where(gte(estoqueSaldos.dia, desde)),
     db.select().from(estoqueLotes).where(sql`${estoqueLotes.saldo} > 0`).orderBy(asc(estoqueLotes.validade)),
     db.select().from(sincronizacoes).where(eq(sincronizacoes.chave, "medx.estoque")),
     itensComSaida(db),
+    db.select({ id: fornecedores.id, prazoEntregaDias: fornecedores.prazoEntregaDias }).from(fornecedores),
   ]);
+  const prazoFornecedor = new Map(forn.map((f) => [f.id, f]));
   const porItem = new Map<number, { dia: string; saldo: number }[]>();
   for (const s of serie) porItem.set(s.itemId, [...(porItem.get(s.itemId) ?? []), { dia: s.dia, saldo: Number(s.saldo) }]);
   const lotesPorItem = new Map<number, typeof lotes>();
@@ -303,7 +306,8 @@ export async function painelEstoque(db: Db, agora = new Date()) {
   // Só itens com saldo lido (os que entraram pelo alerta de vencimento aparecem só nos vencimentos).
   const linhas = itens.filter((i) => !i.oculto && !i.deixadoEm && i.lidoEm).map((i) => {
     const c = consumoDiario(porItem.get(i.itemId) ?? []);
-    const prazo = i.prazoEntregaDias ?? prazoPadrao;
+    const fDoItem = i.fornecedorId ? prazoFornecedor.get(i.fornecedorId) : null;
+    const prazo = prazoDoItem(i, fDoItem, prazoPadrao);
     const saldo = Number(i.saldo);
     const minimoMedx = i.minimoMedx == null ? null : Number(i.minimoMedx);
     const av = avaliarItem({ saldo, minimoMedx, consumoDia: c.porDia, prazo, margem, teveSaida: comSaida.has(i.itemId) });
@@ -322,6 +326,7 @@ export async function painelEstoque(db: Db, agora = new Date()) {
       cobertura: av.cobertura,
       prazoEntregaDias: i.prazoEntregaDias,
       prazoUsado: prazo,
+      prazoOrigem: origemDoPrazo(i, fDoItem),
       situacao: av.situacao,
       proximoVencimento: i.proximoVencimento,
       observacao: i.observacao,

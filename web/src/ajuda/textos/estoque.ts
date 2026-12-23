@@ -411,12 +411,17 @@ export const estoque = {
   "estoque.calculo": {
     titulo: "Cálculo",
     paraQue: "Mostra os números usados nas contas deste item: quanto saiu nos dias com leitura e o prazo de entrega usado.",
-    comoUsar: ["Só consulta. \"(padrão)\" quer dizer que o item usa o prazo geral das Regras."],
+    comoUsar: [
+      "Só consulta.",
+      "\"(do fornecedor)\" quer dizer que o item não tem prazo próprio e usa o prazo do fornecedor dele.",
+      "\"(padrão)\" quer dizer que usa o prazo geral das Regras.",
+    ],
   },
   "estoque.prazo": {
     titulo: "Prazo de entrega deste item",
-    paraQue: "Quantos dias o fornecedor leva para entregar este item. Entra na conta do mínimo sugerido e do \"repor\".",
-    comoUsar: ["Digite o número de dias e clique fora do campo para salvar.", "Deixe vazio para usar o prazo padrão."],
+    paraQue: "Quantos dias o fornecedor leva para entregar este item. Entra na conta do mínimo sugerido, do \"repor\" e da data prevista de entrega do pedido.",
+    comoUsar: ["Digite o número de dias e clique fora do campo para salvar.", "Deixe vazio para usar o prazo do fornecedor (ou, se ele não tiver, o prazo padrão)."],
+    dica: "Ordem usada: prazo deste item → prazo do fornecedor → prazo padrão das Regras.",
   },
   "estoque.deixar": {
     titulo: "Deixar de acompanhar",
@@ -429,10 +434,17 @@ export const estoque = {
     paraQue: "Dados de compra do item, usados para montar o pedido sugerido.",
     comoUsar: [
       "Escolha o fornecedor de quem a clínica compra este item.",
+      "Se quiser, escolha também um fornecedor alternativo (para quando o principal estiver bloqueado).",
       "Marque \"controlado\" se o item exige receita.",
       "Digite o custo de uma unidade e clique fora do campo.",
     ],
-    dica: "Item sem fornecedor não entra no pedido sugerido.",
+    dica: "Item sem fornecedor não entra no pedido sugerido. Se o fornecedor dele estiver bloqueado ou inativo e não houver alternativo, também fica de fora.",
+  },
+  "estoque.fornecedorAlternativo": {
+    titulo: "Fornecedor alternativo",
+    paraQue: "Um segundo fornecedor para este item. Quando o principal está bloqueado ou inativo, o pedido sugerido usa o alternativo.",
+    comoUsar: ["Primeiro escolha o fornecedor principal.", "Depois escolha o alternativo na lista ao lado. Salva sozinho."],
+    dica: "O alternativo tem de ser diferente do principal. Só a direção muda isso.",
   },
   "estoque.controlado": {
     titulo: "Controlado (exige receita)",
@@ -491,7 +503,7 @@ export const estoque = {
       "Confira cada rascunho e ajuste as quantidades.",
       "Clique em \"Mandar para aprovação\".",
     ],
-    dica: "Quantidade sugerida = mínimo + 30 dias de consumo − saldo − o que já está pedido. Item sem fornecedor fica de fora: defina o fornecedor na aba Estoque.",
+    dica: "Quantidade sugerida = mínimo + 30 dias de consumo − saldo − o que já está pedido. Se o fornecedor do item está bloqueado ou inativo, o item vai para o fornecedor alternativo. Sem fornecedor (ou sem alternativo), o item fica de fora e a mensagem diz o motivo: defina o fornecedor na aba Estoque.",
   },
   "estoque.pedido": {
     titulo: "Pedido de compra",
@@ -509,7 +521,34 @@ export const estoque = {
     titulo: "Fornecedor",
     paraQue: "De quem a clínica vai comprar este pedido.",
     comoUsar: ["Escolha na lista. Salva sozinho."],
-    dica: "Sem fornecedor, o pedido não pode ir para aprovação. Depois de aprovado, o fornecedor não muda mais.",
+    dica: "Sem fornecedor, o pedido não pode ir para aprovação. Depois de aprovado, o fornecedor não muda mais. Fornecedor bloqueado aparece na lista, mas não pode ser escolhido.",
+  },
+  "estoque.pedido.avisos": {
+    titulo: "Atenção neste pedido",
+    paraQue: "Avisos sobre o fornecedor deste pedido, para nada passar despercebido.",
+    comoUsar: [
+      "Bloqueado: o fornecedor está bloqueado. Troque o fornecedor ou mova os itens. Sem isso o pedido não é aprovado.",
+      "Pedido mínimo: o valor está abaixo do mínimo que o fornecedor aceita. Inclua itens ou junte com o próximo pedido.",
+      "Receita junto do pedido: este fornecedor pede a receita do controlado junto do pedido. Mande o arquivo com a mensagem.",
+      "Costuma atrasar: aparece quando o fornecedor atrasou 2 ou mais entregas nos últimos 6 meses (um atraso só pode ser um erro). Mostra quantos dias ele atrasa em média. Peça com folga.",
+    ],
+  },
+  "estoque.pedido.mover": {
+    titulo: "Mover item",
+    paraQue: "Passa o item para o rascunho de outro fornecedor (por promoção, falta do produto ou fornecedor bloqueado).",
+    comoUsar: ["Clique em Mover na linha do item.", "Escolha o outro fornecedor na lista.", "O item sai deste pedido e entra no rascunho do outro fornecedor (se não houver, o painel cria)."],
+    dica: "No rascunho, qualquer pessoa move. Se o pedido já foi mandado para aprovação, só a direção move os itens; peça para devolver ao rascunho. Fornecedor bloqueado ou inativo não aparece na lista.",
+  },
+  "estoque.pedido.problema": {
+    titulo: "Registrar problema",
+    paraQue: "Anota no histórico do fornecedor um problema com este pedido: atraso, entrega faltando, item errado, validade curta…",
+    comoUsar: ["Clique.", "Escolha o que aconteceu e escreva os detalhes.", "Clique em Registrar."],
+    dica: "O atraso e a entrega parcial o painel já anota sozinho ao registrar o recebimento. O histórico aparece na aba Fornecedores.",
+  },
+  "estoque.ocorrencia.nova": {
+    titulo: "Registrar ocorrência",
+    paraQue: "Guarda um problema com o fornecedor, para a direção decidir se continua comprando dele.",
+    comoUsar: ["Escolha o que aconteceu.", "Se quiser, escolha o pedido e escreva os detalhes.", "Clique em Registrar."],
   },
   "estoque.pedido.sugerido": {
     titulo: "Sugerido",
@@ -551,7 +590,7 @@ export const estoque = {
     titulo: "Aprovar",
     paraQue: "Autoriza a compra. Só a direção vê este botão.",
     comoUsar: ["Confira itens, quantidades e o total.", "Clique em Aprovar. O pedido passa para \"Aprovado · enviar\"."],
-    dica: "O botão fica bloqueado se faltar fornecedor, itens ou a receita de item controlado. O motivo aparece em vermelho ao lado.",
+    dica: "O botão fica bloqueado se faltar fornecedor, itens ou a receita de item controlado, ou se o fornecedor estiver bloqueado. O motivo aparece em vermelho ao lado.",
   },
   "estoque.pedido.devolver": {
     titulo: "Devolver",
@@ -576,14 +615,14 @@ export const estoque = {
   },
   "estoque.pedido.enviado": {
     titulo: "Marcar como enviado",
-    paraQue: "Registra que o pedido foi mandado ao fornecedor e calcula a data prevista de entrega pelo prazo dele.",
+    paraQue: "Registra que o pedido foi mandado ao fornecedor e calcula a data prevista de entrega: o maior prazo entre os itens (prazo do item, senão o do fornecedor, senão o padrão), caindo num dia em que o fornecedor entrega.",
     comoUsar: ["Clique só depois de mandar o pedido de verdade.", "O pedido passa para \"A caminho\"."],
   },
   "estoque.pedido.receber": {
     titulo: "Registrar recebimento",
     paraQue: "Registra o que chegou. Se chegou tudo, o pedido vira Entregue; se faltou algo, vira Entrega parcial.",
     comoUsar: ["Confira a mercadoria.", "Corrija a coluna Recebido, se preciso.", "Clique em \"Registrar recebimento\"."],
-    dica: "Isso não lança nada no MedX. Lance a entrada no estoque do MedX (nota fiscal e lote) como sempre.",
+    dica: "Isso não lança nada no MedX. Lance a entrada no estoque do MedX (nota fiscal e lote) como sempre. Se chegou depois da data prevista ou faltou algo, o painel anota sozinho no histórico do fornecedor.",
   },
   "estoque.pedido.cancelar": {
     titulo: "Cancelar pedido",
@@ -595,17 +634,44 @@ export const estoque = {
   // ── Fornecedores ──
   "estoque.fornecedores": {
     titulo: "Fornecedores",
-    paraQue: "Lista das empresas de quem a clínica compra, com contato e prazo de entrega.",
+    paraQue: "Lista das empresas de quem a clínica compra, com contato, prazo de entrega, regras de cada uma e o histórico de problemas.",
     comoUsar: [
       "Para cadastrar um fornecedor novo, clique em \"+ Fornecedor\", preencha pelo menos o nome e clique em Salvar.",
       "Para mudar os dados de um fornecedor, clique em Editar na linha dele.",
+      "A etiqueta vermelha \"bloqueado\" mostra quem não pode receber pedidos, com o motivo embaixo.",
     ],
-    dica: "Só a direção pode incluir ou editar fornecedores.",
+    dica: "Só a direção pode incluir, editar ou bloquear fornecedores. Todos podem ver e registrar ocorrências.",
   },
   "estoque.fornecedores.itens": {
     titulo: "Itens",
-    paraQue: "Quantos itens do estoque têm este fornecedor escolhido.",
+    paraQue: "Quantos itens do estoque têm este fornecedor como principal. \"+N alternativo\" são os itens em que ele é o fornecedor alternativo.",
     comoUsar: ["Para ligar um item a um fornecedor, abra o item na aba Estoque e escolha em \"Compra\"."],
+  },
+  "estoque.fornecedores.historico": {
+    titulo: "Histórico de 6 meses",
+    paraQue: "Quantos problemas (ocorrências) houve com o fornecedor nos últimos 6 meses e, se ele atrasa, quantos dias em média.",
+    comoUsar: ["Só consulta.", "Para ver a lista, clique em Ocorrências na linha do fornecedor."],
+    dica: "O atraso médio conta só as entregas que chegaram depois da data prevista.",
+  },
+  "estoque.fornecedores.acoes": {
+    titulo: "Ações do fornecedor",
+    paraQue: "Os botões de cada fornecedor.",
+    comoUsar: [
+      "Editar: muda os dados e as regras do fornecedor.",
+      "Bloquear: para de comprar dele (por exemplo, problema de qualidade). Escreva o motivo. Pedido com fornecedor bloqueado não é aprovado nem enviado, e o pedido sugerido usa o fornecedor alternativo do item.",
+      "Desbloquear: libera o fornecedor de novo.",
+      "Ocorrências: mostra e registra os problemas com o fornecedor.",
+    ],
+    dica: "Editar, Bloquear e Desbloquear aparecem só para a direção.",
+  },
+  "estoque.fornecedor.ocorrencias": {
+    titulo: "Ocorrências",
+    paraQue: "Lista dos problemas com o fornecedor: atraso, entrega faltando, item errado, validade curta, falta de produto e outros.",
+    comoUsar: [
+      "Para anotar um problema, clique em \"+ Registrar ocorrência\".",
+      "\"automática\" quer dizer que o painel anotou sozinho, ao registrar um recebimento atrasado ou incompleto.",
+      "A direção pode apagar uma ocorrência anotada à mão, no botão Apagar. A automática não se apaga.",
+    ],
   },
   "estoque.fornecedor.form": {
     titulo: "Cadastro do fornecedor",
@@ -620,7 +686,29 @@ export const estoque = {
   },
   "estoque.fornecedor.prazo": {
     titulo: "Prazo de entrega (dias)",
-    paraQue: "Quantos dias o fornecedor costuma levar para entregar. Serve para calcular a data prevista de entrega do pedido.",
+    paraQue: "Quantos dias o fornecedor costuma levar para entregar. Vale para os itens dele que não têm prazo próprio: entra no mínimo sugerido e na data prevista de entrega do pedido.",
     comoUsar: ["Digite o número de dias.", "Se deixar vazio, vale o prazo padrão das Regras."],
+  },
+  "estoque.fornecedor.canal": {
+    titulo: "Canal do pedido",
+    paraQue: "Por onde este fornecedor recebe o pedido: WhatsApp, e-mail, telefone ou outro.",
+    comoUsar: ["Escolha na lista.", "Em \"automático\", o painel usa o WhatsApp se houver número, senão o e-mail."],
+    dica: "Ao marcar o pedido como enviado, fica registrado este canal.",
+  },
+  "estoque.fornecedor.minimo": {
+    titulo: "Pedido mínimo (R$)",
+    paraQue: "O menor valor de pedido que o fornecedor aceita.",
+    comoUsar: ["Digite o valor em reais.", "Deixe vazio se ele não tem mínimo."],
+    dica: "Pedido abaixo do mínimo mostra um aviso amarelo. Item sem custo cadastrado conta como zero.",
+  },
+  "estoque.fornecedor.receita": {
+    titulo: "Receita junto do pedido",
+    paraQue: "Marque se este fornecedor pede a receita do remédio controlado junto com o pedido.",
+    comoUsar: ["Marque a caixa.", "No pedido com item controlado, aparece o aviso e o texto pronto ganha a frase da receita."],
+  },
+  "estoque.fornecedor.dias": {
+    titulo: "Dias de entrega",
+    paraQue: "Os dias da semana em que o fornecedor entrega. A data prevista do pedido cai sempre num desses dias.",
+    comoUsar: ["Toque nos dias em que ele entrega (o dia marcado fica escuro).", "Toque de novo para desmarcar.", "Sem nenhum dia marcado, vale qualquer dia."],
   },
 } satisfies Record<`estoque.${string}`, TextoAjuda>;

@@ -80,6 +80,17 @@ dashboard "Chamados My Office" (etapas he-pend-21 a he-pend-25, he-pend-01, vali
 ### Estoque e compras (Dra. Renata)
 - [ ] **Fornecedores**: nome, contato, WhatsApp, e-mail e prazo de entrega de cada um.
 - [ ] Por item: **fornecedor**, **custo**, **estoque mínimo** e se é **controlado** (exige receita).
+- [ ] **Exceções por fornecedor** (23/12 — o painel já guarda tudo isto; falta a clínica informar):
+  - **Prazo de entrega** de cada fornecedor e os **itens que fogem dele** (hoje vimos de 1 a 20 dias, varia por item).
+  - Por item: o fornecedor **principal** e o **alternativo** (para quando o principal falta, está sem o produto ou foi descartado).
+  - Fornecedores **descartados** (por qualidade ou outro problema) e **por quê** — entram como "bloqueados", com o motivo.
+  - **Como se faz o pedido** a cada um: WhatsApp, e-mail, telefone ou outro.
+  - **Pedido mínimo** (valor em R$) de quem tiver.
+  - **Dias da semana em que entregam** (se só entregam em certos dias).
+  - Se o fornecedor exige a **receita/notificação do controlado junto do pedido** (e a quantidade exata da receita).
+  - Como tratam **entrega errada, entrega parcial e validade curta** (troca, devolução, desconto, prazo para reclamar) —
+    no painel a enfermagem registra a ocorrência e o histórico de cada fornecedor fica guardado.
+  - Confirmar o fornecedor citado como **"Dinser partida"** (conversa de 20/10): nome certo, contato e o que fornece.
 - [ ] Corrigir no MedX os **3 saldos negativos** (Testo Enantato −5, Vitamina B12 −7, item "000" −2) e dizer se o item "000" existe mesmo.
 
 ## Já resolvido ou a confirmar internamente

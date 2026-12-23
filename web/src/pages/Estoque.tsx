@@ -23,6 +23,8 @@ interface Item {
   cobertura: number | null;
   prazoEntregaDias: number | null;
   prazoUsado: number;
+  /** De onde veio o prazo usado (servidor novo); sem ele, a tela deduz. */
+  prazoOrigem?: "item" | "fornecedor" | "padrao";
   situacao: Situacao;
   proximoVencimento: string | null;
   observacao: string | null;
@@ -316,7 +318,9 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
                               <div style={{ fontSize: 13, lineHeight: 1.6 }}>
                                 Saídas em {i.diasComLeitura} dias com leitura: <b>{num(i.consumoPeriodo, 2)}</b>
                                 <br />
-                                Prazo de entrega: <b>{i.prazoUsado} dias</b> {i.prazoEntregaDias == null && <span className="mudo">(padrão)</span>}
+                                Prazo de entrega: <b>{i.prazoUsado} dias</b> {(i.prazoOrigem ? i.prazoOrigem !== "item" : i.prazoEntregaDias == null) && (
+                                  <span className="mudo">{(i.prazoOrigem ?? (i.prazoUsado === d.regra.prazoPadrao ? "padrao" : "fornecedor")) === "fornecedor" ? "(do fornecedor)" : "(padrão)"}</span>
+                                )}
                               </div>
                               {podeAjustar && (
                                 <div className="campo" style={{ maxWidth: 260, marginTop: 8 }}>

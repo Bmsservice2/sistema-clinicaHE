@@ -30,6 +30,10 @@ vi.mock("../services/compras.js", async (original) => ({
     chamadas.push({ acao: "receber" });
     return { completo: true };
   },
+  moverItem: async (_db: unknown, _u: unknown, _id: string, _item: number, _f: string, podeAprovar: boolean) => {
+    chamadas.push({ acao: "mover", podeAprovar });
+    return { pedidoId: "p2", numero: 2 };
+  },
 }));
 
 const { criarApp } = await import("./app.js");
@@ -47,6 +51,9 @@ const DA_ENFERMAGEM = new Set([
   "POST /api/compras",
   "POST /api/compras/:id/itens",
   "POST /api/compras/:id/dados",
+  "POST /api/compras/:id/mover",
+  "GET /api/fornecedores/:id/ocorrencias",
+  "POST /api/fornecedores/:id/ocorrencias",
   "GET /api/aplicacoes",
   "POST /api/aplicacoes/ler",
   "GET /api/aplicacoes/procedimentos",
@@ -93,6 +100,8 @@ describe("perfil enfermagem nas rotas", async () => {
       ["POST", `/api/compras/${uuid}/devolver`],
       ["GET", `/api/compras/${uuid}/receita`],
       ["POST", "/api/fornecedores"],
+      ["POST", `/api/fornecedores/${uuid}/bloqueio`],
+      ["DELETE", `/api/fornecedores/${uuid}/ocorrencias/${uuid}`],
       ["POST", "/api/estoque/itens/1"],
       ["POST", "/api/estoque/itens/1/deixar"],
       ["POST", "/api/estoque/itens/1/compra"],
@@ -123,6 +132,19 @@ describe("perfil enfermagem nas rotas", async () => {
       { acao: "cancelar", podeAprovar: false },
       { acao: "receber" },
     ]);
+  });
+
+  it("move item do rascunho com podeAprovar falso (o que aguarda aprovação o serviço recusa com 403)", async () => {
+    chamadas.length = 0;
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/compras/${uuid}/mover`,
+      cookies: { he_sessao: "token-teste" },
+      headers: { origin: "http://localhost:3300", "content-type": "application/json" },
+      payload: JSON.stringify({ itemId: 10, fornecedorId: uuid }),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(chamadas).toEqual([{ acao: "mover", podeAprovar: false }]);
   });
 
   it("a lista do que a enfermagem usa só tem rotas que existem", () => {

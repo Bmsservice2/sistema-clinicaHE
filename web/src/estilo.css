@@ -292,6 +292,8 @@ img.avatar { object-fit: cover; padding: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { border: 1px solid #ddc8a6; background: #efe2cc; border-radius: 99px; padding: 5px 14px; font-size: 13px; font-weight: 600; cursor: pointer; color: #3a2a1d; }
 .chip.ativo { background: #1b1410; border-color: #1b1410; color: #fff; }
+/* Dias de entrega do fornecedor: botões grandes para tocar no tablet. */
+.dias-semana .chip { min-height: 44px; min-width: 52px; }
 .caixa-itens { overflow-y: auto; flex: 1; background: var(--cartao); border: 1px solid var(--linha); border-radius: var(--raio); }
 .conv { display: flex; gap: 10px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--linha-suave); background: none; padding: 12px; cursor: pointer; }
 .conv:hover { background: #fbf5ec; }

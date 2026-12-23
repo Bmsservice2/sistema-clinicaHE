@@ -47,6 +47,9 @@ const VIEWPORTS = [
   await p.waitForTimeout(800);
   const main = fs.readFileSync(path.join(process.cwd(), "web/src/main.tsx"), "utf8");
   const rotas = [...new Set([...main.matchAll(/<Route path="\/([a-z0-9-]+)"/g)].map((m) => m[1]))];
+  // Telas com abas em botões (.chip) que a passada de abas não abre: entram como rotas próprias, com a ?aba=.
+  if (rotas.includes("estoque")) rotas.splice(rotas.indexOf("estoque") + 1, 0, "estoque?aba=pedidos", "estoque?aba=fornecedores");
+  const arquivo = (r) => r.replace(/[?=&]/g, "-");
   console.log(`Telas: ${rotas.length} (${rotas.join(", ")})`);
 
   /** Abre e fecha cada "?" que está dentro da tela (pula os do menu lateral fechado no celular). */
@@ -87,7 +90,8 @@ const VIEWPORTS = [
       // A tela atualiza sozinha de tempos em tempos, então não dá para esperar a rede parar: espera o título.
       await p.locator("main h1, main .vazio").first().waitFor({ timeout: 10000 }).catch(() => {});
       await p.waitForTimeout(600);
-      const final = new URL(p.url()).pathname.slice(1);
+      const u = new URL(p.url());
+      const final = u.pathname.slice(1) + (r.includes("?") ? u.search : "");
       if (final !== r) {
         resumo.push(`[${vp.nome}] /${r} → abriu /${final} (sem acesso para este perfil)`);
         continue;
@@ -113,7 +117,7 @@ const VIEWPORTS = [
         abriu += x.abriu;
       }
       if (nAbas > 1) {
-        await p.screenshot({ path: path.join(PASTA, `${vp.nome}-${r}-ultima-aba.png`), fullPage: true });
+        await p.screenshot({ path: path.join(PASTA, `${vp.nome}-${arquivo(r)}-ultima-aba.png`), fullPage: true });
         await abas.first().click({ timeout: 2000 }).catch(() => {});
         await p.waitForTimeout(400);
       }
@@ -152,7 +156,7 @@ const VIEWPORTS = [
         if (estreitas) anota(vp.nome, r, `${estreitas} tabela(s) não ocupam a largura do bloco`);
       }
       await p.evaluate(() => window.scrollTo(0, 0));
-      await p.screenshot({ path: path.join(PASTA, `${vp.nome}-${r}.png`), fullPage: true });
+      await p.screenshot({ path: path.join(PASTA, `${vp.nome}-${arquivo(r)}.png`), fullPage: true });
       resumo.push(`[${vp.nome}] /${r}: "${titulo.replace("?", "").trim().slice(0, 40)}" · ${n} "?" (${abriu} abriram)${nomesAbas.length ? ` · abas: ${nomesAbas.join(", ")}` : ""}`);
     }
   }
@@ -287,6 +291,68 @@ const VIEWPORTS = [
       } else resumo.push("[computador] /financeiro › Quem deve: sem parcela vencida (nada para filtrar)");
       await deve.screenshot({ path: path.join(PASTA, "financeiro-quem-deve.png") });
     } else resumo.push("[computador] /financeiro › Quem deve: sem dados do MedX");
+  }
+  // Estoque › Fornecedores (só lendo): colunas do histórico e das ações, painel de Ocorrências (só abre e fecha)
+  // e, para quem edita, o cadastro com os campos novos e os dias de entrega fáceis de tocar (abre e cancela, não salva).
+  rota = "estoque?aba=fornecedores";
+  for (const [nomeVp, w, h] of [["computador", 1440, 900], ["tablet-em-pe", 810, 1080], ["tablet-deitado", 1080, 810]]) {
+    vpAtual = nomeVp;
+    await p.setViewportSize({ width: w, height: h });
+    await p.goto(`${BASE}/estoque?aba=fornecedores`);
+    if (new URL(p.url()).pathname !== "/estoque") { resumo.push(`[${nomeVp}] /estoque › Fornecedores: sem acesso para este perfil`); break; }
+    const lista = p.locator(".cartao", { has: p.locator("h3", { hasText: /^Fornecedores/ }) }).first();
+    if (!(await lista.waitFor({ timeout: 10000 }).then(() => true, () => false))) { anota(nomeVp, rota, "lista de fornecedores não apareceu"); continue; }
+    if (!(await lista.locator("table").count())) { resumo.push(`[${nomeVp}] /estoque › Fornecedores: nenhum fornecedor cadastrado`); continue; }
+    const cab = ((await lista.locator("thead").textContent()) || "").toLowerCase();
+    for (const c of ["6 meses", "ações"]) if (!cab.includes(c)) anota(nomeVp, rota, `Fornecedores: cabeçalho sem a coluna "${c}"`);
+    const linha = lista.locator("tbody tr").first();
+    await linha.getByRole("button", { name: "Ocorrências", exact: true }).click({ timeout: 3000 }).catch(() => anota(nomeVp, rota, 'Fornecedores: botão "Ocorrências" não apareceu'));
+    const painel = p.locator(".cartao", { has: p.locator("h3", { hasText: "Ocorrências ·" }) }).first();
+    if (!(await painel.waitFor({ timeout: 5000 }).then(() => true, () => false))) anota(nomeVp, rota, "Fornecedores: o painel de Ocorrências não abriu");
+    else {
+      await painel.locator("table, .vazio").first().waitFor({ timeout: 5000 }).catch(() => anota(nomeVp, rota, "Ocorrências: a lista não carregou"));
+      if (!(await painel.getByRole("button", { name: "+ Registrar ocorrência", exact: true }).isVisible())) anota(nomeVp, rota, 'Ocorrências: sem o botão "+ Registrar ocorrência"');
+      await painel.getByRole("button", { name: "Fechar", exact: true }).click({ timeout: 2000 }).catch(() => anota(nomeVp, rota, "Ocorrências: botão Fechar não apareceu"));
+    }
+    const editar = linha.getByRole("button", { name: "Editar", exact: true });
+    let extra = "sem Editar (perfil sem permissão)";
+    if (await editar.isVisible()) {
+      await editar.click();
+      const form = p.locator(".cartao", { has: p.locator("h3", { hasText: "Editar fornecedor" }) }).first();
+      await form.waitFor({ timeout: 3000 }).catch(() => anota(nomeVp, rota, "Fornecedores: o cadastro não abriu"));
+      for (const c of ["Canal do pedido", "Pedido mínimo", "Receita junto do pedido", "Dias de entrega"]) if (!(await form.getByText(c, { exact: false }).first().isVisible())) anota(nomeVp, rota, `Cadastro do fornecedor: sem o campo "${c}"`);
+      const dias = await form.locator(".dias-semana .chip").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+      if (dias.length !== 7) anota(nomeVp, rota, `Dias de entrega: ${dias.length} botões (esperado 7)`);
+      if (dias.some((x) => x < 40)) anota(nomeVp, rota, "Dias de entrega: botão com menos de 40 px de altura (difícil de tocar)");
+      const fora = await form.evaluate((el) => {
+        const c = el.getBoundingClientRect();
+        return [...el.querySelectorAll("input, select, button")].filter((x) => { const r = x.getBoundingClientRect(); return r.width && (r.left < c.left - 1 || r.right > c.right + 1); }).length;
+      });
+      if (fora) anota(nomeVp, rota, `Cadastro do fornecedor: ${fora} campo(s) ou botão(ões) passam da borda do bloco`);
+      await form.screenshot({ path: path.join(PASTA, `${nomeVp}-fornecedor-cadastro.png`) });
+      await form.getByRole("button", { name: "Cancelar", exact: true }).click();
+      extra = "cadastro com canal, mínimo, receita e 7 dias de entrega";
+    }
+    resumo.push(`[${nomeVp}] /estoque › Fornecedores: histórico, ações e Ocorrências conferidos · ${extra}`);
+  }
+  // Tablet (só lendo): a lista de Fornecedores e cada cartão de pedido não podem rolar para o lado dentro do bloco.
+  for (const [nomeVp, w, h] of [["tablet-em-pe", 810, 1080], ["tablet-deitado", 1080, 810]]) {
+    vpAtual = nomeVp;
+    await p.setViewportSize({ width: w, height: h });
+    for (const [aba, rotulo] of [["fornecedores", "lista de Fornecedores"], ["pedidos", "cartão de pedido"]]) {
+      rota = `estoque?aba=${aba}`;
+      await p.goto(`${BASE}/${rota}`);
+      if (new URL(p.url()).pathname !== "/estoque") break;
+      await p.locator("main .cartao").first().waitFor({ timeout: 10000 }).catch(() => {});
+      await p.waitForTimeout(800);
+      const sel = aba === "fornecedores" ? "main .cartao:has(> .barra-lote h3)" : "main .cartao:has(> .barra-lote h3):has(table)";
+      const rolam = await p.locator(sel).evaluateAll((els) =>
+        els.filter((e) => e.querySelector("table")).map((e) => ({ titulo: (e.querySelector("h3")?.textContent || "").replace("?", "").trim().slice(0, 50), sobra: e.scrollWidth - e.clientWidth })).filter((x) => x.sobra > 2),
+      );
+      for (const x of rolam) anota(nomeVp, rota, `${rotulo} "${x.titulo}" rola ${x.sobra}px para o lado`);
+      await p.screenshot({ path: path.join(PASTA, `${nomeVp}-estoque-${aba}-largura.png`), fullPage: true });
+      resumo.push(`[${nomeVp}] /estoque › ${aba}: ${rolam.length ? `${rolam.length} bloco(s) rolam para o lado` : "nada rola para o lado"}`);
+    }
   }
   await b.close();
   console.log(resumo.join("\n"));

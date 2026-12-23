@@ -70,8 +70,10 @@ export async function limparDemo(db: Db) {
   await db.execute(sql`delete from agendamentos where profissional like '%(demo)%'`);
   await db.execute(sql`delete from conversas where id in ${convs}`);
   await db.execute(sql`delete from pacientes where id in ${pacIds}`);
-  await db.execute(sql`delete from pedido_itens where pedido_id in (select id from pedidos_compra where observacao = '(demo)')`);
-  await db.execute(sql`delete from pedidos_compra where observacao = '(demo)'`);
+  // Pedidos da demonstração e os de fornecedores "(demo)" (itens saem em cascata; ocorrências saem com o fornecedor).
+  await db.execute(sql`delete from pedido_itens where pedido_id in (select id from pedidos_compra where observacao = '(demo)' or fornecedor_id in (select id from fornecedores where nome like '(demo)%'))`);
+  await db.execute(sql`delete from pedidos_compra where observacao = '(demo)' or fornecedor_id in (select id from fornecedores where nome like '(demo)%')`);
+  await db.execute(sql`delete from fornecedor_ocorrencias where fornecedor_id in (select id from fornecedores where nome like '(demo)%')`);
   const itens = sql`(select item_id from estoque_itens where nome like '%(demo)%')`;
   await db.execute(sql`delete from estoque_lotes where item_id in ${itens}`);
   await db.execute(sql`delete from estoque_saldos where item_id in ${itens}`);

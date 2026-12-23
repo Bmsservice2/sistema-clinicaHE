@@ -60,3 +60,63 @@ Legenda: ✅ pronto e testado · 🟡 pronto, falta validar com credencial real 
 | Financeiro · visão da direção (14/12) | ✅ Abas Visão geral, Contas a pagar, A receber, Caixa, Relatórios e Ajustes com filtro Clínica/Sócia/Tudo; blocos do mês com ▲/▼ vs o mês passado, 12 meses de entradas × saídas × resultado, curva do caixa de 60 dias com a zona negativa, categorias × média de 3 meses, de onde veio (tipo, conta, profissional, procedimento), saúde (ponto de equilíbrio, custo fixo e insumos ÷ receita, ticket médio, pacientes); A receber com faixas de atraso, devedores e ranking de quem mais pagou. Leitura do MedX a cada 3 h. Resumo da direção também pelo Gmail (escopo `gmail.send`). Guia em `docs/financeiro.md` |
 | Módulos (14/12) | ✅ Configuração › Módulos, só admin BMS: liga e desliga cada parte (Financeiro, Aplicações, Estoque, Direção, Conversas, Objeções, Agenda, Confirmações, Reabordagem, Reativação). Desligado continua no menu da equipe e abre o aviso "Em atualização"; a API recusa e as rotinas automáticas param; admin continua vendo para testar; toda mudança vai para a auditoria |
 | Bateria de testes | ✅ skill `testar-painel`: permissões de cada perfil, funcionalidades (local), todas as telas com todos os "?" no computador e no celular, conferência só de leitura da produção — aprovada no simulador2 em 11/12 |
+
+## Exceções por fornecedor — API
+
+Entrega de 23/12 (servidor, banco e testes; a tela fica com o front). Pesquisa no OneDrive: quem compra é a
+Dra. Renata; prazo varia por fornecedor e por item (1 a 20 dias); troca de fornecedor por promoção/falta;
+fornecedores descartados por qualidade; controlado exige receita na quantidade exata.
+
+**Banco** (`drizzle/0032_fornecedor_excecoes.sql`, só acrescenta colunas/tabela — nada é apagado):
+- `fornecedores`: mantido `ativo` (inativo = não usa mais) e acrescentados `bloqueado` (bool, padrão false),
+  `motivo_bloqueio`, `bloqueado_em`, `canal_pedido` (`whatsapp`·`email`·`telefone`·`outro`·null = deduzir como hoje),
+  `receita_no_pedido` (bool), `pedido_minimo` (R$, null), `dias_entrega` (int[]; 0 = domingo … 6 = sábado; null = qualquer dia).
+  Escolha: `ativo` + `bloqueado` em vez de um campo `situacao`, para não migrar dado nenhum.
+- `estoque_itens.fornecedor_alternativo_id` (null; nunca igual ao principal).
+- `fornecedor_ocorrencias` (id, fornecedor_id, pedido_id null, tipo `atraso`·`entrega_parcial`·`item_errado`·
+  `validade_curta`·`falta_produto`·`outro`, descricao, automatica, registrada_por, em). Índice único parcial
+  (pedido_id, tipo) onde automatica: a automática não duplica.
+
+**Regras** (`src/server/services/fornecedorRegras.ts`, puras e testadas em `fornecedorRegras.test.ts`):
+- `prazoDoItem(item, fornecedor, padrao)` = prazo do item → do fornecedor → regra `estoque.prazo_padrao_dias`.
+  Usado no mínimo sugerido (`painelEstoque`, campos `prazoUsado` e `prazoOrigem`: `'item'`·`'fornecedor'`·`'padrao'`) e na previsão de entrega ao marcar "enviado"
+  (o maior prazo entre os itens do pedido). **Mudança**: antes o estoque ignorava o prazo do fornecedor e a
+  previsão ignorava o prazo do item.
+- Previsão: hoje + prazo; com `diasEntrega`, pula para o próximo dia da semana em que o fornecedor entrega.
+- Sugerido: principal ativo e não bloqueado → principal; bloqueado ou inativo → alternativo (se ativo e não
+  bloqueado); senão o item vai para `semFornecedorDetalhe` com o motivo (`fornecedor bloqueado`, `fornecedor inativo`,
+  `sem fornecedor cadastrado`). **Mudança**: fornecedor inativo também não recebe mais o sugerido.
+- Avisos (`{ tipo, texto }`): `bloqueado`; `pedido_minimo` (valor do pedido < mínimo; itens sem custo contam 0 e o
+  texto diz isso); `receita_no_pedido` (fornecedor exige receita e há controlado); `atraso` ("Este fornecedor costuma
+  atrasar N dias", média das entregas atrasadas dos últimos 180 dias, se ≥ 1 dia).
+- Texto do bloqueio: em rascunho/aguardando aprovação "… Troque o fornecedor ou mova os itens para outro antes de …";
+  em pedido já aprovado (enviar) e no aviso `bloqueado` de pedido aprovado: "… Cancele este pedido e refaça com outro fornecedor."
+- Bloqueado: recusa (409) criar pedido, trocar o fornecedor do pedido para ele, mover item para ele, mandar para
+  aprovação, **aprovar** e marcar enviado. Mensagem: `O fornecedor "X" está bloqueado (motivo). Troque o fornecedor ou
+  mova os itens para outro antes de aprovar.` — o mesmo texto vem em `pedidos[].bloqueio` no painel.
+- Ocorrências automáticas ao registrar entrega (`/receber`): previsão vencida → `atraso` ("Entrega N dias depois da
+  previsão (dd/mm/aaaa)."); recebimento parcial → `entrega_parcial`. Uma de cada por pedido.
+
+**Rotas** (todas com `exigir(...)`; enfermagem = `estoque:ler`; direção = `estoque:aprovar_pedido`):
+
+| Rota | Permissão | Corpo | Resposta |
+|---|---|---|---|
+| `GET /api/estoque` | estoque:ler | — | como antes; cada item de `itens[]` ganha `prazoOrigem: 'item' \| 'fornecedor' \| 'padrao'` (de onde veio `prazoUsado`) |
+| `GET /api/compras` | estoque:ler | — | como antes, mais: `fornecedores[]` com `bloqueado`, `motivoBloqueio`, `bloqueadoEm`, `canalPedido`, `receitaNoPedido`, `pedidoMinimo` (número ou null), `diasEntrega` (int[] ou null), `historico: { ocorrencias: { total, porTipo: { atraso?: n, … } }, atrasoMedioDias: number\|null, entregasAtrasadas }` (180 dias) e `itensAlternativos: [{ itemId, nome }]`; `pedidos[].fornecedor` ganha `canalPedido`, `bloqueado`, `motivoBloqueio`, `receitaNoPedido`, `pedidoMinimo`, `diasEntrega`; `pedidos[].avisos: [{ tipo, texto }]` (rascunho, aguarda aprovação e aprovado); `itens[]` ganha `fornecedorAlternativoId` |
+| `POST /api/compras/sugerir` | estoque:ler | `{}` | `{ pedidos, itens, semFornecedor: string[] (nomes, como antes), semFornecedorDetalhe: [{ itemId, nome, motivo }], grupos: [{ pedidoId, numero, fornecedorId, fornecedor, itensNovos, viaAlternativo: string[] (nomes), avisos: [{ tipo, texto }] }] }` |
+| `POST /api/fornecedores` | estoque:aprovar_pedido | como antes + opcionais `canalPedido` (enum ou null), `receitaNoPedido` (bool), `pedidoMinimo` (número ≥ 0 ou null; 0 = sem mínimo), `diasEntrega` (int 0–6[] ou null). Campo novo ausente = não muda | `{ id }` |
+| `POST /api/fornecedores/:id/bloqueio` | estoque:aprovar_pedido | `{ bloqueado: boolean, motivo?: string (≤300, obrigatório para bloquear) }` | `{ ok: true }`; 400 sem motivo; 404 |
+| `GET /api/fornecedores/:id/ocorrencias` | estoque:ler | — | `[{ id, fornecedorId, pedidoId, pedidoNumero, tipo, descricao, automatica, registradaPor, registradaPorNome, em }]` (mais recentes primeiro, até 200) |
+| `POST /api/fornecedores/:id/ocorrencias` | estoque:ler | `{ tipo, descricao?: string (≤500), pedidoId?: uuid (pedido desse fornecedor) }` | `{ id }`; 404 fornecedor; 409 pedido de outro fornecedor |
+| `DELETE /api/fornecedores/:id/ocorrencias/:ocorrenciaId` | estoque:aprovar_pedido | — | `{ ok: true }`; 409 se automática; 404 |
+| `POST /api/compras/:id/mover` | estoque:ler (rascunho); estoque:aprovar_pedido (aguarda aprovação) | `{ itemId: int, fornecedorId: uuid }` | `{ pedidoId, numero }` do rascunho de destino (criado se não houver; se já tinha o item, soma). Rascunho: qualquer um com estoque:ler; aguardando aprovação: só a direção (403 "Este pedido está aguardando a aprovação da direção: só a direção move os itens. Peça para devolver ao rascunho."); outro status: 409; 409 se destino bloqueado/inativo ou igual ao atual. O pedido de origem fica (mesmo vazio) |
+| `POST /api/estoque/itens/:id/compra` | estoque:aprovar_pedido | como antes + `fornecedorAlternativoId` (uuid ou null) | `{ ok: true }`; 409 se alternativo = principal |
+| `POST /api/compras` e `POST /api/compras/:id/dados` | estoque:ler | sem mudança no corpo | 409 se o fornecedor estiver bloqueado |
+| `POST /api/compras/:id/aprovar` · `pedir_aprovacao` · `enviado` | como antes | como antes; em `enviado`, sem `como` usa `canalPedido` do fornecedor (senão `whatsapp`) | 409 com a mensagem do bloqueio |
+| `POST /api/compras/:id/receber` | estoque:ler | como antes | `{ completo, ocorrencias: string[] }` (tipos automáticos gravados agora) |
+
+O texto pronto do pedido (`pedidos[].texto`) ganha a linha "Segue junto a receita/notificação do item controlado."
+quando o fornecedor exige a receita e o pedido tem controlado. Auditoria: `fornecedor.bloqueado`,
+`fornecedor.desbloqueado`, `fornecedor.ocorrencia`, `fornecedor.ocorrencia_apagada`, `compras.item_movido`
+(e `compras.recebido` com `ocorrencias`). Teste gravando local: etapa "Estoque: exceções por fornecedor" do
+`funcional-local.mjs`.

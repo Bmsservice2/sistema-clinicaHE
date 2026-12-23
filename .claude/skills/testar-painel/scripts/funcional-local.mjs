@@ -310,6 +310,82 @@ try {
     await db.query("delete from estoque_itens where item_id = any($1)", [ids]);
   }
 
+  // ───── 10b2. Estoque: exceções por fornecedor (bloqueado, alternativo, ocorrências, avisos) ─────
+  etapa("Estoque: exceções por fornecedor");
+  {
+    const ids = [9201, 9202];
+    const forn = [];
+    // "Gerar sugeridos" completa rascunhos que já existiam: guarda pedidos e itens de pedido de antes para apagar só o que o teste criou.
+    const pedidosAntes = new Set((await db.query("select id from pedidos_compra")).rows.map((r) => r.id));
+    const itensPedidoAntes = new Set((await db.query("select id from pedido_itens")).rows.map((r) => r.id));
+    try {
+      await db.query("delete from estoque_itens where item_id = any($1)", [ids]);
+      // Dois itens com saldo negativo (pedem compra): 9201 tem alternativo, 9202 não.
+      await db.query(
+        `insert into estoque_itens (item_id, nome, saldo, minimo_medx, lido_em, controlado, custo_unitario)
+         values (9201, 'Item A (teste skill)', -1, 5, now(), true, 10), (9202, 'Item B (teste skill)', -1, 5, now(), false, 10)`,
+      );
+      let [st, r] = await A("POST", "/api/fornecedores", { nome: `Fornecedor bloqueado skill ${marca}`, prazoEntregaDias: 3, canalPedido: "email", receitaNoPedido: true, pedidoMinimo: 1000, diasEntrega: [1, 3] });
+      confere("cadastra fornecedor com canal, pedido mínimo, dias de entrega e receita junto", st === 200, r);
+      forn.push(r.id);
+      [st, r] = await A("POST", "/api/fornecedores", { nome: `Fornecedor alternativo skill ${marca}`, receitaNoPedido: true, pedidoMinimo: 1000 });
+      forn.push(r.id);
+      [st, r] = await A("POST", "/api/fornecedores", { nome: `Fornecedor terceiro skill ${marca}` });
+      forn.push(r.id);
+      const [FA, FB, FC] = forn;
+      [st] = await A("POST", `/api/fornecedores/${FA}/bloqueio`, { bloqueado: true });
+      confere("bloquear sem motivo é recusado (400)", st === 400, st);
+      [st] = await A("POST", `/api/fornecedores/${FA}/bloqueio`, { bloqueado: true, motivo: "qualidade (teste)" });
+      confere("bloqueia o fornecedor com motivo", st === 200, st);
+      [st] = await A("POST", "/api/estoque/itens/9201/compra", { fornecedorId: FA, fornecedorAlternativoId: FA });
+      confere("alternativo igual ao principal é recusado (409)", st === 409, st);
+      [st] = await A("POST", "/api/estoque/itens/9201/compra", { fornecedorId: FA, fornecedorAlternativoId: FB });
+      const [st2] = await A("POST", "/api/estoque/itens/9202/compra", { fornecedorId: FA });
+      confere("define principal e alternativo do item", st === 200 && st2 === 200, { st, st2 });
+      [st] = await A("POST", "/api/compras", { fornecedorId: FA });
+      confere("não abre pedido para fornecedor bloqueado (409)", st === 409, st);
+      [st, r] = await A("POST", "/api/compras/sugerir", {});
+      const gB = r?.grupos?.find((g) => g.fornecedorId === FB);
+      confere("sugerido: item do bloqueado vai para o alternativo", st === 200 && !!gB?.viaAlternativo?.includes("Item A (teste skill)") && !r.grupos.some((g) => g.fornecedorId === FA), r?.grupos);
+      confere("sugerido: sem alternativo entra em \"sem fornecedor\" com o motivo", r?.semFornecedorDetalhe?.some((x) => x.itemId === 9202 && x.motivo === "fornecedor bloqueado"), r?.semFornecedorDetalhe);
+      confere("sugerido avisa pedido mínimo e receita junto", ["pedido_minimo", "receita_no_pedido"].every((t) => gB?.avisos?.some((a) => a.tipo === t)), gB?.avisos);
+      if (gB) {
+        [st] = await A("POST", `/api/compras/${gB.pedidoId}/mover`, { itemId: 9201, fornecedorId: FA });
+        confere("não move item para fornecedor bloqueado (409)", st === 409, st);
+        [st, r] = await A("POST", `/api/compras/${gB.pedidoId}/mover`, { itemId: 9201, fornecedorId: FC });
+        const noC = r?.pedidoId ? (await db.query("select 1 from pedido_itens where pedido_id = $1 and item_id = 9201", [r.pedidoId])).rowCount : 0;
+        confere("move o item para outro fornecedor livre (vai para o rascunho dele)", st === 200 && noC === 1, { st, r });
+        [st, r] = await A("POST", `/api/compras/${r?.pedidoId}/mover`, { itemId: 9201, fornecedorId: FB });
+        confere("e traz de volta para o rascunho de antes", st === 200 && r?.pedidoId === gB.pedidoId, { st, r });
+        await A("POST", `/api/compras/${gB.pedidoId}/dados`, { receita: { nome: "receita.pdf", tipo: "application/pdf", base64: "JVBERi0xLjQK" } });
+        await db.query("update fornecedores set bloqueado = true, motivo_bloqueio = 'teste' where id = $1", [FB]);
+        [st, r] = await A("POST", `/api/compras/${gB.pedidoId}/aprovar`, {});
+        confere("recusa aprovar pedido de fornecedor bloqueado (409)", st === 409 && /bloqueado/.test(r?.erro ?? ""), r);
+        await db.query("update fornecedores set bloqueado = false, motivo_bloqueio = null where id = $1", [FB]);
+      }
+      const E = await conta("enfermagem", "Enf Fornecedor Skill");
+      [st, r] = await E.chama("POST", `/api/fornecedores/${FB}/ocorrencias`, { tipo: "validade_curta", descricao: "Veio com validade de 2 meses (teste)" });
+      confere("enfermagem registra ocorrência manual", st === 200 && !!r?.id, r);
+      const ocId = r?.id;
+      const [, comp] = await A("GET", "/api/compras");
+      const fb = comp?.fornecedores?.find((f) => f.id === FB);
+      confere("fornecedor traz o resumo das ocorrências e os itens alternativos", fb?.historico?.ocorrencias?.porTipo?.validade_curta === 1 && fb?.itensAlternativos?.some((i) => i.itemId === 9201), fb);
+      [st] = await E.chama("DELETE", `/api/fornecedores/${FB}/ocorrencias/${ocId}`);
+      confere("enfermagem não apaga ocorrência (403)", st === 403, st);
+      [st] = await A("DELETE", `/api/fornecedores/${FB}/ocorrencias/${ocId}`);
+      const [, lista] = await A("GET", `/api/fornecedores/${FB}/ocorrencias`);
+      confere("direção apaga a ocorrência manual", st === 200 && Array.isArray(lista) && !lista.some((o) => o.id === ocId), { st, lista });
+    } finally {
+      const itensNovos = (await db.query("select id from pedido_itens")).rows.map((r) => r.id).filter((id) => !itensPedidoAntes.has(id));
+      await db.query("delete from pedido_itens where id = any($1)", [itensNovos]);
+      const novos = (await db.query("select id from pedidos_compra")).rows.map((r) => r.id).filter((id) => !pedidosAntes.has(id));
+      await db.query("delete from pedidos_compra where id = any($1)", [novos]);
+      await db.query("delete from fornecedor_ocorrencias where fornecedor_id = any($1)", [forn]);
+      await db.query("delete from fornecedores where id = any($1)", [forn]);
+      await db.query("delete from estoque_itens where item_id = any($1)", [ids]);
+    }
+  }
+
   // ───── 10c. Aplicações: fatura que sumiu do MedX não para a leitura ─────
   etapa("Aplicações: fatura que não existe mais no MedX");
   {

@@ -698,11 +698,13 @@ export const estoqueItens = pgTable("estoque_itens", {
   proximoVencimento: date(),
   oculto: boolean().notNull().default(false),
   saldos: jsonb(), // por unidade
-  /** Prazo de entrega do fornecedor, em dias (Dra. Renata, 09/12). Vazio = regra estoque.prazo_padrao_dias. */
+  /** Prazo de entrega deste item, em dias (Dra. Renata, 09/12). Vazio = prazo do fornecedor → regra estoque.prazo_padrao_dias (prazoDoItem). */
   prazoEntregaDias: integer(),
   observacao: text(),
   // E2 · compra
   fornecedorId: uuid(),
+  /** Para onde o pedido sugerido vai quando o principal está bloqueado ou inativo (nunca igual ao principal). */
+  fornecedorAlternativoId: uuid(),
   /** Controlado (Portaria 344): pedido só é aprovado com a receita/notificação anexada. */
   controlado: boolean().notNull().default(false),
   custoUnitario: numeric({ precision: 12, scale: 2 }),
@@ -808,10 +810,42 @@ export const fornecedores = pgTable("fornecedores", {
   email: text(),
   prazoEntregaDias: integer(),
   observacao: text(),
+  /** Inativo = não usa mais (sem motivo). Bloqueado (abaixo) = descartado por qualidade/problema, com motivo. */
   ativo: boolean().notNull().default(true),
+  // Exceções por fornecedor (23/12): bloqueio, canal, pedido mínimo, dias de entrega, receita junto do pedido.
+  bloqueado: boolean().notNull().default(false),
+  motivoBloqueio: text(),
+  bloqueadoEm: ts(),
+  /** whatsapp · email · telefone · outro · vazio = deduzir (telefone → WhatsApp, senão e-mail). */
+  canalPedido: text(),
+  /** O fornecedor exige a receita/notificação do item controlado junto do pedido. */
+  receitaNoPedido: boolean().notNull().default(false),
+  /** Valor mínimo do pedido, em R$. */
+  pedidoMinimo: numeric({ precision: 12, scale: 2 }),
+  /** Dias da semana em que entrega (0 = domingo … 6 = sábado). Vazio = qualquer dia. */
+  diasEntrega: integer().array(),
   criadoEm: agora(),
   atualizadoEm: agora(),
 });
+
+/**
+ * Ocorrências com o fornecedor: atraso · entrega_parcial · item_errado · validade_curta · falta_produto · outro.
+ * As automáticas (atraso e entrega parcial, ao registrar a entrega) são uma só por pedido e tipo.
+ */
+export const fornecedorOcorrencias = pgTable(
+  "fornecedor_ocorrencias",
+  {
+    id: id(),
+    fornecedorId: uuid().notNull().references(() => fornecedores.id, { onDelete: "cascade" }),
+    pedidoId: uuid().references(() => pedidosCompra.id, { onDelete: "set null" }),
+    tipo: text().notNull(),
+    descricao: text(),
+    automatica: boolean().notNull().default(false),
+    registradaPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+    em: agora(),
+  },
+  (t) => [index().on(t.fornecedorId, t.em), uniqueIndex("fornecedor_ocorrencias_automatica_uq").on(t.pedidoId, t.tipo).where(sql`${t.automatica}`)],
+);
 
 /** rascunho · aguarda_aprovacao · aprovado · enviado · parcial · entregue · cancelado */
 export const pedidosCompra = pgTable(
@@ -1072,3 +1106,4 @@ export const mpMovimentos = pgTable(
 
 export type Usuario = typeof usuarios.$inferSelect;
 export type Perfil = (typeof perfilEnum.enumValues)[number];
+export type Fornecedor = typeof fornecedores.$inferSelect;
