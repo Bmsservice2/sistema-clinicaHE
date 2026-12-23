@@ -55,6 +55,8 @@ async function registrarIa(db: Db, finalidade: string, u: UsoIa | null, erro?: s
 
 export interface DadosConta {
   fornecedor: string;
+  /** Avisos da leitura que a equipe precisa ver (ex.: PDF com senha). */
+  avisosLeitura?: string[];
   descricao?: string | null;
   valor?: number | null;
   vencimento?: string | null;
@@ -167,6 +169,10 @@ export async function registrarConta(
 ) {
   const linha = d.linhaDigitavel?.replace(/\D/g, "") || null;
   const c = conferirLeitura({ ...d, linhaDigitavel: linha });
+  if (d.avisosLeitura?.length) {
+    c.detalhe.avisos.unshift(...d.avisosLeitura);
+    c.leitura = "revisar";
+  }
   const fornecedor = d.fornecedor.trim().slice(0, 120) || "Fornecedor";
   // Clínica × sócia: vale o que a equipe já decidiu para o mesmo fornecedor (a última conta dele);
   // a sugestão da IA só vale para fornecedor novo. Cadastro manual mantém o que a pessoa escolheu.
@@ -262,13 +268,21 @@ const paraDados = (r: ContaExtraida): DadosConta => ({
 });
 
 /** Dados da conta lidos de um e-mail: pela IA quando houver (e couber no limite do dia), senão pelo texto. */
+/** PDF protegido por senha (ex.: fatura da Light, aberta com o CPF/CNPJ): ninguém lê sem a senha. Puro. */
+export function pdfComSenha(base64: string) {
+  return /\/Encrypt\b/.test(Buffer.from(base64, "base64").toString("latin1"));
+}
+
 async function lerEmail(db: Db, claude: ClaudeCliente | null, e: EmailCobranca): Promise<{ ehCobranca: boolean; comprovante: boolean; dados: DadosConta; leitura: "ia" | "texto" }> {
+  // PDF com senha não vai para a IA (ela recusa e o e-mail ficava com erro): lê o texto do e-mail e avisa.
+  const comSenha = e.anexos.filter((a) => a.tipo === "application/pdf" && pdfComSenha(a.base64));
+  const avisosLeitura = comSenha.length ? [`PDF com senha (${comSenha.map((a) => a.nome).join(", ")}): abra o arquivo com a senha do fornecedor e confira valor e vencimento`] : [];
   if (claude) {
     try {
-      const { resultado, uso } = await claude.extrairConta(e);
+      const { resultado, uso } = await claude.extrairConta({ ...e, anexos: e.anexos.filter((a) => !comSenha.includes(a)) });
       await registrarIa(db, "extrair_conta", uso);
       const comprovante = resultado.tipo_documento === "comprovante";
-      return { ehCobranca: resultado.eh_cobranca && !comprovante, comprovante, dados: paraDados(resultado), leitura: "ia" };
+      return { ehCobranca: resultado.eh_cobranca && !comprovante, comprovante, dados: { ...paraDados(resultado), avisosLeitura }, leitura: "ia" };
     } catch (err) {
       if (!(err instanceof IaSemOrcamento)) throw err; // limite do dia: segue pelo texto
     }
@@ -278,6 +292,7 @@ async function lerEmail(db: Db, claude: ClaudeCliente | null, e: EmailCobranca):
     ehCobranca: t.pareceCobranca,
     comprovante: t.comprovante,
     dados: {
+      avisosLeitura,
       fornecedor: t.fornecedor,
       descricao: e.assunto.slice(0, 300) || null,
       valor: t.valor,

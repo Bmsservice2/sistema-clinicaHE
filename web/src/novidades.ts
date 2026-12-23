@@ -22,6 +22,14 @@ export const NOVIDADES: Novidade[] = [
     comoFunciona: "Em Estoque › Fornecedores, a direção edita as regras de cada um e pode bloquear um fornecedor com o motivo: o pedido sugerido passa a usar o fornecedor alternativo do item (escolha em Estoque › Compra do item). Todos veem o histórico de 6 meses e registram ocorrências (atraso, item errado, validade curta…), também pelo botão \"Registrar problema\" do pedido. O pedido mostra avisos (bloqueado, abaixo do mínimo, mandar a receita, costuma atrasar) e ganhou o botão \"Mover\" para passar um item a outro fornecedor. Atraso e entrega incompleta são anotados sozinhos ao registrar o recebimento.",
   },
   {
+    id: "2026-12-23-pdf-com-senha",
+    data: "2026-12-23",
+    titulo: "Boleto em PDF com senha não dá mais erro",
+    tela: "/financeiro",
+    paraQue: "Faturas que chegam em PDF protegido por senha (como as da Light) também viram contas a pagar.",
+    comoFunciona: "Quando o PDF do e-mail tem senha, o painel lê só o texto do e-mail, cria a conta e marca \"revisar\" com o aviso \"PDF com senha\": abra o arquivo com a senha do fornecedor (normalmente o CPF ou CNPJ) e confira o valor e o vencimento. Os e-mails que já tinham dado erro podem virar conta pelo botão \"Virar conta\" na Caixa de cobranças.",
+  },
+  {
     id: "2026-12-23-tablet",
     data: "2026-12-23",
     titulo: "Painel ajustado para o tablet",

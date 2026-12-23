@@ -505,6 +505,7 @@ export const financeiro = {
     comoUsar: [
       "Confira se algum e-mail de cobrança ficou sem virar conta.",
       "Clique no nome do fornecedor para abrir a conta criada.",
+      "Boleto em PDF com senha (como a fatura da Light, que abre com o CPF ou CNPJ): o painel lê só o texto do e-mail e a conta entra como \"revisar\". Abra o PDF com a senha e confira o valor e o vencimento.",
     ],
     dica: "O endereço de e-mail lido é escolhido na tela Regras. A leitura acontece a cada 30 minutos, das 7h às 20h.",
   },

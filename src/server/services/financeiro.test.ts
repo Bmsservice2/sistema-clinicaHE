@@ -3,7 +3,7 @@ import { mod10, mod11Bancario } from "../lib/boleto.js";
 
 process.env.DATABASE_URL ??= "postgres://x@localhost/x";
 process.env.APP_SECRET ??= "x".repeat(40);
-const { conferirLeitura, fornecedorParecido, lerRelatorioMp } = await import("./financeiro.js");
+const { conferirLeitura, fornecedorParecido, lerRelatorioMp, pdfComSenha } = await import("./financeiro.js");
 
 function linha(fator: number, centavos: number) {
   const livre = "1234567890123456789012345";
@@ -73,5 +73,16 @@ describe("duplicada: mesmo fornecedor com nome escrito de outro jeito", () => {
     expect(fornecedorParecido("Banco Itaú", "Banco Bradesco")).toBe(false);
     expect(fornecedorParecido("Clínica Alfa", "Clínica Beta")).toBe(false);
     expect(fornecedorParecido("Vivo", "Claro")).toBe(false);
+  });
+});
+
+describe("PDF com senha (ex.: fatura da Light)", () => {
+  const b64 = (t: string) => Buffer.from(t, "latin1").toString("base64");
+  it("reconhece o PDF protegido pelo dicionário /Encrypt", () => {
+    expect(pdfComSenha(b64("%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<</Root 1 0 R/Encrypt 5 0 R/ID[<a><b>]>>\n%%EOF"))).toBe(true);
+  });
+  it("PDF comum passa", () => {
+    expect(pdfComSenha(b64("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF"))).toBe(false);
+    expect(pdfComSenha(b64("%PDF-1.4 /EncryptMetadata false"))).toBe(false);
   });
 });
