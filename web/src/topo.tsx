@@ -35,10 +35,11 @@ const AVISOS: Record<string, { texto: (n: number) => string; tela: string }> = {
   financeiro: { texto: (n) => `${n} ${n === 1 ? "conta vence" : "contas vencem"} em até 7 dias`, tela: "Financeiro" },
 };
 
-export function Sino({ contadores }: { contadores: Record<string, number> }) {
+export function Sino({ contadores, liberada }: { contadores: Record<string, number>; liberada: (rota: string) => boolean }) {
   const [aberto, setAberto] = useState(false);
   const ref = useFecharFora(aberto, () => setAberto(false));
-  const itens = Object.entries(contadores).filter(([, n]) => n > 0);
+  // Só avisos de telas que o perfil abre (o link de cada aviso leva à tela).
+  const itens = Object.entries(contadores).filter(([chave, n]) => n > 0 && liberada(`/${chave}`));
   const total = itens.reduce((a, [, n]) => a + n, 0);
   return (
     <div className="pop" ref={ref}>
@@ -79,7 +80,7 @@ export function Sino({ contadores }: { contadores: Record<string, number> }) {
 const dataBR = (d: string) => d.split("-").reverse().join("/");
 
 /** O que já foi visto fica gravado na conta (no servidor): cada conta tem o seu, em qualquer aparelho. */
-export function Novidades({ vistaDaConta }: { vistaDaConta: string | null }) {
+export function Novidades({ vistaDaConta, liberada }: { vistaDaConta: string | null; liberada: (rota: string) => boolean }) {
   const [aberto, setAberto] = useState(false);
   const [vista, setVista] = useState(vistaDaConta);
   const ultima = NOVIDADES[0]?.id;
@@ -133,7 +134,7 @@ export function Novidades({ vistaDaConta }: { vistaDaConta: string | null }) {
                   <p>
                     <b>Como funciona:</b> {n.comoFunciona}
                   </p>
-                  {n.tela && (
+                  {n.tela && liberada(n.tela) && (
                     <Link to={n.tela} onClick={() => setAberto(false)}>
                       Abrir a tela ›
                     </Link>

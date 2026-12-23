@@ -209,6 +209,55 @@ const VIEWPORTS = [
     resumo.push(`[celular] ${nome}: formulário conferido`);
   }
   await p.unroute(/\/api\/aplicacoes$/);
+  // Financeiro (só lendo): Contas a pagar e Caixa de cobranças mostram no máximo 6 linhas antes de "Ver mais";
+  // "Ver mais" acrescenta e "Ver menos" volta a 6. A receber › Quem deve tem cabeçalho e filtros.
+  rota = "financeiro";
+  vpAtual = "computador";
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.goto(`${BASE}/financeiro`);
+  if (new URL(p.url()).pathname === "/financeiro") {
+    await p.getByRole("tab", { name: "Contas a pagar", exact: true }).click({ timeout: 10000 }).catch(() => anota(vpAtual, rota, "aba Contas a pagar não abriu"));
+    // "Todas" (inclui pagas e canceladas) para ter mais de 6 contas; só troca o que aparece.
+    await p.getByRole("tab", { name: "Todas", exact: true }).first().click({ timeout: 10000 }).catch(() => anota(vpAtual, rota, "filtro Todas das contas não apareceu"));
+    for (const [nome, cartao, linha] of [
+      ["Contas a pagar", p.locator(".cartao", { has: p.locator("h2", { hasText: "Contas a pagar" }) }).first(), "tbody tr.clicavel"],
+      ["Caixa de cobranças", p.locator(".cartao", { has: p.locator("h3", { hasText: "Caixa de cobranças" }) }).first(), "tbody tr"],
+    ]) {
+      if (!(await cartao.waitFor({ timeout: 10000 }).then(() => true, () => false))) { resumo.push(`[computador] /financeiro › ${nome}: lista não apareceu (sem dados)`); continue; }
+      await p.waitForTimeout(500);
+      const antes = await cartao.locator(linha).count();
+      if (antes > 6) anota(vpAtual, rota, `${nome}: ${antes} linhas antes de "Ver mais" (máximo 6)`);
+      const mais = cartao.getByRole("button", { name: "Ver mais", exact: true });
+      if (await mais.isVisible()) {
+        if (antes !== 6) anota(vpAtual, rota, `${nome}: "Ver mais" aparece com ${antes} linhas (devia haver 6)`);
+        await mais.click();
+        const depois = await cartao.locator(linha).count();
+        if (depois <= antes || depois > 12) anota(vpAtual, rota, `${nome}: "Ver mais" foi de ${antes} para ${depois} linhas (esperado de 7 a 12)`);
+        await cartao.getByRole("button", { name: "Ver menos", exact: true }).click({ timeout: 2000 }).catch(() => anota(vpAtual, rota, `${nome}: "Ver menos" não apareceu`));
+        const volta = await cartao.locator(linha).count();
+        if (volta !== 6) anota(vpAtual, rota, `${nome}: "Ver menos" deixou ${volta} linhas (esperado 6)`);
+        resumo.push(`[computador] /financeiro › ${nome}: 6 linhas, Ver mais → ${depois}, Ver menos → ${volta}`);
+      } else resumo.push(`[computador] /financeiro › ${nome}: ${antes} linha(s), sem "Ver mais" (cabe tudo)`);
+    }
+    await p.getByRole("tab", { name: "A receber", exact: true }).click({ timeout: 10000 }).catch(() => anota(vpAtual, rota, "aba A receber não abriu"));
+    const deve = p.locator(".cartao", { has: p.locator("h2", { hasText: "Quem deve" }) }).first();
+    if (await deve.waitFor({ timeout: 10000 }).then(() => true, () => false)) {
+      if (await deve.locator("table").count()) {
+        const cab = ((await deve.locator("thead").textContent()) || "").toLowerCase();
+        for (const c of ["paciente", "valor em aberto", "parcelas", "vencido desde", "atraso"]) if (!cab.includes(c)) anota(vpAtual, rota, `Quem deve: cabeçalho sem a coluna "${c}"`);
+        const total = await deve.locator("tbody tr").count();
+        await deve.getByRole("searchbox", { name: "Buscar paciente" }).fill("zzzz-ninguem");
+        if (!(await deve.getByText("Ninguém encontrado com esse filtro.").isVisible())) anota(vpAtual, rota, "Quem deve: busca sem resultado não mostrou o aviso");
+        await deve.getByRole("searchbox", { name: "Buscar paciente" }).fill("");
+        await deve.getByRole("button", { name: "mais de 90 dias", exact: true }).click();
+        const dias = await deve.locator("tbody tr td:last-child").allTextContents();
+        if (dias.some((x) => parseInt(x, 10) <= 90)) anota(vpAtual, rota, "Quem deve: filtro mais de 90 dias mostrou atraso menor");
+        await deve.getByRole("button", { name: "Todas", exact: true }).click();
+        resumo.push(`[computador] /financeiro › Quem deve: ${total} paciente(s), cabeçalho e filtros conferidos (${dias.length} com mais de 90 dias)`);
+      } else resumo.push("[computador] /financeiro › Quem deve: sem parcela vencida (nada para filtrar)");
+      await deve.screenshot({ path: path.join(PASTA, "financeiro-quem-deve.png") });
+    } else resumo.push("[computador] /financeiro › Quem deve: sem dados do MedX");
+  }
   await b.close();
   console.log(resumo.join("\n"));
   console.log(`\nTotal de "?" conferidos: ${totalAjuda}. Fotos em ${PASTA}/`);

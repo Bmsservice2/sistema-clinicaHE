@@ -78,7 +78,11 @@ no nome de quem fez.
 - **Baixa dos insumos**: na aba **Baixa por dose**, depois de baixar no MedX, toque em **"Já baixei no MedX"**.
 - **Programar sessões** (aba Tratamentos): até 19/01 funciona só com pacientes de teste. A partir de 19/01
   o painel passa a marcar as sessões direto na agenda da enfermagem do MedX.
-- **Pedido de compra**: você gera o pedido sugerido e manda para aprovação. Quem aprova é a direção.
+- **Pedido de compra**: você gera o pedido sugerido e manda para aprovação, e depois marca o envio e registra
+  o que chegou. Quem aprova (ou devolve), vê a receita, cadastra fornecedor e muda o cadastro dos itens é a
+  direção; depois de aprovado, só a direção cancela.
+- **Só as suas duas telas**: o painel da enfermagem abre só **Aplicações** e **Estoque e compras**. Se abrir
+  outro endereço do painel, aparece "sem acesso para o seu perfil".
 - **Mensagens para pacientes** (falta na sessão, fim do tratamento) ficam com a recepção.
 
 ## Para os próximos dias

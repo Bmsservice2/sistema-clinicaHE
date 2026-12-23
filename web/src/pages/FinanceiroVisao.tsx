@@ -615,18 +615,36 @@ interface DadosReceber {
     aVencer30: number;
     faixas: { faixa: string; valor: number; pacientes: number }[];
     devedores: { id: number | null; nome: string; valor: number; parcelas: number; maisAntigo: string; dias: number }[];
+    totalDevedores?: number;
   } | null;
   ranking: { id: number; nome: string; total: number; pagamentos: number; ultimo: string }[];
 }
 
+const FAIXAS_ATRASO = [
+  ["todas", "Todas", 0, Infinity],
+  ["30", "1 a 30 dias", 0, 30],
+  ["60", "31 a 60 dias", 31, 60],
+  ["90", "61 a 90 dias", 61, 90],
+  ["mais", "mais de 90 dias", 91, Infinity],
+] as const;
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
 export function AReceber() {
   const q = useQuery({ queryKey: ["fin-receber"], queryFn: () => api<DadosReceber>("/api/financeiro/a-receber"), refetchInterval: 5 * 60_000 });
+  const [busca, setBusca] = useState("");
+  const [faixa, setFaixa] = useState<(typeof FAIXAS_ATRASO)[number][0]>("todas");
+  const [ordem, setOrdem] = useState<"valor" | "atraso" | "nome">("valor");
   if (q.isLoading) return <div className="cartao"><div className="vazio">Carregando…</div></div>;
   if (q.error) return <div className="aviso erro">{(q.error as Error).message}</div>;
   const d = q.data!;
   const r = d.aReceber;
   const maxFaixa = Math.max(...(r?.faixas.map((f) => f.valor) ?? [1]), 1);
   const faturado = d.medx?.fonteEntradas === "faturas";
+  const [, , de, ate] = FAIXAS_ATRASO.find((f) => f[0] === faixa)!;
+  const termo = semAcento(busca.trim());
+  const devedores = (r?.devedores ?? [])
+    .filter((x) => x.dias >= de && x.dias <= ate && (!termo || semAcento(x.nome).includes(termo)))
+    .sort((a, b) => (ordem === "nome" ? a.nome.localeCompare(b.nome, "pt-BR") : ordem === "atraso" ? b.dias - a.dias : b.valor - a.valor));
   return (
     <>
       {!d.medx && <div className="aviso info" style={{ marginBottom: 12 }}>Os dados vêm do MedX e ainda não foram lidos. Clique em "Atualizar agora" no fim da tela.</div>}
@@ -643,7 +661,7 @@ export function AReceber() {
               <span>a receber nos próximos 30 dias</span>
             </div>
             <div className="kpi">
-              <Valor texto={String(r.devedores.length)} />
+              <Valor texto={String(r.totalDevedores ?? r.devedores.length)} />
               <span>pacientes com parcela vencida</span>
             </div>
           </div>
@@ -676,23 +694,51 @@ export function AReceber() {
               {r.devedores.length === 0 ? (
                 <div className="vazio">Nenhuma parcela vencida. 🎉</div>
               ) : (
-                <div className="rolagem" style={{ maxHeight: 360 }}>
-                  <table className="tabela">
-                    <thead>
-                      <tr><th>Paciente</th><th className="num">Valor</th><th className="num">Parcelas</th><th>Venceu em</th></tr>
-                    </thead>
-                    <tbody>
-                      {r.devedores.map((x) => (
-                        <tr key={`${x.id}-${x.nome}`}>
-                          <td>{x.nome}</td>
-                          <td className="num">{reais(x.valor)}</td>
-                          <td className="num">{x.parcelas}</td>
-                          <td className={x.dias > 60 ? "texto-vermelho" : ""}>{dataBr(x.maisAntigo)} · há {x.dias} dias</td>
-                        </tr>
+                <>
+                  <div className="barra-lote">
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                      {FAIXAS_ATRASO.map(([k, rot]) => (
+                        <button key={k} className={`chip ${faixa === k ? "ativo" : ""}`} onClick={() => setFaixa(k)}>
+                          {rot}
+                        </button>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
+                      <Ajuda id="financeiro.receber.filtros" />
+                    </div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                      <input type="search" aria-label="Buscar paciente" placeholder="Buscar paciente…" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ maxWidth: 200 }} />
+                      <select aria-label="Ordenar por" value={ordem} onChange={(e) => setOrdem(e.target.value as typeof ordem)} style={{ width: "auto" }}>
+                        <option value="valor">Maior valor</option>
+                        <option value="atraso">Mais atrasado</option>
+                        <option value="nome">Nome (A–Z)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="mudo" style={{ fontSize: 12, marginBottom: 6 }}>
+                    {devedores.length} de {r.totalDevedores ?? r.devedores.length} paciente(s)
+                  </div>
+                  {devedores.length === 0 ? (
+                    <div className="vazio">Ninguém encontrado com esse filtro.</div>
+                  ) : (
+                    <div className="rolagem" style={{ maxHeight: 360 }}>
+                      <table className="tabela">
+                        <thead>
+                          <tr><th>Paciente</th><th className="num">Valor em aberto</th><th className="num">Parcelas</th><th>Vencido desde</th><th className="num">Atraso</th></tr>
+                        </thead>
+                        <tbody>
+                          {devedores.map((x) => (
+                            <tr key={`${x.id}-${x.nome}`}>
+                              <td>{x.nome}</td>
+                              <td className="num">{reais(x.valor)}</td>
+                              <td className="num">{x.parcelas}</td>
+                              <td>{dataBr(x.maisAntigo)}</td>
+                              <td className={`num ${x.dias > 60 ? "texto-vermelho" : ""}`} style={{ whiteSpace: "nowrap" }}>{x.dias} dias</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>

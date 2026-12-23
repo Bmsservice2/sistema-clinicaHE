@@ -152,7 +152,7 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
       <div className="regra-sinal">
         <span>
           <b>Como conta:</b> consumo = queda do saldo de um dia para o outro (média dos últimos {d.regra.janela} dias; entradas não contam). Mínimo sugerido = consumo/dia × (prazo de entrega + {d.regra.margem}{" "}
-          dias). Prazo padrão: {d.regra.prazoPadrao} dias. <Link to="/regras">Ajustar</Link> <Ajuda id="estoque.comoConta" />
+          dias). Prazo padrão: {d.regra.prazoPadrao} dias. {pode("regras:ler") && <Link to="/regras">Ajustar</Link>} <Ajuda id="estoque.comoConta" />
         </span>
         <span className="mudo">
           {d.leitura ? `Lido do MedX ${dataHora(d.leitura.em)} · ${d.leitura.resumo}` : "Ainda não leu o MedX."}

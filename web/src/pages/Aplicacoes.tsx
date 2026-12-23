@@ -170,7 +170,7 @@ export function Aplicacoes({ pode }: { pode: (p: string) => boolean }) {
 
       {aba === "hoje" && <Hoje d={d} />}
       {aba === "tratamentos" && <Tratamentos d={d} pode={pode} acao={(rota, corpo, ok) => acao.mutate({ rota, corpo, ok })} />}
-      {aba === "baixas" && <Baixas />}
+      {aba === "baixas" && <Baixas pode={pode} />}
       {aba === "protocolos" && <Protocolos d={d} pode={pode} />}
     </>
   );
@@ -320,7 +320,7 @@ function Tratamentos({ d, pode, acao }: { d: Fila; pode: (p: string) => boolean;
                           Avisar fim
                         </button>
                       )}
-                      {t.conversaId && (
+                      {t.conversaId && pode("conversas:ler") && (
                         <Link className="botao" to={`/conversas?c=${t.conversaId}`}>
                           Conversa
                         </Link>
@@ -799,7 +799,7 @@ const DIV: Record<Baixas["divergencias"][number]["situacao"], [string, string]> 
 };
 const FEITO: Record<string, string> = { baixada: "baixada pelo painel", no_medx: "baixada no MedX", nao_usou: "não usou insumo" };
 
-function Baixas() {
+function Baixas({ pode }: { pode: (p: string) => boolean }) {
   const qc = useQueryClient();
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
   const [edit, setEdit] = useState<Record<string, ItemBaixa[]>>({});
@@ -824,7 +824,7 @@ function Baixas() {
           </>
         ) : (
           <>
-            <b>Baixa no MedX (D8 ainda não decidida):</b> a enfermagem baixa os insumos no MedX e marca aqui; o painel confere pela queda do saldo. Para o painel gravar a saída, ligue a regra <Link to="/regras">estoque.baixa_pelo_painel</Link> — só se a baixa
+            <b>Baixa no MedX (D8 ainda não decidida):</b> a enfermagem baixa os insumos no MedX e marca aqui; o painel confere pela queda do saldo. Para o painel gravar a saída, ligue a regra {pode("regras:ler") ? <Link to="/regras">estoque.baixa_pelo_painel</Link> : <b>estoque.baixa_pelo_painel</b>} — só se a baixa
             da sessão no MedX não tirar os insumos do estoque (evita baixa dupla).
           </>
         )}{" "}

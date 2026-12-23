@@ -480,7 +480,7 @@ export const sistema = {
   "sistema.roteiro.perfil": {
     titulo: "Roteiro do perfil",
     paraQue: "Os passos do dia desta função, separados por momento do dia.",
-    comoUsar: ["Siga de cima para baixo.", "Clique em \"abrir\" para ir à tela do passo."],
+    comoUsar: ["Siga de cima para baixo.", "Clique em \"abrir\" para ir à tela do passo. O \"abrir\" só aparece nas telas do seu perfil."],
   },
   "sistema.roteiro.manual.painel": {
     titulo: "Painel fora do ar",

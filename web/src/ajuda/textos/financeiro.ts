@@ -140,6 +140,16 @@ export const financeiro = {
     ],
     dica: 'Uma conta da lista: etiqueta "fixa" = veio das contas fixas; etiqueta "sócia" = é da sócia, não da clínica.',
   },
+  "financeiro.contas.verMais": {
+    titulo: "Ver mais / Ver menos",
+    paraQue: "A lista de contas mostra 6 contas por vez, para a tela não ficar comprida.",
+    comoUsar: [
+      'Clique em "Ver mais" para mostrar mais 6 contas.',
+      'Clique em "Ver menos" para voltar a mostrar só 6.',
+      "Ao trocar Abertas / Pagas / Todas ou Clínica / Sócia / Tudo, a lista volta a mostrar 6.",
+    ],
+    dica: "Ao abrir uma conta pela Caixa de cobranças, ela aparece na lista mesmo que esteja depois das 6 primeiras.",
+  },
   "financeiro.filtroCentro": {
     titulo: "Clínica / Sócia / Tudo",
     paraQue:
@@ -241,9 +251,25 @@ export const financeiro = {
   },
   "financeiro.receber.devedores": {
     titulo: "Quem deve",
-    paraQue: "Lista os pacientes com parcela vencida, do maior valor para o menor.",
-    comoUsar: ["Veja o valor, quantas parcelas e desde quando está vencido.", "Em vermelho, atrasos de mais de 60 dias."],
+    paraQue: "Lista todos os pacientes com parcela vencida, do maior valor para o menor.",
+    comoUsar: [
+      "Cada linha é um paciente: o valor em aberto, quantas parcelas, desde quando está vencido e há quantos dias (coluna Atraso).",
+      "Em vermelho, atrasos de mais de 60 dias.",
+      "Use os filtros acima da tabela para achar alguém ou um grupo de atraso.",
+    ],
     dica: "Use a lista para combinar a cobrança com a recepção.",
+  },
+  "financeiro.receber.filtros": {
+    titulo: "Filtros de quem deve",
+    paraQue: "Ajudam a achar um paciente ou um grupo de pacientes na lista de quem deve.",
+    comoUsar: [
+      "Clique numa faixa (1 a 30 dias, 31 a 60 dias, 61 a 90 dias, mais de 90 dias) para ver só quem está atrasado há esse tempo. Todas mostra todos.",
+      "A faixa olha a parcela mais antiga de cada paciente. Por isso a conta pode ser diferente do cartão ao lado, que soma parcela por parcela.",
+      "Digite parte do nome no campo Buscar paciente.",
+      "Escolha a ordem: maior valor, mais atrasado ou nome.",
+      'Acima da tabela aparece quantos pacientes estão sendo mostrados, por exemplo "5 de 32".',
+    ],
+    dica: "Para começar a cobrança, escolha mais de 90 dias e ordene por maior valor.",
   },
   "financeiro.receber.ranking": {
     titulo: "Pacientes que mais pagaram",
@@ -486,6 +512,15 @@ export const financeiro = {
     paraQue: "Filtra os e-mails da caixa de cobranças.",
     comoUsar: [
       'Use "Não viraram conta" para achar cobranças que o painel deixou passar.',
+    ],
+  },
+  "financeiro.caixa.verMais": {
+    titulo: "Ver mais / Ver menos",
+    paraQue: "A lista mostra 6 e-mails por vez, para a tela não ficar comprida.",
+    comoUsar: [
+      'Clique em "Ver mais" para mostrar mais 6.',
+      'Clique em "Ver menos" para voltar a mostrar só 6.',
+      "Ao trocar o filtro, a lista volta a mostrar 6.",
     ],
   },
   "financeiro.caixa.acoes": {

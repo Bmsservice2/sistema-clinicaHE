@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-23-financeiro-listas-enfermagem",
+    data: "2026-12-23",
+    titulo: "Financeiro mais fácil de consultar e acesso da enfermagem mais seguro",
+    tela: "/financeiro",
+    paraQue: "Achar rápido quem está devendo e não se perder em listas longas; e garantir que cada pessoa veja só o que é do seu trabalho.",
+    comoFunciona: "Em Financeiro › A receber, \"Quem deve\" virou uma tabela com busca pelo nome, filtro por tempo de atraso e ordem (maior valor, mais atrasado ou nome), agora com todos os pacientes que devem. Contas a pagar e Caixa de cobranças mostram 6 itens por vez, com \"Ver mais\" e \"Ver menos\". A conta da enfermagem abre só Aplicações e Estoque (no estoque ela confere, monta o pedido e registra a entrega; aprovar continua com a direção), e o sino, as novidades e o roteiro só mostram links de telas que o seu perfil abre.",
+  },
+  {
     id: "2026-12-21-integracoes-celular",
     data: "2026-12-21",
     titulo: "Leituras automáticas cabem no celular",

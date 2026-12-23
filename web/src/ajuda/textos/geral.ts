@@ -119,7 +119,7 @@ export const geral = {
     paraQue: "Mostra tudo o que foi criado ou mudado no sistema: quando, para que serve e como funciona.",
     comoUsar: [
       "Clique no ícone ao lado. O número em cima dele diz quantas novidades você ainda não viu.",
-      "Leia a lista. Em cada item, \"Abrir a tela\" leva direto para onde a novidade está.",
+      "Leia a lista. Em cada item, \"Abrir a tela\" leva direto para onde a novidade está. Só aparece se a tela é do seu perfil.",
       "Para fechar, clique no X ou fora da janela.",
     ],
   },
@@ -131,7 +131,7 @@ export const geral = {
       "Clique no sino para ver a lista.",
       "Clique em um item para ir direto à tela onde se resolve.",
     ],
-    dica: "Atualiza sozinho a cada 30 segundos.",
+    dica: "Atualiza sozinho a cada 30 segundos. Mostra só os avisos das telas do seu perfil.",
   },
   "geral.medx": {
     titulo: "Situação do MedX",

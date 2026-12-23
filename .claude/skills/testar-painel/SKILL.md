@@ -46,6 +46,21 @@ Lê **do código** todas as rotas GET e a permissão de cada uma, e confere cont
 acesso ao que pode e 403 no que não pode. Também confere que conta nova fica bloqueada até trocar a senha.
 Cria uma conta de teste por perfil (`@teste.local`) e apaga no fim.
 Rota nova com trava própria só para admin → acrescente em `SO_ADMIN` no script.
+**Enfermagem** (só Aplicações e Estoque, HE-01/02/04): com a conta de teste da enfermagem confere ainda que o
+`/api/auth/eu` traz exatamente as telas `aplicacoes` e `estoque` (sem `estoque:aprovar_pedido` nem `agenda:*`);
+`/api/aplicacoes`, `/api/aplicacoes/baixas`, `/api/estoque` e `/api/compras` dão 200 (com `podeAprovar` falso); e
+dão 403 aprovar/devolver pedido, receita, fornecedor, cadastro do item (prazo, deixar de acompanhar, compra),
+protocolos e doses, aviso de fim, e as rotas de agenda, confirmações, vagas, retornos, conversas, financeiro,
+regras, usuários, auditoria, reativação, módulos, direção e integrações. Todas recusam antes de ler o corpo ou o
+banco: nada é gravado. O mesmo vale como teste de unidade, sem banco, em `src/server/web/enfermagem.test.ts`
+(toda rota da API fora de Aplicações/Estoque responde 403 a uma sessão de enfermagem) e em
+`src/server/fundacao.test.ts` (permissões exatas da enfermagem). No navegador, a enfermagem que abre outra tela
+pela barra de endereço (ex.: `/financeiro`) vê "sem acesso para o seu perfil"; a tela inicial é Aplicações.
+Para todos os perfis, o script confere que o `/api/menu` (contadores do menu e do sino) só traz telas do perfil.
+A mesma regra das rotas (`web/src/acesso.ts`) esconde os links do sino, de "Abrir a tela ›" das Novidades e do
+"abrir" do Roteiro que levariam a "sem acesso" (teste de unidade em `src/server/acesso.test.ts`). As mudanças de
+pedido que continuam com a enfermagem (mandar para aprovação, marcar envio, registrar entrega, cancelar o que
+ainda não foi aprovado) têm teste em `src/server/services/compras.test.ts` e na rota em `enfermagem.test.ts`.
 
 ### 4. Funcionalidades (só local, grava dados de teste)
 ```bash
@@ -66,7 +81,9 @@ JavaScript, erro no console, API com erro 5xx ou acesso negado, título, **todos
 celular se a tela vaza para o lado, se alguma etiqueta passa da borda do bloco e se há blocos colados
 (menos de 10px entre eles). No fim abre uma conversa em 1370 px (menu aberto: a ficha tem de ficar
 na gaveta do botão Ficha, abrir e fechar, e o nome não pode quebrar) e em 1700 px (a ficha aparece como
-terceira coluna). Ainda no celular, abre os formulários Agenda › Nova pré-reserva, Aplicações › Programar sessões (com um tratamento simulado só no navegador, nada é gravado) e Aplicações › Protocolos: cada campo com pelo menos 120 px e nada passando da borda do bloco. Salva uma foto de página inteira por tela. Demora alguns minutos:
+terceira coluna). Em Financeiro (só lendo): Contas a pagar e Caixa de cobranças mostram no máximo 6 linhas,
+"Ver mais" acrescenta até 6 e "Ver menos" volta a 6; A receber › Quem deve tem as colunas Paciente, Valor em aberto,
+Parcelas, Vencido desde e Atraso, a busca sem resultado avisa e o filtro "mais de 90 dias" só mostra atraso maior que 90. Ainda no celular, abre os formulários Agenda › Nova pré-reserva, Aplicações › Programar sessões (com um tratamento simulado só no navegador, nada é gravado) e Aplicações › Protocolos: cada campo com pelo menos 120 px e nada passando da borda do bloco. Salva uma foto de página inteira por tela. Demora alguns minutos:
 rode em segundo plano. Olhe as fotos das telas que mudaram, de verdade, antes de dizer que está bom.
 
 ### 6. Produção, depois do Redeploy (só leitura)

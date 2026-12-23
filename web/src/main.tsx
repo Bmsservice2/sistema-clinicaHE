@@ -6,6 +6,7 @@ import { api, ErroApi, NOMES_PERFIL, type Eu } from "./api";
 import "./estilo.css";
 import { Icone, Marca } from "./icones";
 import { Atualizar, BuscaTopo, Novidades, Sino } from "./topo";
+import { rotaLiberada } from "./acesso";
 import { Avatar } from "./avatar";
 import { Ajuda } from "./ajuda/Ajuda";
 import { Agenda } from "./pages/Agenda";
@@ -79,6 +80,11 @@ function Painel({ eu }: { eu: Eu }) {
   const emAtualizacao = souAdmin ? undefined : eu.telas.find((t) => t.desligada && (loc.pathname === `/${t.chave}` || loc.pathname.startsWith(`/${t.chave}/`)));
   const ativa = (chave: string) => loc.pathname === `/${chave}` || loc.pathname.startsWith(`/${chave}/`);
   const inicial = eu.telas[0] ? `/${eu.telas[0].chave}` : "/regras";
+  // Rota de tela fora do perfil (ex.: enfermagem abrindo /financeiro pela barra de endereço) cai em "sem acesso".
+  // Mesma regra (web/src/acesso.ts) esconde no sino, nas novidades e no roteiro os links que dariam "sem acesso".
+  const liberada = (rota: string) => rotaLiberada(eu, rota);
+  const temTela = (chave: string) => liberada(`/${chave}`);
+  const temConfig = temTela;
   const menu = useQuery({ queryKey: ["menu"], queryFn: () => api<Menu>("/api/menu"), refetchInterval: 30_000 });
   const cont = menu.data?.contadores ?? {};
   const minMedx = menu.data?.medx?.em ? Math.round((Date.now() - new Date(menu.data.medx.em).getTime()) / 60_000) : null;
@@ -156,9 +162,9 @@ function Painel({ eu }: { eu: Eu }) {
           <BuscaTopo podeBuscar={pode("conversas:ler")} />
           <Ajuda id="geral.busca" />
           <Atualizar rota={loc.pathname} />
-          <Novidades key={eu.id} vistaDaConta={eu.novidadeVista} />
+          <Novidades key={eu.id} vistaDaConta={eu.novidadeVista} liberada={liberada} />
           <Ajuda id="geral.novidades" />
-          <Sino contadores={cont} />
+          <Sino contadores={cont} liberada={liberada} />
           <Ajuda id="geral.avisos" />
           <div className="usuario-topo">
             <button onClick={() => setMenuUsuario(!menuUsuario)} aria-expanded={menuUsuario}>
@@ -193,24 +199,24 @@ function Painel({ eu }: { eu: Eu }) {
         ) : (
         <Routes>
           <Route path="/" element={<Navigate to={inicial} replace />} />
-          <Route path="/inicio" element={<Inicio pode={pode} telas={eu.telas.map((t) => t.chave)} />} />
-          <Route path="/conversas" element={<Conversas pode={pode} />} />
-          <Route path="/objecoes" element={<Objecoes pode={pode} />} />
-          <Route path="/reabordagem" element={<Reabordagem pode={pode} />} />
-          <Route path="/reativacao" element={<Reativacao />} />
-          <Route path="/financeiro" element={<Financeiro pode={pode} />} />
-          <Route path="/agenda" element={<Agenda pode={pode} />} />
-          <Route path="/confirmacoes" element={<Confirmacoes pode={pode} />} />
-          <Route path="/estoque" element={<Estoque pode={pode} />} />
-          <Route path="/aplicacoes" element={<Aplicacoes pode={pode} />} />
-          <Route path="/direcao" element={<Direcao />} />
+          {temTela("inicio") && <Route path="/inicio" element={<Inicio pode={pode} telas={eu.telas.map((t) => t.chave)} />} />}
+          {temTela("conversas") && <Route path="/conversas" element={<Conversas pode={pode} />} />}
+          {temTela("objecoes") && <Route path="/objecoes" element={<Objecoes pode={pode} />} />}
+          {temTela("reabordagem") && <Route path="/reabordagem" element={<Reabordagem pode={pode} />} />}
+          {temTela("reativacao") && <Route path="/reativacao" element={<Reativacao />} />}
+          {temTela("financeiro") && <Route path="/financeiro" element={<Financeiro pode={pode} />} />}
+          {temTela("agenda") && <Route path="/agenda" element={<Agenda pode={pode} />} />}
+          {temTela("confirmacoes") && <Route path="/confirmacoes" element={<Confirmacoes pode={pode} />} />}
+          {temTela("estoque") && <Route path="/estoque" element={<Estoque pode={pode} />} />}
+          {temTela("aplicacoes") && <Route path="/aplicacoes" element={<Aplicacoes pode={pode} />} />}
+          {temTela("direcao") && <Route path="/direcao" element={<Direcao />} />}
           <Route path="/roteiro" element={<Roteiro eu={eu} pode={pode} />} />
-          <Route path="/integracoes" element={<Integracoes pode={pode} souAdmin={eu.perfil === "admin"} />} />
-          <Route path="/regras" element={<Regras pode={pode} />} />
+          {temTela("integracoes") && <Route path="/integracoes" element={<Integracoes pode={pode} souAdmin={eu.perfil === "admin"} />} />}
+          {temConfig("regras") && <Route path="/regras" element={<Regras pode={pode} />} />}
           {eu.perfil === "admin" && <Route path="/modulos" element={<Modulos />} />}
-          <Route path="/usuarios" element={<Usuarios eu={eu} />} />
+          {temConfig("usuarios") && <Route path="/usuarios" element={<Usuarios eu={eu} />} />}
           <Route path="/perfil" element={<Perfil eu={eu} />} />
-          <Route path="/auditoria" element={<Auditoria eu={eu} />} />
+          {temConfig("auditoria") && <Route path="/auditoria" element={<Auditoria eu={eu} />} />}
           {eu.telas
             .filter((t) => !["integracoes", "inicio", "conversas", "objecoes", "reabordagem", "reativacao", "financeiro", "agenda", "confirmacoes", "estoque", "aplicacoes", "direcao"].includes(t.chave))
             .map((t) => (

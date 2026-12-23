@@ -101,10 +101,10 @@ export const estoque = {
     titulo: "Botões de cada tratamento",
     paraQue: "Atalhos para resolver o que o paciente precisa. Só aparecem os botões que fazem sentido para aquela linha.",
     comoUsar: [
-      "Mensagem de falta: deixa uma mensagem pronta na conversa do paciente oferecendo remarcar e abre a tela Conversas. Ela só sai quando você clicar em enviar.",
+      "Mensagem de falta: deixa uma mensagem pronta na conversa do paciente oferecendo remarcar e abre a tela Conversas. Ela só sai quando você clicar em enviar. Só aparece para quem atende as conversas (recepção e direção).",
       "Programar: abre o quadro para marcar as sessões que faltam na agenda da enfermagem.",
-      "Avisar fim: envia pelo WhatsApp a mensagem de fim de tratamento. O sistema pede confirmação antes.",
-      "Conversa: abre a conversa do paciente.",
+      "Avisar fim: envia pelo WhatsApp a mensagem de fim de tratamento. O sistema pede confirmação antes. Só aparece para quem atende as conversas (recepção e direção).",
+      "Conversa: abre a conversa do paciente. Só aparece para quem atende as conversas (a enfermagem não vê).",
     ],
     dica: "O \"Avisar fim\" só funciona se o modelo de mensagem de fim de tratamento estiver cadastrado e aprovado (Reabordagem → Modelos).",
   },
@@ -112,7 +112,7 @@ export const estoque = {
     titulo: "Sessões marcadas",
     paraQue: "As próximas sessões deste paciente que já estão na agenda do MedX.",
     comoUsar: ["Para mudar o dia ou o horário de uma sessão, clique em Remarcar e escolha um novo horário livre."],
-    dica: "O botão Remarcar só aparece para quem tem permissão de mexer na agenda.",
+    dica: "O botão Remarcar só aparece para quem marca na agenda (recepção e direção). A enfermagem não vê.",
   },
   "estoque.aplic.programar": {
     titulo: "Programar sessões",
@@ -308,7 +308,7 @@ export const estoque = {
       "Mínimo sugerido: quanto ter guardado para aguentar até a próxima entrega, com uns dias de folga.",
       "Prazo padrão: quantos dias o fornecedor leva para entregar, quando o item não tem prazo próprio.",
     ],
-    dica: "\"Ajustar\" leva às Regras, onde a direção muda esses dias.",
+    dica: "\"Ajustar\" leva às Regras, onde a direção muda esses dias. Só aparece para quem tem acesso às Regras.",
   },
   "estoque.acompanhar": {
     titulo: "Acompanhar itens do MedX",
@@ -589,7 +589,7 @@ export const estoque = {
     titulo: "Cancelar pedido",
     paraQue: "Cancela o pedido. Ele sai da lista de andamento.",
     comoUsar: ["Clique e escreva o motivo."],
-    dica: "Depois de aprovado, só a direção pode cancelar.",
+    dica: "Depois de aprovado, só a direção pode cancelar: para os outros perfis o botão some.",
   },
 
   // ── Fornecedores ──

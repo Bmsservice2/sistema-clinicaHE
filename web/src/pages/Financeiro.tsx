@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
 import { AReceber, VisaoGeral, type Centro } from "./FinanceiroVisao";
@@ -67,6 +67,32 @@ const LEITURA: Record<Conta["leitura"], [string, string]> = {
   manual: ["conferida à mão", "p-cinza"],
 };
 const MEDX: Record<string, string> = { pendente: "MedX: aguardando lançamento", lancada: "MedX: lançada", bloqueada: "MedX: gravação bloqueada neste ambiente", falhou: "MedX: falhou", nao_aplica: "sócia: fora do MedX" };
+/** Quantos itens as listas mostram antes do botão "Ver mais" (e quantos cada clique acrescenta). */
+const POR_VEZ = 6;
+
+/** Botões "Ver mais" / "Ver menos" no pé de uma lista limitada. */
+function VerMais({ mostrando, total, setLimite, ajuda }: { mostrando: number; total: number; setLimite: (n: number) => void; ajuda: "financeiro.contas.verMais" | "financeiro.caixa.verMais" }) {
+  if (total <= POR_VEZ) return null;
+  return (
+    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 10 }}>
+      <span className="mudo" style={{ fontSize: 12 }}>
+        Mostrando {mostrando} de {total}
+      </span>
+      {mostrando < total && (
+        <button className="botao" onClick={() => setLimite(mostrando + POR_VEZ)}>
+          Ver mais
+        </button>
+      )}
+      {mostrando > POR_VEZ && (
+        <button className="botao" onClick={() => setLimite(POR_VEZ)}>
+          Ver menos
+        </button>
+      )}
+      <Ajuda id={ajuda} />
+    </div>
+  );
+}
+
 const TIPOS_MP: Record<string, string> = { pix_recebido: "Pix recebidos", point: "Cartão · Point", conta_paga: "Contas pagas", tarifa: "Tarifas", saque: "Saques e transferências", outro: "Outros" };
 
 const lerArquivo = (f: File, como: "base64" | "texto") =>
@@ -86,6 +112,8 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
   const centro = centroTela === "tudo" ? "" : centroTela;
   const [aberta, setAberta] = useState<string | null>(null);
   const [nova, setNova] = useState(false);
+  const [limite, setLimite] = useState(POR_VEZ);
+  useEffect(() => setLimite(POR_VEZ), [status, centro]);
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro" | "info"; texto: string } | null>(null);
   const pdfRef = useRef<HTMLInputElement>(null);
   const csvRef = useRef<HTMLInputElement>(null);
@@ -95,6 +123,12 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
     queryFn: () => api<Painel>(`/api/financeiro?status=${status}${centro ? `&centro=${centro}` : ""}`),
     refetchInterval: 30_000,
   });
+  // Conta aberta além do limite (ex.: vinda da Caixa de cobranças ou recém-criada): aumenta a lista uma vez até ela
+  // (em múltiplos de 6). Fechar a conta não encolhe a lista.
+  const indiceAberta = aberta ? (q.data?.contas.findIndex((c) => c.id === aberta) ?? -1) : -1;
+  useEffect(() => {
+    if (indiceAberta >= limite) setLimite(Math.ceil((indiceAberta + 1) / POR_VEZ) * POR_VEZ);
+  }, [indiceAberta, limite]);
   const recarregar = () => {
     qc.invalidateQueries({ queryKey: ["financeiro"] });
     qc.invalidateQueries({ queryKey: ["inicio"] });
@@ -130,6 +164,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
   if (q.error) return <div className="aviso erro">{(q.error as Error).message}</div>;
   const d = q.data!;
   const k = d.kpis;
+  const mostrarContas = Math.min(limite, d.contas.length);
 
   const cartaoConciliacao = (
     <div className="cartao escuro">
@@ -328,7 +363,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {d.contas.map((c) => {
+                  {d.contas.slice(0, mostrarContas).map((c) => {
                     const vencida = c.vencimento && c.vencimento < d.hoje && ["a_pagar", "aprovada"].includes(c.status);
                     return (
                       <Fragment key={c.id}>
@@ -369,6 +404,15 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
               </table>
             </div>
           )}
+          <VerMais
+            mostrando={mostrarContas}
+            total={d.contas.length}
+            setLimite={(n) => {
+              if (n < mostrarContas && d.contas.findIndex((c) => c.id === aberta) >= n) setAberta(null);
+              setLimite(n);
+            }}
+            ajuda="financeiro.contas.verMais"
+          />
         </div>
 
         <div style={{ display: "grid", gap: 14 }}>
@@ -410,6 +454,8 @@ const SITUACAO_EMAIL: Record<string, [string, string]> = {
 function CaixaCobrancas({ abrirConta, recarregarContas }: { abrirConta: (id: string) => void; recarregarContas: () => void }) {
   const qc = useQueryClient();
   const [filtro, setFiltro] = useState<"todos" | "conta" | "outros">("todos");
+  const [limite, setLimite] = useState(POR_VEZ);
+  useEffect(() => setLimite(POR_VEZ), [filtro]);
   const [erro, setErro] = useState<string | null>(null);
   const q = useQuery({
     queryKey: ["financeiro-emails"],
@@ -476,7 +522,7 @@ function CaixaCobrancas({ abrirConta, recarregarContas }: { abrirConta: (id: str
                   </tr>
                 </thead>
                 <tbody>
-                  {lista.map((e) => {
+                  {lista.slice(0, Math.min(limite, lista.length)).map((e) => {
                     const [rotulo, cor] = SITUACAO_EMAIL[e.situacao ?? "nao_cobranca"] ?? ["—", "p-cinza"];
                     return (
                       <tr key={e.emailId}>
@@ -519,6 +565,7 @@ function CaixaCobrancas({ abrirConta, recarregarContas }: { abrirConta: (id: str
               </table>
             </div>
           )}
+          <VerMais mostrando={Math.min(limite, lista.length)} total={lista.length} setLimite={setLimite} ajuda="financeiro.caixa.verMais" />
         </>
       )}
     </div>

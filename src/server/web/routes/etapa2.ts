@@ -310,6 +310,8 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
   app.post("/api/compras/:id/:acao", lerEstoque, async (req, reply) => {
     try {
       const p = z.object({ id: z.string().uuid(), acao: z.enum(["pedir_aprovacao", "aprovar", "devolver", "enviado", "cancelar", "receber"]) }).parse(req.params);
+      // Aprovar e devolver são da direção: recusa antes de abrir o pedido.
+      if ((p.acao === "aprovar" || p.acao === "devolver") && !podeAprovar(req)) return reply.code(403).send({ erro: "Só a direção aprova ou devolve pedido de compra." });
       if (p.acao === "receber") {
         const d = z.object({ itens: z.array(z.object({ itemId: z.number().int(), quantidade: z.number().min(0) })).min(1) }).parse(req.body);
         return await receber(db, req.usuario!, p.id, d.itens);

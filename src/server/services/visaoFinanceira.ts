@@ -66,6 +66,8 @@ export interface FotoMedx {
     aVencer30: number;
     faixas: { faixa: string; valor: number; pacientes: number }[];
     devedores: { id: number | null; nome: string; valor: number; parcelas: number; maisAntigo: string; dias: number }[];
+    /** Quantos pacientes têm parcela vencida (fotos antigas não têm: lá a lista vinha cortada em 50). */
+    totalDevedores?: number;
   } | null;
   profissionais: { nome: string; total: number; faturas: number }[] | null;
   procedimentos: { nome: string; total: number; quantidade: number }[] | null;
@@ -140,6 +142,9 @@ export function agregarDespesas(lancs: Lancamento[], dePara: Record<string, numb
   return { despesasDia, despesasMesCat };
 }
 
+/** Teto de segurança da lista de quem deve (os filtros da tela trabalham sobre ela inteira). */
+export const MAX_DEVEDORES = 1000;
+
 /** Contas a receber em aberto: vencidas por faixa de atraso e por paciente (pura). */
 export function agregarAReceber(lancs: Lancamento[], hoje: string) {
   const faixas = [
@@ -180,7 +185,8 @@ export function agregarAReceber(lancs: Lancamento[], hoje: string) {
     totalVencido: r2(faixas.reduce((s, f) => s + f.valor, 0)),
     aVencer30: r2(aVencer30),
     faixas: faixas.map((f) => ({ faixa: f.faixa, valor: r2(f.valor), pacientes: f.pac.size })),
-    devedores: [...devedores.values()].sort((a, b) => b.valor - a.valor).slice(0, 50),
+    devedores: [...devedores.values()].sort((a, b) => b.valor - a.valor).slice(0, MAX_DEVEDORES),
+    totalDevedores: devedores.size,
   };
 }
 

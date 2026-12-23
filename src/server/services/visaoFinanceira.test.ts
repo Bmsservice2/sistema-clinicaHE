@@ -57,6 +57,15 @@ describe("visão geral do financeiro", () => {
     expect(r.faixas.map((f) => f.valor)).toEqual([200, 0, 300, 1000]);
     expect(r.devedores[0]).toMatchObject({ nome: "Dora", valor: 1000 });
     expect(r.devedores[1]).toMatchObject({ nome: "Caio", valor: 500, parcelas: 2, maisAntigo: "2026-10-01", dias: 74 });
+    expect(r.totalDevedores).toBe(2);
+  });
+
+  it("contas a receber: a lista de quem deve não corta em 50 pacientes", () => {
+    const lancs = Array.from({ length: 120 }, (_, i) => lanc({ id: i + 1, vencimento: "2026-11-01", saldo: 100 + i, paciente: { id: i + 1, nome: `P${i + 1}` } }));
+    const r = agregarAReceber(lancs, "2026-12-14");
+    expect(r.devedores).toHaveLength(120);
+    expect(r.totalDevedores).toBe(120);
+    expect(r.devedores[0]).toMatchObject({ nome: "P120", valor: 219 });
   });
 
   it("compara o mês até hoje com o mesmo período do mês anterior e junta MedX e painel sem duplicar", () => {

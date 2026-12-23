@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { api, dataHora, type Eu } from "../api";
 import { CONTINGENCIA, PASSOS_ENSAIO, ROTEIRO } from "../roteiro";
 import { Ajuda } from "../ajuda/Ajuda";
+import { rotaLiberada } from "../acesso";
 
 /** I1 · Roteiro de operação por perfil, volta ao manual e ensaio cronometrado. */
 
@@ -66,7 +67,7 @@ export function Roteiro({ eu, pode }: { eu: Eu; pode: (p: string) => boolean }) 
               <ol className="roteiro-passos">
                 {b.passos.map((p, i) => (
                   <li key={i}>
-                    {p.texto} {p.tela && <Link to={p.tela} className="sem-impressao">abrir</Link>}
+                    {p.texto} {p.tela && rotaLiberada(eu, p.tela) && <Link to={p.tela} className="sem-impressao">abrir</Link>}
                   </li>
                 ))}
               </ol>

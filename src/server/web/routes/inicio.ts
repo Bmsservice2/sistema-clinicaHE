@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
-import { pode } from "../../auth/permissoes.js";
+import { contadoresDoPerfil, pode } from "../../auth/permissoes.js";
 import { cobrancas, contasPagar, conversas, objecaoOcorrencias, lembretes, objecoes, reabordagens, sincronizacoes } from "../../db/schema.js";
 import { diaNaClinica } from "../../lib/datas.js";
 import { filasDoUsuario } from "../../services/conversas.js";
@@ -64,7 +64,7 @@ export function rotasInicio(app: FastifyInstance, ctx: Contexto) {
       p("aplicacoes:registrar") ? filaEnfermagem(db).then((f) => [{ n: f.resumo.atrasados + f.resumo.hoje }]) : [],
     ]);
     return {
-      contadores: { conversas: conta(conv), agenda: conta(sinal), objecoes: conta(obj), reabordagem: conta(reab), financeiro: conta(fin), confirmacoes: conta(lemb), estoque: conta(est), aplicacoes: conta(apl) },
+      contadores: contadoresDoPerfil(u.perfil, { conversas: conta(conv), agenda: conta(sinal), objecoes: conta(obj), reabordagem: conta(reab), financeiro: conta(fin), confirmacoes: conta(lemb), estoque: conta(est), aplicacoes: conta(apl) }),
       medx: sinc[0] ? { em: sinc[0].executadaEm, ok: sinc[0].ok } : null,
     };
   });

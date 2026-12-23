@@ -81,12 +81,19 @@ const MATRIZ: Record<Perfil, { telas: Tela[]; permissoes: Permissao[] }> = {
       "reativacao:aprovar_lote", "agenda:ler", "cobranca:criar", "regras:ler",
     ],
   },
+  // Enfermagem (reunião de fechamento 25/11, HE-01/02/04): só Aplicações e Estoque. No estoque confere,
+  // monta e manda o pedido para aprovação e registra a entrega; aprovar, receita, fornecedor e cadastro do
+  // item ficam com a direção (estoque:aprovar_pedido). Sem agenda:ler: ela abria a agenda do sinal (Pix),
+  // as confirmações, as vagas e os retornos pela API, e Aplicações não usa nenhuma dessas rotas.
   enfermagem: {
     telas: ["aplicacoes", "estoque"],
-    permissoes: ["aplicacoes:registrar", "estoque:ler", "agenda:ler"],
+    permissoes: ["aplicacoes:registrar", "estoque:ler"],
   },
 };
 
 export const telasDoPerfil = (p: Perfil) => MATRIZ[p].telas;
 export const permissoesDoPerfil = (p: Perfil) => MATRIZ[p].permissoes;
 export const pode = (p: Perfil, perm: Permissao) => MATRIZ[p].permissoes.includes(perm);
+/** Contadores do menu e do sino: só os das telas que o perfil abre (ex.: comercial lê a agenda, mas não tem a tela). */
+export const contadoresDoPerfil = (p: Perfil, contadores: Record<string, number>) =>
+  Object.fromEntries(Object.entries(contadores).filter(([tela]) => (MATRIZ[p].telas as string[]).includes(tela)));

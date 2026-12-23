@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pode, telasDoPerfil } from "./auth/permissoes.js";
+import { pode, permissoesDoPerfil, telasDoPerfil } from "./auth/permissoes.js";
 import { montarFicha } from "./connectors/claude/ficha.js";
 import { assinaturaMpValida } from "./connectors/mercadopago/cliente.js";
 import { assinaturaMetaValida, lerWebhookMeta } from "./connectors/whatsapp/cliente.js";
@@ -113,6 +113,16 @@ describe("perfis", () => {
   it("enfermagem só vê aplicações e estoque", () => {
     expect(telasDoPerfil("enfermagem")).toEqual(["aplicacoes", "estoque"]);
     expect(pode("enfermagem", "conversas:ler")).toBe(false);
+  });
+  it("enfermagem: só registra aplicações e lê o estoque (HE-01/02/04, reunião de 25/11)", () => {
+    // Exatamente estas duas permissões: nada de agenda, conversas, financeiro, regras, usuários, auditoria…
+    expect([...permissoesDoPerfil("enfermagem")].sort()).toEqual(["aplicacoes:registrar", "estoque:ler"]);
+    // Aprovar pedido, ver receita, cadastrar fornecedor e mudar o cadastro do item são da direção.
+    expect(pode("enfermagem", "estoque:aprovar_pedido")).toBe(false);
+    expect(pode("direcao", "estoque:aprovar_pedido")).toBe(true);
+    for (const p of ["agenda:ler", "agenda:gravar", "cobranca:criar", "financeiro:ler", "regras:ler", "usuarios:gerir", "auditoria:ler", "integracoes:ler", "direcao:ler", "lgpd:titular"] as const) {
+      expect(pode("enfermagem", p), p).toBe(false);
+    }
   });
   it("só direção e admin aprovam objeção", () => {
     expect(pode("direcao", "objecoes:aprovar")).toBe(true);

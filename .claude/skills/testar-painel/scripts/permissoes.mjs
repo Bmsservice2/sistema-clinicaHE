@@ -63,6 +63,59 @@ confere("recepção e direção veem o botão", veBotao("recepcao") && veBotao("
 confere("comercial e enfermagem não veem o botão", !veBotao("comercial") && !veBotao("enfermagem"));
 confere("todo perfil que vê o botão abre a tela Agenda", ORDEM_PERFIS.filter(veBotao).every((p) => p === "admin" || telasDoPerfil(p).includes("agenda")));
 
+/**
+ * Enfermagem (HE-01/02/04, reunião de 25/11): só Aplicações e Estoque. Confere as telas do /api/auth/eu e que
+ * as escritas da direção e das outras áreas dão 403. Todas estas rotas recusam no exigir() (ou logo no começo
+ * da rota), antes de ler o corpo ou o banco: nada é gravado.
+ */
+async function confereEnfermagem(chama) {
+  etapa("Enfermagem: só Aplicações e Estoque");
+  const [, eu] = await chama("GET", "/api/auth/eu");
+  const telas = (eu?.telas ?? []).map((t) => t.chave);
+  confere("/api/auth/eu: telas = exatamente aplicacoes e estoque", JSON.stringify(telas) === JSON.stringify(["aplicacoes", "estoque"]), telas);
+  confere("/api/auth/eu: sem estoque:aprovar_pedido nem agenda", !(eu?.permissoes ?? []).some((p) => p === "estoque:aprovar_pedido" || p.startsWith("agenda:")), eu?.permissoes);
+  for (const rota of ["/api/aplicacoes", "/api/aplicacoes/baixas", "/api/estoque", "/api/compras"]) {
+    const [st, j] = await chama("GET", rota);
+    confere(`GET ${rota} → 200`, st === 200, j?.erro ?? st);
+    if (rota === "/api/compras" && st === 200) confere("Pedidos de compra: podeAprovar = false (sem botão Aprovar/Devolver)", j.podeAprovar === false, j.podeAprovar);
+  }
+  const uuid = "00000000-0000-4000-8000-000000000000";
+  const proibidas = [
+    // Estoque: o que é da direção.
+    ["POST", `/api/compras/${uuid}/aprovar`],
+    ["POST", `/api/compras/${uuid}/devolver`],
+    ["GET", `/api/compras/${uuid}/receita`],
+    ["POST", "/api/fornecedores"],
+    ["POST", "/api/estoque/itens/1"],
+    ["POST", "/api/estoque/itens/1/deixar"],
+    ["POST", "/api/estoque/itens/1/compra"],
+    // Aplicações: cadastro de protocolo e dose é da direção; mensagem ao paciente é da recepção.
+    ["POST", "/api/aplicacoes/protocolos"],
+    ["POST", "/api/aplicacoes/insumos"],
+    ["POST", `/api/aplicacoes/tratamentos/${uuid}/avisar-fim`],
+    // Outras áreas.
+    ["POST", "/api/agenda/conferir"],
+    ["GET", "/api/agenda/sinal"],
+    ["GET", "/api/confirmacoes"],
+    ["GET", "/api/vagas"],
+    ["GET", "/api/retornos"],
+    ["POST", `/api/conversas/${uuid}/enviar`],
+    ["POST", "/api/financeiro/contas"],
+    ["GET", "/api/financeiro/a-receber"],
+    ["PUT", "/api/regras/consulta.valor"],
+    ["POST", "/api/usuarios"],
+    ["GET", "/api/auditoria"],
+    ["POST", "/api/reativacao/lotes"],
+    ["PUT", "/api/modulos/financeiro"],
+    ["GET", "/api/direcao"],
+    ["GET", "/api/integracoes"],
+  ];
+  for (const [m, rota] of proibidas) {
+    const [st] = await chama(m, rota, m === "GET" ? undefined : {});
+    confere(`${m} ${rota} → 403`, st === 403, st);
+  }
+}
+
 const adm = await entrarAdmin();
 await conferePerfil("admin", adm.chama);
 
@@ -81,9 +134,13 @@ if (LOCAL) {
       await cliente(s0.cookie)("POST", "/api/auth/senha", { atual: "senhainicial123", nova: "TrocaTeste2026" });
       const s = await entrar(email, "TrocaTeste2026");
       await conferePerfil(perfil, cliente(s.cookie));
+      if (perfil === "enfermagem") await confereEnfermagem(cliente(s.cookie));
       // O menu só lista as telas do perfil.
       const [, menu] = await cliente(s.cookie)("GET", "/api/menu");
       if (menu) confere(`${perfil}: /api/menu respondeu`, Array.isArray(menu) || typeof menu === "object", menu);
+      // Sino e menu: só contadores das telas do perfil (ex.: comercial lê a agenda, mas não tem a tela Agenda).
+      const fora = Object.keys(menu?.contadores ?? {}).filter((k) => !telasDoPerfil(perfil).includes(k));
+      confere(`${perfil}: /api/menu só conta telas do perfil`, fora.length === 0, fora);
     }
   } finally {
     for (const id of criados) await adm.chama("DELETE", `/api/usuarios/${id}`);

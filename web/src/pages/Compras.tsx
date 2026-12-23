@@ -413,7 +413,7 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
           </button>
         )}
         {["enviado", "parcial"].includes(p.status) && <Ajuda id="estoque.pedido.receber" />}
-        {["rascunho", "aguarda_aprovacao", "aprovado", "enviado", "parcial"].includes(p.status) && (
+        {(["rascunho", "aguarda_aprovacao"].includes(p.status) || (d.podeAprovar && ["aprovado", "enviado", "parcial"].includes(p.status))) && (
           <button
             className="botao perigo"
             onClick={() => {
@@ -424,7 +424,7 @@ function CartaoPedido({ p, d, acao, erro }: { p: Pedido; d: DadosCompras; acao: 
             Cancelar
           </button>
         )}
-        {["rascunho", "aguarda_aprovacao", "aprovado", "enviado", "parcial"].includes(p.status) && <Ajuda id="estoque.pedido.cancelar" />}
+        {(["rascunho", "aguarda_aprovacao"].includes(p.status) || (d.podeAprovar && ["aprovado", "enviado", "parcial"].includes(p.status))) && <Ajuda id="estoque.pedido.cancelar" />}
       </div>
     </div>
   );
