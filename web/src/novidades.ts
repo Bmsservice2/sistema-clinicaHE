@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-23-design-cafe",
+    data: "2026-12-23",
+    titulo: "Visual novo do painel",
+    tela: "/inicio",
+    paraQue: "Deixar o painel mais limpo e fácil de ler, com o novo visual escolhido pelo departamento de design.",
+    comoFunciona: "Fundo creme, cartões brancos, textos em preto e a cor café nos botões, abas e filtros escolhidos. O menu lateral ficou preto com letras brancas, os números dos cartões ganharam um ícone, o dourado aparece só nos gráficos e o vermelho só nos alertas importantes. Nada mudou de lugar e tudo funciona igual; a logo continua a mesma.",
+  },
+  {
     id: "2026-12-23-fornecedor-excecoes",
     data: "2026-12-23",
     titulo: "Regras e problemas de cada fornecedor",
