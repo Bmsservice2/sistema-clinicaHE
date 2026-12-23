@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-23-tablet",
+    data: "2026-12-23",
+    titulo: "Painel ajustado para o tablet",
+    tela: "/financeiro",
+    paraQue: "Usar o painel no tablet, em pé ou deitado, com tudo no tamanho certo.",
+    comoFunciona: "No tablet em pé, os cartões de números ficam lado a lado e as tabelas ocupam a largura toda do bloco, como no computador (antes o tablet era tratado como celular). Em Financeiro › A receber, os filtros de \"Quem deve\" ficam numa linha só sempre que o bloco é largo, também no tablet deitado. O menu do tablet em pé continua no botão ☰, no alto.",
+  },
+  {
     id: "2026-12-23-quem-deve-parcelas-vencimento",
     data: "2026-12-23",
     titulo: "Quem deve: filtros de parcelas e de vencimento",

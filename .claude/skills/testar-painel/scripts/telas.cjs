@@ -1,4 +1,4 @@
-// Passa por todas as telas no computador (1440) e no celular (390), SÓ LENDO: abre cada "?" e fecha.
+// Passa por todas as telas no computador (1440), no tablet (em pé 810 e deitado 1080) e no celular (390), SÓ LENDO: abre cada "?" e fecha.
 // Confere: erro de JavaScript, erro no console, resposta da API com erro (5xx) ou acesso negado (401/403),
 // título da tela, todos os "?" abrindo o balão, e no celular se a tela não "vaza" para o lado.
 // Uso (da raiz do repositório): PAINEL_URL=… PAINEL_EMAIL=… PAINEL_SENHA=… node .claude/skills/testar-painel/scripts/telas.cjs [pasta-das-fotos]
@@ -13,6 +13,9 @@ const SEM_TITULO = new Set(["conversas"]);
 // As telas são lidas das rotas do código (web/src/main.tsx). Dentro de cada tela, cada aba também é aberta.
 const VIEWPORTS = [
   { nome: "computador", width: 1440, height: 900 },
+  // A equipe usa o painel principalmente no tablet (iPad: 810 × 1080 em pé, 1080 × 810 deitado).
+  { nome: "tablet-em-pe", width: 810, height: 1080 },
+  { nome: "tablet-deitado", width: 1080, height: 810 },
   { nome: "celular", width: 390, height: 844 },
 ];
 
@@ -140,7 +143,14 @@ const VIEWPORTS = [
       });
       for (const v of visual) anota(vp.nome, r, v);
       const vaza = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      if (vp.nome === "celular" && vaza > 1) anota(vp.nome, r, `a tela vaza ${vaza}px para o lado no celular`);
+      if (vp.nome !== "computador" && vaza > 1) anota(vp.nome, r, `a tela vaza ${vaza}px para o lado no ${vp.nome}`);
+      // No tablet a tabela ocupa a largura do bloco (não fica estreita com o fundo acabando no meio).
+      if (vp.nome.startsWith("tablet")) {
+        const estreitas = await p.evaluate(() =>
+          [...document.querySelectorAll("main table.tabela")].filter((t) => t.offsetParent && getComputedStyle(t).display !== "table" && t.parentElement && t.getBoundingClientRect().width < t.parentElement.getBoundingClientRect().width - 60).length,
+        );
+        if (estreitas) anota(vp.nome, r, `${estreitas} tabela(s) não ocupam a largura do bloco`);
+      }
       await p.evaluate(() => window.scrollTo(0, 0));
       await p.screenshot({ path: path.join(PASTA, `${vp.nome}-${r}.png`), fullPage: true });
       resumo.push(`[${vp.nome}] /${r}: "${titulo.replace("?", "").trim().slice(0, 40)}" · ${n} "?" (${abriu} abriram)${nomesAbas.length ? ` · abas: ${nomesAbas.join(", ")}` : ""}`);

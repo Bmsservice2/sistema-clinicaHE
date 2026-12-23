@@ -712,7 +712,7 @@ export function AReceber() {
               </div>
               <div className="mudo" style={{ fontSize: 12, marginTop: 8 }}>Quanto mais antigo, mais difícil de receber: comece a cobrança pelas faixas de baixo.</div>
             </div>
-            <div className="cartao">
+            <div className="cartao cq-filtros">
               <h2>
                 Quem deve <Ajuda id="financeiro.receber.devedores" />
               </h2>

@@ -76,7 +76,7 @@ Limpa tudo no fim (contas `@teste.local` e chamadas de IA `erro='teste-skill'`).
 ```bash
 node .claude/skills/testar-painel/scripts/telas.cjs <pasta-no-scratchpad>
 ```
-Abre todas as telas do menu e as internas, no computador (1440) e no celular (390). Em cada uma: erro de
+Abre todas as telas do menu e as internas, no computador (1440), no **tablet em pé (810) e deitado (1080)**, que é como a equipe usa o painel, e no celular (390). No tablet também confere que a tela não vaza para o lado e que as tabelas ocupam a largura do bloco. Em cada uma: erro de
 JavaScript, erro no console, API com erro 5xx ou acesso negado, título, **todos** os "?" abrindo o balão, e no
 celular se a tela vaza para o lado, se alguma etiqueta passa da borda do bloco e se há blocos colados
 (menos de 10px entre eles). No fim abre uma conversa em 1370 px (menu aberto: a ficha tem de ficar

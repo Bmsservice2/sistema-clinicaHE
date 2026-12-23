@@ -470,6 +470,9 @@ img.avatar { object-fit: cover; padding: 0; }
   .bolha { max-width: 88%; }
   .fila li { grid-template-columns: minmax(0, 1fr) auto; }
   .fila li .pilula { grid-column: 1 / -1; }
+}
+/* Celular (o tablet em pé fica com os cartões lado a lado, como no computador). */
+@media (max-width: 700px) {
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .kpi { padding: 12px 14px; }
 }
@@ -483,17 +486,19 @@ button.link { background: none; border: 0; padding: 0; color: var(--ouro); curso
 .lembrete-linha.fora td { opacity: 0.6; }
 .barra-lote { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .barra-lote select { width: auto; }
-/* Filtros numa linha só (Financeiro › Quem deve): os campos dividem a largura e encolhem sem quebrar a linha. */
+/* Filtros numa linha só (Financeiro › Quem deve): os campos dividem a largura do bloco e não quebram a linha.
+   A regra olha a largura do próprio bloco (tablet deitado e computador: uma linha). */
+.cq-filtros { container-type: inline-size; }
 .filtros-linha { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; margin-bottom: 8px; }
 .filtros-linha > select { flex: 0 1 auto; min-width: 0; width: auto; font-size: 13px; padding-left: 6px; padding-right: 0; }
 .filtros-linha > input { flex: 1 1 0; min-width: 104px; width: auto; font-size: 13px; padding-left: 9px; padding-right: 6px; }
-/* Bloco estreito (notebook): a busca fica na linha de cima e as listas lado a lado embaixo. */
-@media (max-width: 1439px) {
+/* Bloco estreito: a busca fica na linha de cima e as listas lado a lado embaixo. */
+@container (max-width: 480px) {
   .filtros-linha { flex-wrap: wrap; }
   .filtros-linha > input { flex-basis: 100%; }
   .filtros-linha > select { flex: 1 1 0; }
 }
-@media (max-width: 700px) {
+@container (max-width: 360px) {
   .filtros-linha > select { flex: 1 1 40%; }
 }
 .previa-modelo { white-space: pre-wrap; font-size: 13px; background: var(--creme); border: 1px dashed var(--linha); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
@@ -515,9 +520,11 @@ button.link { background: none; border: 0; padding: 0; color: var(--ouro); curso
   .cartao { box-shadow: none; break-inside: avoid; }
 }
 
-/* celular: tabela larga rola dentro do cartão em vez de alargar a página */
-@media (max-width: 860px) {
+/* celular: tabela larga rola dentro do cartão em vez de alargar a página (no tablet a tabela ocupa o bloco todo) */
+@media (max-width: 700px) {
   table.tabela { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+}
+@media (max-width: 860px) {
   .barra-lote > * { min-width: 0; max-width: 100%; }
   .barra-lote select, .barra-lote input { max-width: 100%; }
 }
