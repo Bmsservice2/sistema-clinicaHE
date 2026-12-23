@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-23-quem-deve-parcelas-vencimento",
+    data: "2026-12-23",
+    titulo: "Quem deve: filtros de parcelas e de vencimento",
+    tela: "/financeiro",
+    paraQue: "Achar mais rápido um grupo de pacientes que devem: por quantas parcelas estão em aberto ou por quando venceram.",
+    comoFunciona: "Em Financeiro › A receber › Quem deve, escolha Parcelas (1, 2 ou 3 ou mais) e as datas em \"Vencido entre\". Os filtros funcionam junto com a busca pelo nome e o tempo de atraso. \"Limpar filtros\" volta a mostrar todos.",
+  },
+  {
     id: "2026-12-23-financeiro-listas-enfermagem",
     data: "2026-12-23",
     titulo: "Financeiro mais fácil de consultar e acesso da enfermagem mais seguro",

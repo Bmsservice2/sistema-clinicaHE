@@ -83,7 +83,7 @@ celular se a tela vaza para o lado, se alguma etiqueta passa da borda do bloco e
 na gaveta do botão Ficha, abrir e fechar, e o nome não pode quebrar) e em 1700 px (a ficha aparece como
 terceira coluna). Em Financeiro (só lendo): Contas a pagar e Caixa de cobranças mostram no máximo 6 linhas,
 "Ver mais" acrescenta até 6 e "Ver menos" volta a 6; A receber › Quem deve tem as colunas Paciente, Valor em aberto,
-Parcelas e Vencido desde (data · há N dias) e cabe no bloco sem rolar para o lado, a busca sem resultado avisa e o filtro "mais de 90 dias" só mostra atraso maior que 90. Ainda no celular, abre os formulários Agenda › Nova pré-reserva, Aplicações › Programar sessões (com um tratamento simulado só no navegador, nada é gravado) e Aplicações › Protocolos: cada campo com pelo menos 120 px e nada passando da borda do bloco. Salva uma foto de página inteira por tela. Demora alguns minutos:
+Parcelas e Vencido desde (data · há N dias) e cabe no bloco sem rolar para o lado, a busca sem resultado avisa e o filtro "mais de 90 dias" só mostra atraso maior que 90, "1 parcela" só mostra quem tem 1 parcela, "Vencido até" antigo não acha ninguém e "Limpar filtros" volta a mostrar todos. Ainda no celular, abre os formulários Agenda › Nova pré-reserva, Aplicações › Programar sessões (com um tratamento simulado só no navegador, nada é gravado) e Aplicações › Protocolos: cada campo com pelo menos 120 px e nada passando da borda do bloco. Salva uma foto de página inteira por tela. Demora alguns minutos:
 rode em segundo plano. Olhe as fotos das telas que mudaram, de verdade, antes de dizer que está bom.
 
 ### 6. Produção, depois do Redeploy (só leitura)

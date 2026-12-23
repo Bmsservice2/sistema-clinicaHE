@@ -256,7 +256,17 @@ const VIEWPORTS = [
         const sobra = await deve.locator("table").evaluate((t) => t.scrollWidth - (t.parentElement?.clientWidth ?? t.scrollWidth));
         if (sobra > 2) anota(vpAtual, rota, `Quem deve: a tabela passa ${sobra}px da largura do bloco (precisa rolar para o lado)`);
         await deve.getByRole("button", { name: "Todas", exact: true }).click();
-        resumo.push(`[computador] /financeiro › Quem deve: ${total} paciente(s), cabeçalho e filtros conferidos (${dias.length} com mais de 90 dias)`);
+        // Parcelas: "1 parcela" só mostra quem tem 1 parcela vencida.
+        await deve.getByRole("combobox", { name: "Parcelas" }).selectOption("1");
+        const parc = (await deve.locator("tbody tr td:nth-child(3)").allTextContents()).map((x) => parseInt(x, 10));
+        if (parc.some((x) => x !== 1)) anota(vpAtual, rota, "Quem deve: filtro 1 parcela mostrou quem tem mais parcelas");
+        await deve.getByRole("combobox", { name: "Parcelas" }).selectOption("todas");
+        // Vencimento: "vencido até" muito antigo não acha ninguém; "Limpar filtros" volta a mostrar todos.
+        await deve.getByLabel("Vencido até").fill("2000-01-01");
+        if (!(await deve.getByText("Ninguém encontrado com esse filtro.").isVisible())) anota(vpAtual, rota, "Quem deve: filtro de vencimento não filtrou");
+        await deve.getByRole("button", { name: "Limpar filtros" }).click();
+        if ((await deve.locator("tbody tr").count()) !== total) anota(vpAtual, rota, "Quem deve: Limpar filtros não voltou a mostrar todos");
+        resumo.push(`[computador] /financeiro › Quem deve: ${total} paciente(s), cabeçalho e filtros conferidos (${dias.length} com mais de 90 dias, ${parc.length} com 1 parcela)`);
       } else resumo.push("[computador] /financeiro › Quem deve: sem parcela vencida (nada para filtrar)");
       await deve.screenshot({ path: path.join(PASTA, "financeiro-quem-deve.png") });
     } else resumo.push("[computador] /financeiro › Quem deve: sem dados do MedX");

@@ -634,6 +634,9 @@ export function AReceber() {
   const [busca, setBusca] = useState("");
   const [faixa, setFaixa] = useState<(typeof FAIXAS_ATRASO)[number][0]>("todas");
   const [ordem, setOrdem] = useState<"valor" | "atraso" | "nome">("valor");
+  const [parcelas, setParcelas] = useState<"todas" | "1" | "2" | "3+">("todas");
+  const [vencDe, setVencDe] = useState("");
+  const [vencAte, setVencAte] = useState("");
   if (q.isLoading) return <div className="cartao"><div className="vazio">Carregando…</div></div>;
   if (q.error) return <div className="aviso erro">{(q.error as Error).message}</div>;
   const d = q.data!;
@@ -642,8 +645,24 @@ export function AReceber() {
   const faturado = d.medx?.fonteEntradas === "faturas";
   const [, , de, ate] = FAIXAS_ATRASO.find((f) => f[0] === faixa)!;
   const termo = semAcento(busca.trim());
+  const filtrando = !!(termo || faixa !== "todas" || parcelas !== "todas" || vencDe || vencAte);
+  const limpar = () => {
+    setBusca("");
+    setFaixa("todas");
+    setParcelas("todas");
+    setVencDe("");
+    setVencAte("");
+  };
   const devedores = (r?.devedores ?? [])
-    .filter((x) => x.dias >= de && x.dias <= ate && (!termo || semAcento(x.nome).includes(termo)))
+    .filter(
+      (x) =>
+        x.dias >= de &&
+        x.dias <= ate &&
+        (!termo || semAcento(x.nome).includes(termo)) &&
+        (parcelas === "todas" || (parcelas === "3+" ? x.parcelas >= 3 : x.parcelas === Number(parcelas))) &&
+        (!vencDe || x.maisAntigo >= vencDe) &&
+        (!vencAte || x.maisAntigo <= vencAte),
+    )
     .sort((a, b) => (ordem === "nome" ? a.nome.localeCompare(b.nome, "pt-BR") : ordem === "atraso" ? b.dias - a.dias : b.valor - a.valor));
   return (
     <>
@@ -711,6 +730,23 @@ export function AReceber() {
                         <option value="atraso">Mais atrasado</option>
                         <option value="nome">Nome (A–Z)</option>
                       </select>
+                      <select aria-label="Parcelas" value={parcelas} onChange={(e) => setParcelas(e.target.value as typeof parcelas)} style={{ width: "auto" }}>
+                        <option value="todas">Todas as parcelas</option>
+                        <option value="1">1 parcela</option>
+                        <option value="2">2 parcelas</option>
+                        <option value="3+">3 ou mais</option>
+                      </select>
+                    </div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                      <span className="mudo" style={{ fontSize: 13 }}>Vencido entre</span>
+                      <input type="date" aria-label="Vencido a partir de" value={vencDe} max={vencAte || undefined} onChange={(e) => setVencDe(e.target.value)} style={{ width: "auto" }} />
+                      <span className="mudo" style={{ fontSize: 13 }}>e</span>
+                      <input type="date" aria-label="Vencido até" value={vencAte} min={vencDe || undefined} onChange={(e) => setVencAte(e.target.value)} style={{ width: "auto" }} />
+                      {filtrando && (
+                        <button type="button" className="botao" onClick={limpar}>
+                          Limpar filtros
+                        </button>
+                      )}
                     </div>
                   </div>
                   <div className="mudo" style={{ fontSize: 12, marginBottom: 6 }}>
