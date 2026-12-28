@@ -104,6 +104,18 @@ export async function limparFornecedoresDemo(db: Db) {
   return { fornecedores: apagados.length, pedidos: peds[0]?.n ?? 0 };
 }
 
+/**
+ * Remove só as contas fixas "(demo)" e as contas a pagar que elas geraram (ainda não pagas). O resto da
+ * demonstração continua. Devolve quantas fixas e contas saíram.
+ */
+export async function limparFixasDemo(db: Db) {
+  const fixas = sql`(select id from contas_fixas where fornecedor like '(demo)%')`;
+  const contas = (await db.execute(sql`delete from contas_pagar where fixa_id in ${fixas} and status <> 'paga' returning id`)) as unknown as unknown[];
+  await db.execute(sql`update contas_pagar set fixa_id = null where fixa_id in ${fixas}`);
+  const apagadas = (await db.execute(sql`delete from contas_fixas where fornecedor like '(demo)%' returning id`)) as unknown as unknown[];
+  return { fixas: apagadas.length, contas: contas.length };
+}
+
 export async function carregarDemo(db: Db) {
   agora = Date.now();
   await limparDemo(db);
