@@ -713,6 +713,15 @@ export function Fornecedores() {
     },
     onError: (e) => setMsg({ tipo: "erro", texto: (e as Error).message }),
   });
+  const excluir = useMutation({
+    mutationFn: (id: string) => api<{ nome: string; pedidosApagados: number }>(`/api/fornecedores/${id}`, { metodo: "DELETE" }),
+    onSuccess: (r) => {
+      setMsg({ tipo: "ok", texto: `Fornecedor ${r.nome} excluído${r.pedidosApagados ? ` (com ${r.pedidosApagados} pedido(s) em rascunho)` : ""}.` });
+      setVendo(null);
+      qc.invalidateQueries({ queryKey: ["compras"] });
+    },
+    onError: (e) => setMsg({ tipo: "erro", texto: (e as Error).message }),
+  });
   if (q.isLoading) return <div className="vazio">Carregando…</div>;
   if (q.error || !q.data) return <div className="aviso erro">{(q.error as Error)?.message}</div>;
   const podeEditar = q.data.podeAprovar;
@@ -928,6 +937,15 @@ export function Fornecedores() {
                               Bloquear
                             </button>
                           ))}
+                        {podeEditar && (
+                          <button
+                            className="botao perigo"
+                            disabled={excluir.isPending}
+                            onClick={() => confirm(`Excluir ${f.nome}? Some da lista, junto com os pedidos em rascunho dele, e os itens ficam sem esse fornecedor. Não dá para desfazer.`) && excluir.mutate(f.id)}
+                          >
+                            Excluir
+                          </button>
+                        )}
                         <button className="botao" onClick={() => setVendo(vendo === f.id ? null : f.id)}>
                           Ocorrências
                         </button>

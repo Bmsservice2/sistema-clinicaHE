@@ -112,6 +112,31 @@ export async function bloquearFornecedor(db: Db, u: Usuario, id: string, d: { bl
   await auditar(db, quem(u), d.bloqueado ? "fornecedor.bloqueado" : "fornecedor.desbloqueado", { entidade: "fornecedor", entidadeId: id, dados: d.bloqueado ? { motivo } : undefined });
 }
 
+/**
+ * Excluir fornecedor cadastrado por engano (ou de teste). Só se ele nunca teve pedido aprovado, enviado ou
+ * entregue: o histórico de compras não se apaga (para esses, use Bloquear). Rascunhos e cancelados saem junto,
+ * as ocorrências também, e os itens ficam sem esse fornecedor (principal ou alternativo).
+ */
+export async function excluirFornecedor(db: Db, u: Usuario, id: string) {
+  const [f] = await db.select().from(fornecedores).where(eq(fornecedores.id, id));
+  if (!f) throw new ErroEstoque(404, "Fornecedor não encontrado.");
+  const peds = await db.select({ id: pedidosCompra.id, status: pedidosCompra.status }).from(pedidosCompra).where(eq(pedidosCompra.fornecedorId, id));
+  const comHistorico = peds.filter((p) => !["rascunho", "aguarda_aprovacao", "cancelado"].includes(p.status));
+  if (comHistorico.length)
+    throw new ErroEstoque(409, `Este fornecedor já tem ${comHistorico.length} pedido(s) aprovado(s) ou enviado(s): o histórico de compras não pode ser apagado. Use Bloquear (ou desative) para não pedir mais a ele.`);
+  const ids = peds.map((p) => p.id);
+  if (ids.length) {
+    await db.delete(pedidoItens).where(inArray(pedidoItens.pedidoId, ids));
+    await db.delete(pedidosCompra).where(inArray(pedidosCompra.id, ids));
+  }
+  await db.delete(fornecedorOcorrencias).where(eq(fornecedorOcorrencias.fornecedorId, id));
+  await db.update(estoqueItens).set({ fornecedorId: null }).where(eq(estoqueItens.fornecedorId, id));
+  await db.update(estoqueItens).set({ fornecedorAlternativoId: null }).where(eq(estoqueItens.fornecedorAlternativoId, id));
+  await db.delete(fornecedores).where(eq(fornecedores.id, id));
+  await auditar(db, quem(u), "fornecedor.excluido", { entidade: "fornecedor", entidadeId: id, dados: { nome: f.nome, pedidosApagados: ids.length } });
+  return { nome: f.nome, pedidosApagados: ids.length };
+}
+
 type Historico = { ocorrencias: { total: number; porTipo: Partial<Record<TipoOcorrencia, number>> }; atrasoMedioDias: number | null; entregasAtrasadas: number };
 const historicoVazio = (): Historico => ({ ocorrencias: { total: 0, porTipo: {} }, atrasoMedioDias: null, entregasAtrasadas: 0 });
 

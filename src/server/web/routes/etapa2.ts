@@ -17,6 +17,7 @@ import {
   alterarPedido,
   apagarOcorrencia,
   bloquearFornecedor,
+  excluirFornecedor,
   configurarItem,
   editarItens,
   gerarSugeridos,
@@ -382,6 +383,14 @@ export function rotasEtapa2(app: FastifyInstance, ctx: Contexto) {
       const d = z.object({ bloqueado: z.boolean(), motivo: z.string().max(300).nullish() }).parse(req.body);
       await bloquearFornecedor(db, req.usuario!, id, d);
       return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  app.delete("/api/fornecedores/:id", { preHandler: exigir("estoque:aprovar_pedido") }, async (req, reply) => {
+    try {
+      return { ok: true, ...(await excluirFornecedor(db, req.usuario!, z.string().uuid().parse((req.params as { id: string }).id))) };
     } catch (e) {
       return tratar(reply, e);
     }

@@ -503,6 +503,32 @@ try {
   const [, aud2] = await A("GET", `/api/auditoria?texto=${encodeURIComponent("trocou a propria senha")}&limite=50`);
   confere("auditoria acha a ação sem acento (“propria” → “própria”)", (aud2.itens ?? aud2).length > 0, aud2);
 
+  // ───── Estoque: excluir fornecedor cadastrado por engano ─────
+  etapa("Estoque: excluir fornecedor cadastrado por engano");
+  {
+    const nome = `Fornecedor teste-skill ${marca}`;
+    let [st, f] = await A("POST", "/api/fornecedores", { nome });
+    confere("fornecedor de teste criado", st === 200 && f?.id, f);
+    let p1;
+    [st, p1] = await A("POST", "/api/compras", { fornecedorId: f.id });
+    confere("pedido em rascunho para ele", st === 200 && p1?.id, p1);
+    let r;
+    [st, r] = await A("DELETE", `/api/fornecedores/${f.id}`);
+    confere("excluir fornecedor só com rascunho → 200 e o rascunho sai junto", st === 200 && r?.pedidosApagados === 1, r);
+    confere("fornecedor e rascunho sumiram", Number((await db.query("select count(*)::int as n from fornecedores where id = $1", [f.id])).rows[0].n) === 0 && Number((await db.query("select count(*)::int as n from pedidos_compra where id = $1", [p1.id])).rows[0].n) === 0);
+    // Com pedido aprovado: recusa (histórico de compras não se apaga).
+    [st, f] = await A("POST", "/api/fornecedores", { nome: nome + " B" });
+    let p2;
+    [st, p2] = await A("POST", "/api/compras", { fornecedorId: f.id });
+    await db.query("update pedidos_compra set status = 'aprovado' where id = $1", [p2.id]);
+    [st, r] = await A("DELETE", `/api/fornecedores/${f.id}`);
+    confere("fornecedor com pedido aprovado não é excluído (409, use Bloquear)", st === 409 && /Bloquear/.test(r?.erro ?? ""), r);
+    confere("excluir fornecedor fica na auditoria", Number((await db.query("select count(*)::int as n from auditoria where acao = 'fornecedor.excluido'")).rows[0].n) > 0);
+    await db.query("delete from pedido_itens where pedido_id = $1", [p2.id]);
+    await db.query("delete from pedidos_compra where id = $1", [p2.id]);
+    await db.query("delete from fornecedores where id = $1", [f.id]);
+  }
+
   // ───── Demonstração: remover só os fornecedores "(demo)" ─────
   etapa("Demonstração: remover só os fornecedores de demonstração");
   {

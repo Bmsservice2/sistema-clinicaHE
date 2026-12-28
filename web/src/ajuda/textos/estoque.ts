@@ -660,9 +660,10 @@ export const estoque = {
       "Editar: muda os dados e as regras do fornecedor.",
       "Bloquear: para de comprar dele (por exemplo, problema de qualidade). Escreva o motivo. Pedido com fornecedor bloqueado não é aprovado nem enviado, e o pedido sugerido usa o fornecedor alternativo do item.",
       "Desbloquear: libera o fornecedor de novo.",
+      "Excluir: apaga um fornecedor cadastrado por engano ou de teste, junto com os pedidos em rascunho dele. Só funciona se ele nunca teve pedido aprovado ou enviado; se já teve, use Bloquear, para não perder o histórico de compras.",
       "Ocorrências: mostra e registra os problemas com o fornecedor.",
     ],
-    dica: "Editar, Bloquear e Desbloquear aparecem só para a direção.",
+    dica: "Editar, Bloquear, Desbloquear e Excluir aparecem só para a direção.",
   },
   "estoque.fornecedor.ocorrencias": {
     titulo: "Ocorrências",

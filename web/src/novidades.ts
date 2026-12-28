@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-28-excluir-fornecedor",
+    data: "2026-12-28",
+    titulo: "Excluir fornecedor cadastrado por engano",
+    tela: "/estoque?aba=fornecedores",
+    paraQue: "Apagar um fornecedor criado por engano ou de teste.",
+    comoFunciona: "Em Estoque e compras › Fornecedores, a direção tem o botão \"Excluir\". Ele apaga o fornecedor e os pedidos em rascunho dele. Fornecedor que já teve pedido aprovado ou enviado não pode ser excluído, para não perder o histórico: nesse caso, use \"Bloquear\".",
+  },
+  {
     id: "2026-12-28-design-preto-dourado",
     data: "2026-12-28",
     titulo: "Visual novo: preto e dourado",
