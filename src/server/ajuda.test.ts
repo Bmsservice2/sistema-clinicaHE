@@ -9,7 +9,7 @@ import { AJUDA } from "../../web/src/ajuda/textos";
  * texto ficou para trás) ou quando um texto está incompleto.
  */
 const WEB = join(__dirname, "../../web/src");
-const SEM_AJUDA = new Set(["EmBreve.tsx", "Entrar.tsx"]); // tela provisória e tela de login
+const SEM_AJUDA = new Set(["EmBreve.tsx", "Entrar.tsx", "MenuQuadrado.tsx"]); // tela provisória, login e o menu dos quadrados (o ? vem de quem o abre, pelo Suspenso)
 
 function arquivos(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
