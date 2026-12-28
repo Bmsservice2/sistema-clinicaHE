@@ -91,9 +91,15 @@ const MATRIZ: Record<Perfil, { telas: Tela[]; permissoes: Permissao[] }> = {
   },
 };
 
-export const telasDoPerfil = (p: Perfil) => MATRIZ[p].telas;
+/**
+ * Pedido do usuário (28/12): por enquanto, quem não é a conta admin BMS só vê Financeiro, Aplicações e Estoque
+ * (dentro do que o perfil já tinha). Para voltar ao normal, esvazie esta trava.
+ */
+export const TELAS_LIBERADAS_FORA_DO_ADMIN: Tela[] | null = ["financeiro", "aplicacoes", "estoque"];
+export const telasDoPerfil = (p: Perfil): Tela[] =>
+  p === "admin" || !TELAS_LIBERADAS_FORA_DO_ADMIN ? MATRIZ[p].telas : MATRIZ[p].telas.filter((t) => TELAS_LIBERADAS_FORA_DO_ADMIN.includes(t));
 export const permissoesDoPerfil = (p: Perfil) => MATRIZ[p].permissoes;
 export const pode = (p: Perfil, perm: Permissao) => MATRIZ[p].permissoes.includes(perm);
 /** Contadores do menu e do sino: só os das telas que o perfil abre (ex.: comercial lê a agenda, mas não tem a tela). */
 export const contadoresDoPerfil = (p: Perfil, contadores: Record<string, number>) =>
-  Object.fromEntries(Object.entries(contadores).filter(([tela]) => (MATRIZ[p].telas as string[]).includes(tela)));
+  Object.fromEntries(Object.entries(contadores).filter(([tela]) => (telasDoPerfil(p) as string[]).includes(tela)));

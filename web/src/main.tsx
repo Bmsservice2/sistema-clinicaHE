@@ -75,12 +75,12 @@ function Painel({ eu }: { eu: Eu }) {
   const loc = useLocation();
   const navegar = useNavigate();
   const pode = (p: string) => eu.permissoes.includes(p);
-  const config = CONFIG.filter((c) => pode(c.perm) && (!c.soAdmin || eu.perfil === "admin"));
+  const config = CONFIG.filter((c) => pode(c.perm) && eu.perfil === "admin"); // por enquanto só a conta admin BMS (28/12)
   const souAdmin = eu.perfil === "admin";
   // Módulo desligado: para a equipe, a tela mostra o aviso "Em atualização" no lugar do conteúdo.
   const emAtualizacao = souAdmin ? undefined : eu.telas.find((t) => t.desligada && (loc.pathname === `/${t.chave}` || loc.pathname.startsWith(`/${t.chave}/`)));
   const ativa = (chave: string) => loc.pathname === `/${chave}` || loc.pathname.startsWith(`/${chave}/`);
-  const inicial = eu.telas[0] ? `/${eu.telas[0].chave}` : "/regras";
+  const inicial = eu.telas[0] ? `/${eu.telas[0].chave}` : eu.perfil === "admin" ? "/regras" : "/perfil";
   // Rota de tela fora do perfil (ex.: enfermagem abrindo /financeiro pela barra de endereço) cai em "sem acesso".
   // Mesma regra (web/src/acesso.ts) esconde no sino, nas novidades e no roteiro os links que dariam "sem acesso".
   const liberada = (rota: string) => rotaLiberada(eu, rota);

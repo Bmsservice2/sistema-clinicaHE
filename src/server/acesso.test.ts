@@ -12,24 +12,27 @@ describe("rotas liberadas no painel", () => {
     for (const r of ["/aplicacoes", "/aplicacoes?aba=baixas", "/estoque?aba=pedidos", "/roteiro", "/perfil"]) expect(rotaLiberada(e, r), r).toBe(true);
     for (const r of ["/inicio", "/conversas", "/agenda", "/confirmacoes", "/financeiro?aba=receber", "/regras", "/usuarios", "/auditoria", "/modulos", "/integracoes", "/direcao"]) expect(rotaLiberada(e, r), r).toBe(false);
   });
-  it("comercial não abre a Agenda, mas abre Regras; recepção abre a Agenda", () => {
-    expect(rotaLiberada(eu("comercial"), "/agenda")).toBe(false);
-    expect(rotaLiberada(eu("comercial"), "/regras")).toBe(true);
-    expect(rotaLiberada(eu("recepcao"), "/agenda")).toBe(true);
-    expect(rotaLiberada(eu("recepcao"), "/usuarios")).toBe(false);
+  it("trava de 28/12: fora do admin só Financeiro, Aplicações e Estoque (dentro do perfil); nada de Configuração", () => {
+    for (const p of ["comercial", "recepcao"] as const)
+      for (const r of ["/inicio", "/conversas", "/agenda", "/confirmacoes", "/objecoes", "/reabordagem", "/regras", "/usuarios", "/financeiro"]) expect(rotaLiberada(eu(p), r), `${p} ${r}`).toBe(false);
+    for (const r of ["/financeiro", "/aplicacoes", "/estoque", "/perfil"]) expect(rotaLiberada(eu("direcao"), r), r).toBe(true);
+    for (const r of ["/inicio", "/conversas", "/direcao", "/integracoes", "/regras"]) expect(rotaLiberada(eu("direcao"), r), r).toBe(false);
   });
-  it("Módulos só para o admin; direção abre Usuários e Auditoria", () => {
+  it("Módulos, Usuários e Auditoria só para o admin (trava de 28/12)", () => {
     expect(rotaLiberada(eu("admin"), "/modulos")).toBe(true);
+    expect(rotaLiberada(eu("admin"), "/usuarios")).toBe(true);
+    expect(rotaLiberada(eu("admin"), "/inicio")).toBe(true);
     expect(rotaLiberada(eu("direcao"), "/modulos")).toBe(false);
-    expect(rotaLiberada(eu("direcao"), "/usuarios")).toBe(true);
-    expect(rotaLiberada(eu("direcao"), "/auditoria")).toBe(true);
+    expect(rotaLiberada(eu("direcao"), "/usuarios")).toBe(false);
+    expect(rotaLiberada(eu("direcao"), "/auditoria")).toBe(false);
   });
 });
 
 describe("contadores do menu e do sino", () => {
   const todos = { conversas: 1, agenda: 2, objecoes: 3, reabordagem: 4, financeiro: 5, confirmacoes: 6, estoque: 7, aplicacoes: 8 };
-  it("comercial não recebe o contador da Agenda (lê a agenda, mas não tem a tela)", () => {
-    expect(Object.keys(contadoresDoPerfil("comercial", todos)).sort()).toEqual(["confirmacoes", "conversas", "objecoes", "reabordagem"]);
+  it("trava de 28/12: comercial não recebe contador; direção só Financeiro, Aplicações e Estoque", () => {
+    expect(Object.keys(contadoresDoPerfil("comercial", todos))).toEqual([]);
+    expect(Object.keys(contadoresDoPerfil("direcao", todos)).sort()).toEqual(["aplicacoes", "estoque", "financeiro"].filter((k) => k in todos).sort());
   });
   it("enfermagem só recebe Aplicações e Estoque; admin recebe todos", () => {
     expect(contadoresDoPerfil("enfermagem", todos)).toEqual({ estoque: 7, aplicacoes: 8 });

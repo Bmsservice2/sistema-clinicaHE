@@ -16,6 +16,7 @@ export function rotaLiberada(eu: Acesso, rota: string): boolean {
   const chave = rota.replace(/^\//, "").split(/[/?#]/)[0] ?? "";
   if (LIVRES.has(chave)) return true;
   if (chave === "modulos") return eu.perfil === "admin";
-  if (chave in CONFIG) return eu.permissoes.includes(CONFIG[chave]!);
+  // Pedido do usuário (28/12): Configuração (Regras, Usuários, Auditoria) só para a conta admin BMS por enquanto.
+  if (chave in CONFIG) return eu.perfil === "admin" && eu.permissoes.includes(CONFIG[chave]!);
   return eu.telas.some((t) => t.chave === chave);
 }
