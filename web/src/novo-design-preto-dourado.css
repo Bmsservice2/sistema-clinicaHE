@@ -992,3 +992,43 @@ h3 {
   letter-spacing: 0;
   font-weight: 500;
 }
+
+/* Devolve o que o design tinha escondido do painel original (pedido do usuário, 28/12):
+   1. a bolinha que marca o cartão que pede atenção (ao lado do "?", que agora fica no canto); */
+.kpi.destaque::after {
+  display: block;
+  content: "";
+  position: absolute;
+  top: 28px;
+  right: 46px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pd-ouro-2);
+  box-shadow: 0 0 0 4px var(--pd-ouro-fundo);
+}
+/* 2. a linha entre o número e o rótulo dos cartões de números; */
+.kpi:has(> b) > span {
+  border-top: 1px solid var(--linha);
+  padding-top: 8px;
+  margin-top: 2px;
+}
+/* 3. a linha dos cartões sem número (conectores em Integrações), logo abaixo do nome. */
+.kpi:not(:has(> b))::before,
+.kpis > .kpi:not(.destaque):not(:has(> b))::before {
+  display: block;
+  position: static;
+  order: 1;
+  width: auto;
+  height: 1px;
+  margin: 2px 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--linha);
+}
+.kpis > .kpi:not(:has(> b)) > :first-child {
+  order: 0;
+}
+.kpis > .kpi:not(:has(> b)) > :not(:first-child) {
+  order: 2;
+}

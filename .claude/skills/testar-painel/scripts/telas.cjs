@@ -143,6 +143,12 @@ const VIEWPORTS = [
             if (b.top >= a.bottom - 1 && b.top - a.bottom < 10) out.push(`blocos colados (${Math.round(b.top - a.bottom)}px entre eles)`);
           }
         }
+        // O cartão que pede atenção mostra a bolinha (um CSS de design já a escondeu sem querer).
+        for (const k of document.querySelectorAll("main .kpi.destaque")) {
+          const d = getComputedStyle(k, "::after");
+          if (!k.offsetParent) continue;
+          if (d.display === "none" || d.content === "none" || parseFloat(d.width) < 4) out.push("cartão em destaque sem a bolinha de atenção");
+        }
         return [...new Set(out)];
       });
       for (const v of visual) anota(vp.nome, r, v);

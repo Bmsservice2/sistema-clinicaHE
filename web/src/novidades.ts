@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-28-design-devolve-destaques",
+    data: "2026-12-28",
+    titulo: "Bolinha de atenção e linhas dos cartões de volta",
+    tela: "/inicio",
+    paraQue: "Ver de novo, no visual preto e dourado, qual cartão pede atenção.",
+    comoFunciona: "O cartão que pede atenção voltou a mostrar a bolinha dourada, ao lado do \"?\". A linha entre o número e o texto dos cartões e a linha dos cartões de Integrações também voltaram.",
+  },
+  {
     id: "2026-12-28-excluir-fornecedor",
     data: "2026-12-28",
     titulo: "Excluir fornecedor cadastrado por engano",
