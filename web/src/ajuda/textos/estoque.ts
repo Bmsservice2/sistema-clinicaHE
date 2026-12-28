@@ -37,34 +37,34 @@ export const estoque = {
   "estoque.aplic.kpi.hoje": {
     titulo: "Sessões hoje",
     paraQue: "Quantas sessões de protocolo estão na agenda de hoje.",
-    comoUsar: ["Veja a lista completa na aba Hoje."],
+    comoUsar: ["Clique no quadrado para abrir a lista das sessões de hoje (o total embaixo é o mesmo do quadrado). Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Veja a lista completa na aba Hoje."],
   },
   "estoque.aplic.kpi.atrasados": {
     titulo: "Tratamentos atrasados",
     paraQue:
       "Pacientes que ainda têm sessões para fazer, não têm nenhuma marcada e já passaram da data em que deveriam voltar (última sessão + intervalo do protocolo).",
-    comoUsar: ["Abra a aba Tratamentos, filtro \"Pedem ação\".", "Clique em Programar no paciente para marcar as próximas sessões."],
+    comoUsar: ["Clique no quadrado para abrir a lista com cada paciente que forma o número (o total embaixo é o mesmo do quadrado). Clique em Ver para ir até o tratamento. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Abra a aba Tratamentos, filtro \"Pedem ação\".", "Clique em Programar no paciente para marcar as próximas sessões."],
   },
   "estoque.aplic.kpi.faltas": {
     titulo: "Faltaram e não remarcaram",
     paraQue: "Pacientes que faltaram na última sessão marcada e ainda não têm outra sessão na agenda.",
-    comoUsar: ["Na aba Tratamentos, clique em \"Mensagem de falta\" no paciente para oferecer uma nova data."],
+    comoUsar: ["Clique no quadrado para abrir a lista com cada paciente que forma o número (o total embaixo é o mesmo do quadrado). Clique em Ver para ir até o tratamento. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Na aba Tratamentos, clique em \"Mensagem de falta\" no paciente para oferecer uma nova data."],
   },
   "estoque.aplic.kpi.aProgramar": {
     titulo: "Com sessões a programar",
     paraQue: "Pacientes que têm sessões compradas que ainda não estão marcadas na agenda.",
-    comoUsar: ["Na aba Tratamentos, clique em Programar no paciente."],
+    comoUsar: ["Clique no quadrado para abrir a lista com cada paciente que forma o número (o total embaixo é o mesmo do quadrado). Clique em Ver para ir até o tratamento. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Na aba Tratamentos, clique em Programar no paciente."],
   },
   "estoque.aplic.kpi.semBaixa": {
     titulo: "Sessões sem baixa no MedX",
     paraQue:
       "Sessões em que o paciente veio, mas ninguém deu a baixa no Controle de Sessões do MedX. \"Dar baixa\" é registrar no MedX que a sessão foi feita. Sem ela, a sessão não conta.",
-    comoUsar: ["Abra o Controle de Sessões do MedX e registre a sessão (lote, validade, local e biometria).", "Depois clique em \"ler agora\" para o número baixar."],
+    comoUsar: ["Clique no quadrado para abrir a lista com cada paciente que forma o número (o total embaixo é o mesmo do quadrado). Clique em Ver para ir até o tratamento. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Abra o Controle de Sessões do MedX e registre a sessão (lote, validade, local e biometria).", "Depois clique em \"ler agora\" para o número baixar."],
   },
   "estoque.aplic.kpi.fim": {
     titulo: "Fim de tratamento a avisar",
     paraQue: "Pacientes que estão na última sessão (ou quase) e ainda não receberam o aviso de fim de tratamento.",
-    comoUsar: ["Na aba Tratamentos, filtro \"Fim de tratamento\", clique em \"Avisar fim\"."],
+    comoUsar: ["Clique no quadrado para abrir a lista com cada paciente que forma o número (o total embaixo é o mesmo do quadrado). Clique em Ver para ir até o tratamento. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Na aba Tratamentos, filtro \"Fim de tratamento\", clique em \"Avisar fim\"."],
   },
   "estoque.aplic.hoje": {
     titulo: "Sessões de hoje",
@@ -324,33 +324,33 @@ export const estoque = {
   "estoque.kpi.zerados": {
     titulo: "Zerados",
     paraQue: "Itens em uso com saldo zero ou negativo no MedX. Os zerados parados (sem nenhuma saída) não entram na conta.",
-    comoUsar: ["Peça compra com urgência: aba Pedidos de compra, \"Gerar pedido sugerido\"."],
+    comoUsar: ["Clique no quadrado para abrir a lista com cada item ou lote que forma o número (nome, saldo, mínimo e validade; o total embaixo é o mesmo do quadrado). Clique em \"Ver item\" para ir até ele na tabela. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Peça compra com urgência: aba Pedidos de compra, \"Gerar pedido sugerido\"."],
   },
   "estoque.kpi.abaixo": {
     titulo: "Abaixo do mínimo",
     paraQue: "Itens com saldo menor que o mínimo cadastrado no MedX.",
-    comoUsar: ["Inclua no próximo pedido de compra."],
+    comoUsar: ["Clique no quadrado para abrir a lista com cada item ou lote que forma o número (nome, saldo, mínimo e validade; o total embaixo é o mesmo do quadrado). Clique em \"Ver item\" para ir até ele na tabela. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Inclua no próximo pedido de compra."],
   },
   "estoque.kpi.repor": {
     titulo: "Repor (cobertura curta)",
     paraQue:
       "Itens que ainda têm saldo, mas no ritmo de uso atual vão acabar antes de uma nova compra chegar (prazo de entrega + dias de folga).",
-    comoUsar: ["Inclua no próximo pedido de compra."],
+    comoUsar: ["Clique no quadrado para abrir a lista com cada item ou lote que forma o número (nome, saldo, mínimo e validade; o total embaixo é o mesmo do quadrado). Clique em \"Ver item\" para ir até ele na tabela. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Inclua no próximo pedido de compra."],
   },
   "estoque.kpi.vencendo": {
     titulo: "Lotes vencendo",
     paraQue: "Lotes com saldo que vencem dentro do prazo mostrado.",
-    comoUsar: ["Veja a lista em Vencimentos e use esses lotes primeiro."],
+    comoUsar: ["Clique no quadrado para abrir a lista com cada item ou lote que forma o número (nome, saldo, mínimo e validade; o total embaixo é o mesmo do quadrado). Clique em \"Ver item\" para ir até ele na tabela. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Veja a lista em Vencimentos e use esses lotes primeiro."],
   },
   "estoque.kpi.vencidos": {
     titulo: "Vencidos com saldo",
     paraQue: "Lotes já vencidos que ainda aparecem com saldo no MedX.",
-    comoUsar: ["Separe o produto para não usar.", "Faça o descarte e a baixa no MedX, como de costume na clínica."],
+    comoUsar: ["Clique no quadrado para abrir a lista com cada item ou lote que forma o número (nome, saldo, mínimo e validade; o total embaixo é o mesmo do quadrado). Clique em \"Ver item\" para ir até ele na tabela. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Separe o produto para não usar.", "Faça o descarte e a baixa no MedX, como de costume na clínica."],
   },
   "estoque.kpi.semMinimo": {
     titulo: "Itens sem mínimo no MedX",
     paraQue: "Quantos itens acompanhados não têm estoque mínimo cadastrado no MedX. Sem mínimo, o alerta de \"abaixo do mínimo\" não funciona.",
-    comoUsar: ["Use o \"Mínimo sugerido\" da tabela como base e cadastre o mínimo no MedX."],
+    comoUsar: ["Clique no quadrado para abrir a lista com cada item ou lote que forma o número (nome, saldo, mínimo e validade; o total embaixo é o mesmo do quadrado). Clique em \"Ver item\" para ir até ele na tabela. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Use o \"Mínimo sugerido\" da tabela como base e cadastre o mínimo no MedX."],
   },
   "estoque.filtros": {
     titulo: "Filtros do estoque",
@@ -461,27 +461,27 @@ export const estoque = {
   "estoque.pedidos.kpi.rascunhos": {
     titulo: "Rascunhos",
     paraQue: "Pedidos que ainda estão sendo montados e não foram mandados para a aprovação.",
-    comoUsar: ["Revise os itens e as quantidades e clique em \"Mandar para aprovação\"."],
+    comoUsar: ["Clique no quadrado para abrir a lista dos pedidos que formam o número (o total embaixo é o mesmo do quadrado). Clique em \"Ver pedido\" para ir até ele. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Revise os itens e as quantidades e clique em \"Mandar para aprovação\"."],
   },
   "estoque.pedidos.kpi.aguardando": {
     titulo: "Aguardando aprovação",
     paraQue: "Pedidos esperando a direção (Dra. Renata) aprovar.",
-    comoUsar: ["Quem é da direção: abra o pedido e clique em Aprovar ou Devolver."],
+    comoUsar: ["Clique no quadrado para abrir a lista dos pedidos que formam o número (o total embaixo é o mesmo do quadrado). Clique em \"Ver pedido\" para ir até ele. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Quem é da direção: abra o pedido e clique em Aprovar ou Devolver."],
   },
   "estoque.pedidos.kpi.paraEnviar": {
     titulo: "Aprovados para enviar",
     paraQue: "Pedidos aprovados que ainda não foram mandados ao fornecedor.",
-    comoUsar: ["Abra o pedido, mande o texto ao fornecedor e clique em \"Marcar como enviado\"."],
+    comoUsar: ["Clique no quadrado para abrir a lista dos pedidos que formam o número (o total embaixo é o mesmo do quadrado). Clique em \"Ver pedido\" para ir até ele. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Abra o pedido, mande o texto ao fornecedor e clique em \"Marcar como enviado\"."],
   },
   "estoque.pedidos.kpi.aCaminho": {
     titulo: "A caminho",
     paraQue: "Pedidos já enviados ao fornecedor, esperando a entrega (incluindo entregas parciais).",
-    comoUsar: ["Quando chegar, registre o recebimento no pedido."],
+    comoUsar: ["Clique no quadrado para abrir a lista dos pedidos que formam o número (o total embaixo é o mesmo do quadrado). Clique em \"Ver pedido\" para ir até ele. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Quando chegar, registre o recebimento no pedido."],
   },
   "estoque.pedidos.kpi.atrasados": {
     titulo: "Entregas atrasadas",
     paraQue: "Pedidos que passaram da data prevista de entrega e ainda não chegaram completos.",
-    comoUsar: ["Ligue ou mande mensagem para o fornecedor e cobre a entrega."],
+    comoUsar: ["Clique no quadrado para abrir a lista dos pedidos que formam o número (o total embaixo é o mesmo do quadrado). Clique em \"Ver pedido\" para ir até ele. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Ligue ou mande mensagem para o fornecedor e cobre a entrega."],
   },
   "estoque.pedidos.filtros": {
     titulo: "Filtros dos pedidos",

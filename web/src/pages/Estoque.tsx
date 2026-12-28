@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { CompraDoItem, Fornecedores, Pedidos } from "./Compras";
 import { api, dataHora } from "../api";
 import { Ajuda } from "../ajuda/Ajuda";
+import { MenuLista, clicavel, rolarAte, useMenu, type Coluna } from "./MenuQuadrado";
 
 /** S9 · Estoque × mínimo × consumo (E1 · T7a), lido do MedX. */
 
@@ -92,6 +93,81 @@ export function Estoque({ pode }: { pode: (p: string) => boolean }) {
   );
 }
 
+// ───────────── Quadrados do topo: menu com a lista do que forma o número ─────────────
+
+type KpiEstoque = "zerados" | "abaixo" | "repor" | "vencendo" | "vencidos" | "semMinimo";
+const KPIS_ESTOQUE: { id: KpiEstoque; rotulo: string; destaque?: boolean }[] = [
+  { id: "zerados", rotulo: "zerados", destaque: true },
+  { id: "abaixo", rotulo: "abaixo do mínimo", destaque: true },
+  { id: "repor", rotulo: "repor (cobertura curta)" },
+  { id: "vencendo", rotulo: "lotes vencendo" },
+  { id: "vencidos", rotulo: "vencidos com saldo", destaque: true },
+  { id: "semMinimo", rotulo: "itens sem mínimo no MedX" },
+];
+const qtdItens = (n: number) => `${n} ${n === 1 ? "item" : "itens"}`;
+const qtdLotes = (n: number) => `${n} ${n === 1 ? "lote" : "lotes"}`;
+
+function MenuEstoque({ k, ancora, d, fechar, verItem, verFiltro }: { k: KpiEstoque; ancora: HTMLElement; d: Painel; fechar: () => void; verItem: (i: { itemId: number; nome: string }) => void; verFiltro: (f: "" | "acao" | Situacao) => void }) {
+  const ajuda = `estoque.kpi.${k}` as const;
+  if (k === "vencendo" || k === "vencidos") {
+    const linhas = d.vencimentos.filter((v) => v.vencido === (k === "vencidos"));
+    const cols: Coluna<Painel["vencimentos"][number]>[] = [
+      { t: "Item", v: (v) => <b>{v.item}</b> },
+      { t: "Lote", v: (v) => v.lote ?? "—" },
+      { t: "Validade", v: (v) => <span className={v.vencido ? "texto-vermelho" : ""}>{dia(v.validade)}</span> },
+      { t: "Saldo", num: true, v: (v) => num(v.saldo, 2) },
+    ];
+    return (
+      <MenuLista
+        ancora={ancora}
+        titulo={k === "vencidos" ? "Lotes vencidos com saldo" : `Lotes vencendo em ${d.regra.alertaVenc} dias`}
+        sub={k === "vencidos" ? "Separe para não usar e faça o descarte e a baixa no MedX." : "Use estes lotes primeiro."}
+        ajuda={ajuda}
+        fechar={fechar}
+        linhas={linhas}
+        colunas={cols}
+        chave={(v) => `${v.itemId}|${v.lote}|${v.validade}`}
+        rotuloTotal={qtdLotes}
+        vazio="Nenhum lote aqui."
+        abrir={(v) => verItem({ itemId: v.itemId, nome: v.item })}
+        rotuloAbrir="Ver item"
+      />
+    );
+  }
+  const filtros: Record<Exclude<KpiEstoque, "vencendo" | "vencidos">, [string, string, (i: Item) => boolean, ("" | "acao" | Situacao)?]> = {
+    zerados: ["Itens zerados", "Itens em uso com saldo zero ou negativo no MedX (os parados ficam de fora).", (i) => i.situacao === "zerado" || i.situacao === "negativo", "acao"],
+    abaixo: ["Abaixo do mínimo", "Saldo menor que o mínimo cadastrado no MedX.", (i) => i.situacao === "abaixo", "acao"],
+    repor: ["Repor (cobertura curta)", "No ritmo de uso atual, acabam antes de uma nova compra chegar.", (i) => i.situacao === "repor", "acao"],
+    semMinimo: ["Itens sem mínimo no MedX", "Cadastre o mínimo no MedX (use o mínimo sugerido como base).", (i) => !i.minimoMedx],
+  };
+  const [titulo, sub, f, filtro] = filtros[k];
+  const linhas = d.itens.filter(f);
+  const cols: Coluna<Item>[] = [
+    { t: "Item", v: (i) => <><b>{i.nome}</b>{i.apresentacao && <div className="mudo" style={{ fontSize: 12 }}>{i.apresentacao}</div>}</> },
+    { t: "Saldo", num: true, v: (i) => <b className={i.saldo < 0 ? "texto-vermelho" : ""}>{num(i.saldo, 2)}</b> },
+    { t: k === "semMinimo" ? "Mín. sugerido" : "Mínimo", num: true, v: (i) => num(k === "semMinimo" ? i.minimoSugerido : i.minimoMedx, 2) },
+    { t: "Validade", v: (i) => dia(i.proximoVencimento) },
+    { t: "Situação", v: (i) => <span className={`pilula ${SITUACOES[i.situacao][1]}`}>{SITUACOES[i.situacao][0]}</span> },
+  ];
+  return (
+    <MenuLista
+      ancora={ancora}
+      titulo={titulo}
+      sub={sub}
+      ajuda={ajuda}
+      fechar={fechar}
+      linhas={linhas}
+      colunas={cols}
+      chave={(i) => i.itemId}
+      rotuloTotal={qtdItens}
+      vazio="Nenhum item aqui."
+      abrir={verItem}
+      rotuloAbrir="Ver item"
+      verTudo={filtro != null ? { rotulo: "Ver em Pedem ação", fazer: () => verFiltro(filtro) } : undefined}
+    />
+  );
+}
+
 function Itens({ pode }: { pode: (p: string) => boolean }) {
   const qc = useQueryClient();
   const [filtro, setFiltro] = useState<"" | "acao" | Situacao>("acao");
@@ -99,6 +175,7 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
   const [aberto, setAberto] = useState<number | null>(null);
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
   const q = useQuery({ queryKey: ["estoque"], queryFn: () => api<Painel>("/api/estoque"), refetchInterval: 120_000 });
+  const menu = useMenu<KpiEstoque>();
   const recarregar = () => {
     qc.invalidateQueries({ queryKey: ["estoque"] });
     qc.invalidateQueries({ queryKey: ["menu"] });
@@ -171,49 +248,44 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
       {d.conectores.medx && <BuscarItens aoIncluir={(t) => { setMsg({ tipo: "ok", texto: t }); recarregar(); }} />}
 
       <div className="kpis" style={{ marginBottom: 14 }}>
-        <div className={`kpi ${r.zerados ? "destaque" : ""}`}>
-          <span>
-            zerados <Ajuda id="estoque.kpi.zerados" />
-          </span>
-          <b>{r.zerados}</b>
-        </div>
-        <div className={`kpi ${r.abaixo ? "destaque" : ""}`}>
-          <span>
-            abaixo do mínimo <Ajuda id="estoque.kpi.abaixo" />
-          </span>
-          <b>{r.abaixo}</b>
-        </div>
-        <div className="kpi">
-          <span>
-            repor (cobertura curta) <Ajuda id="estoque.kpi.repor" />
-          </span>
-          <b>{r.repor}</b>
-        </div>
-        <div className="kpi">
-          <span>
-            lotes vencendo ({d.regra.alertaVenc} dias) <Ajuda id="estoque.kpi.vencendo" />
-          </span>
-          <b>{r.lotesVencendo}</b>
-        </div>
-        <div className={`kpi ${r.lotesVencidos ? "destaque" : ""}`}>
-          <span>
-            vencidos com saldo <Ajuda id="estoque.kpi.vencidos" />
-          </span>
-          <b>{r.lotesVencidos}</b>
-        </div>
-        <div className="kpi">
-          <span>
-            itens sem mínimo no MedX <Ajuda id="estoque.kpi.semMinimo" />
-          </span>
-          <b>
-            {r.semMinimo}
-            <span className="mudo" style={{ fontSize: 14 }}> de {r.itens}</span>
-          </b>
-        </div>
+        {KPIS_ESTOQUE.map((k) => {
+          const n = k.id === "vencendo" ? r.lotesVencendo : k.id === "vencidos" ? r.lotesVencidos : r[k.id];
+          const ativo = menu.aberto?.item === k.id;
+          return (
+            <div key={k.id} className={`kpi ${k.destaque && n ? "destaque" : ""} ${ativo ? "kpi-ativo" : ""}`} {...clicavel((el) => menu.abrir(el, k.id), `Abrir a lista: ${k.rotulo}`, ativo)}>
+              <span>
+                {k.id === "vencendo" ? `lotes vencendo (${d.regra.alertaVenc} dias)` : k.rotulo} <Ajuda id={`estoque.kpi.${k.id}`} />
+              </span>
+              <b>
+                {n}
+                {k.id === "semMinimo" && <span className="mudo" style={{ fontSize: 14 }}> de {r.itens}</span>}
+              </b>
+            </div>
+          );
+        })}
       </div>
+      {menu.aberto && (
+        <MenuEstoque
+          k={menu.aberto.item}
+          ancora={menu.aberto.ancora}
+          d={d}
+          fechar={menu.fechar}
+          verItem={(i) => {
+            setFiltro("");
+            setBusca(i.nome);
+            setAberto(i.itemId);
+            rolarAte(`item-${i.itemId}`);
+          }}
+          verFiltro={(f) => {
+            setBusca("");
+            setFiltro(f);
+            rolarAte("lista-estoque");
+          }}
+        />
+      )}
 
       <div className="g-larga">
-        <div className="cartao">
+        <div className="cartao" id="lista-estoque">
           <div className="barra-lote">
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {(
@@ -262,7 +334,7 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
               <tbody>
                 {itens10.visiveis.map((i) => (
                   <Fragment key={i.itemId}>
-                    <tr onClick={() => setAberto(aberto === i.itemId ? null : i.itemId)} style={{ cursor: "pointer" }} className={aberto === i.itemId ? "selecionada" : ""}>
+                    <tr id={`item-${i.itemId}`} onClick={() => setAberto(aberto === i.itemId ? null : i.itemId)} style={{ cursor: "pointer" }} className={aberto === i.itemId ? "selecionada" : ""}>
                       <td>
                         <b>{i.nome}</b>
                         <div className="mudo" style={{ fontSize: 12 }}>

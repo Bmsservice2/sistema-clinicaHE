@@ -14,6 +14,15 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-28-aplicacoes-estoque-quadrados-clicaveis",
+    data: "2026-12-28",
+    titulo: "Aplicações e Estoque: clique no quadrado para abrir a lista",
+    tela: "/aplicacoes",
+    paraQue: "Ver quem ou o que forma cada número do topo de Aplicações e do Estoque, igual ao Financeiro, sem sair da tela.",
+    comoFunciona:
+      "Clique (ou toque) num quadrado do topo: abre logo abaixo um menu com a lista e o total, que é o mesmo número do quadrado. Em Aplicações: sessões de hoje, tratamentos atrasados, faltas, sessões a programar, sessões sem baixa no MedX e fim de tratamento; \"Ver\" leva ao tratamento na aba Tratamentos. No Estoque: zerados, abaixo do mínimo, repor, lotes vencendo, vencidos e sem mínimo, com saldo, mínimo e validade; \"Ver item\" leva ao item na tabela. Em Pedidos de compra, cada quadrado lista os pedidos e \"Ver pedido\" leva até ele. Fecha com Esc, clicando fora ou clicando de novo no quadrado.",
+  },
+  {
     id: "2026-12-28-financeiro-graficos-clicaveis",
     data: "2026-12-28",
     titulo: "Financeiro: gráficos e tabelas também abrem o menu com a lista",

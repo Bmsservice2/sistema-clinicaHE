@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, dataHora } from "../api";
 import { Ajuda } from "../ajuda/Ajuda";
+import type { ChaveAjuda } from "../ajuda/textos";
+import { MenuLista, clicavel, rolarAte, useMenu, type Coluna } from "./MenuQuadrado";
 
 /** E2 pedido de compra com aprovação · E3 envio ao fornecedor e entrega (tela S9). */
 
@@ -140,9 +142,56 @@ function lerArquivo(f: File): Promise<string> {
   });
 }
 
+// ───────────── Quadrados dos pedidos: menu com a lista do que forma o número ─────────────
+
+type KpiPedidos = keyof DadosCompras["resumo"];
+const KPIS_PEDIDOS: { id: KpiPedidos; rotulo: string; ajuda: ChaveAjuda; destaque?: boolean }[] = [
+  { id: "rascunhos", rotulo: "rascunhos", ajuda: "estoque.pedidos.kpi.rascunhos" },
+  { id: "aguardandoAprovacao", rotulo: "aguardando aprovação", ajuda: "estoque.pedidos.kpi.aguardando" },
+  { id: "paraEnviar", rotulo: "aprovados para enviar", ajuda: "estoque.pedidos.kpi.paraEnviar", destaque: true },
+  { id: "aCaminho", rotulo: "a caminho", ajuda: "estoque.pedidos.kpi.aCaminho" },
+  { id: "atrasados", rotulo: "entregas atrasadas", ajuda: "estoque.pedidos.kpi.atrasados", destaque: true },
+];
+const FILTRO_PEDIDOS: Record<KpiPedidos, (p: Pedido) => boolean> = {
+  rascunhos: (p) => p.status === "rascunho",
+  aguardandoAprovacao: (p) => p.status === "aguarda_aprovacao",
+  paraEnviar: (p) => p.status === "aprovado",
+  aCaminho: (p) => p.status === "enviado" || p.status === "parcial",
+  atrasados: (p) => p.atrasado,
+};
+
+function MenuPedidos({ k, ancora, d, fechar, verPedido }: { k: KpiPedidos; ancora: HTMLElement; d: DadosCompras; fechar: () => void; verPedido: (p: Pedido) => void }) {
+  const def = KPIS_PEDIDOS.find((x) => x.id === k)!;
+  const linhas = d.pedidos.filter(FILTRO_PEDIDOS[k]);
+  const cols: Coluna<Pedido>[] = [
+    { t: "Pedido", v: (p) => <><b>nº {p.numero}</b><div className="mudo" style={{ fontSize: 12 }}>{p.fornecedor?.nome ?? "sem fornecedor"}</div></> },
+    { t: "Itens", num: true, v: (p) => p.itens.length },
+    { t: "Total", num: true, v: (p) => reais(p.total) },
+    { t: k === "aCaminho" || k === "atrasados" ? "Previsão" : "Criado", v: (p) => (k === "aCaminho" || k === "atrasados" ? <span className={p.atrasado ? "texto-vermelho" : ""}>{dia(p.previsaoEntrega)}</span> : dia(p.criadoEm)) },
+    { t: "Situação", v: (p) => <span className={`pilula ${STATUS[p.status][1]}`}>{STATUS[p.status][0]}</span> },
+  ];
+  return (
+    <MenuLista
+      ancora={ancora}
+      titulo={`Pedidos: ${def.rotulo}`}
+      sub="Clique em Ver pedido para ir até ele na lista."
+      ajuda={def.ajuda}
+      fechar={fechar}
+      linhas={linhas}
+      colunas={cols}
+      chave={(p) => p.id}
+      rotuloTotal={(n) => `${n} ${n === 1 ? "pedido" : "pedidos"}`}
+      vazio="Nenhum pedido aqui."
+      abrir={verPedido}
+      rotuloAbrir="Ver pedido"
+    />
+  );
+}
+
 export function Pedidos() {
   const qc = useQueryClient();
   const q = useCompras();
+  const menu = useMenu<KpiPedidos>();
   const [filtro, setFiltro] = useState<"abertos" | "todos">("abertos");
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro" | "info"; texto: string } | null>(null);
   const recarregar = () => {
@@ -193,38 +242,32 @@ export function Pedidos() {
     <>
       {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
       <div className="kpis" style={{ marginBottom: 14 }}>
-        <div className="kpi">
-          <span>
-            rascunhos <Ajuda id="estoque.pedidos.kpi.rascunhos" />
-          </span>
-          <b>{d.resumo.rascunhos}</b>
-        </div>
-        <div className={`kpi ${d.resumo.aguardandoAprovacao && d.podeAprovar ? "destaque" : ""}`}>
-          <span>
-            aguardando aprovação <Ajuda id="estoque.pedidos.kpi.aguardando" />
-          </span>
-          <b>{d.resumo.aguardandoAprovacao}</b>
-        </div>
-        <div className={`kpi ${d.resumo.paraEnviar ? "destaque" : ""}`}>
-          <span>
-            aprovados para enviar <Ajuda id="estoque.pedidos.kpi.paraEnviar" />
-          </span>
-          <b>{d.resumo.paraEnviar}</b>
-        </div>
-        <div className="kpi">
-          <span>
-            a caminho <Ajuda id="estoque.pedidos.kpi.aCaminho" />
-          </span>
-          <b>{d.resumo.aCaminho}</b>
-        </div>
-        <div className={`kpi ${d.resumo.atrasados ? "destaque" : ""}`}>
-          <span>
-            entregas atrasadas <Ajuda id="estoque.pedidos.kpi.atrasados" />
-          </span>
-          <b>{d.resumo.atrasados}</b>
-        </div>
+        {KPIS_PEDIDOS.map((k) => {
+          const n = d.resumo[k.id];
+          const ativo = menu.aberto?.item === k.id;
+          const destaque = k.id === "aguardandoAprovacao" ? n && d.podeAprovar : k.destaque && n;
+          return (
+            <div key={k.id} className={`kpi ${destaque ? "destaque" : ""} ${ativo ? "kpi-ativo" : ""}`} {...clicavel((el) => menu.abrir(el, k.id), `Abrir a lista: ${k.rotulo}`, ativo)}>
+              <span>
+                {k.rotulo} <Ajuda id={k.ajuda} />
+              </span>
+              <b>{n}</b>
+            </div>
+          );
+        })}
       </div>
-
+      {menu.aberto && (
+        <MenuPedidos
+          k={menu.aberto.item}
+          ancora={menu.aberto.ancora}
+          d={d}
+          fechar={menu.fechar}
+          verPedido={(p) => {
+            if (["entregue", "cancelado"].includes(p.status)) setFiltro("todos");
+            rolarAte(`pedido-${p.id}`);
+          }}
+        />
+      )}
       <div className="barra-lote">
         <div style={{ display: "flex", gap: 6 }}>
           <button className={`chip ${filtro === "abertos" ? "ativo" : ""}`} onClick={() => setFiltro("abertos")}>
@@ -293,7 +336,7 @@ function CartaoPedido({ p, d, acao, erro, avisar }: { p: Pedido; d: DadosCompras
   };
 
   return (
-    <div className="cartao" style={{ marginBottom: 12 }}>
+    <div className="cartao" id={`pedido-${p.id}`} style={{ marginBottom: 12 }}>
       <div className="barra-lote" style={{ marginBottom: 6 }}>
         <div>
           <h3 style={{ margin: 0 }}>

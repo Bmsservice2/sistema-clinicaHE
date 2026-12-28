@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Remarcar, type AlvoRemarcar } from "./Vagas";
 import { api, dataHora } from "../api";
 import { Ajuda } from "../ajuda/Ajuda";
+import { MenuLista, clicavel, rolarAte, useMenu, type Coluna } from "./MenuQuadrado";
 
 /** S8 · Aplicações (T6): fila da enfermagem, tratamentos e protocolos. */
 
@@ -65,6 +66,7 @@ export function Aplicacoes({ pode }: { pode: (p: string) => boolean }) {
   const aba = (params.get("aba") as Aba | null) ?? "hoje";
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro" | "info"; texto: string } | null>(null);
   const q = useQuery({ queryKey: ["aplicacoes"], queryFn: () => api<Fila>("/api/aplicacoes"), refetchInterval: 60_000 });
+  const menu = useMenu<KpiAplic>();
   const recarregar = () => {
     qc.invalidateQueries({ queryKey: ["aplicacoes"] });
     qc.invalidateQueries({ queryKey: ["menu"] });
@@ -130,49 +132,100 @@ export function Aplicacoes({ pode }: { pode: (p: string) => boolean }) {
       {msg && <div className={`aviso ${msg.tipo}`} style={{ marginBottom: 12 }}>{msg.texto}</div>}
 
       <div className="kpis" style={{ marginBottom: 14 }}>
-        <div className="kpi">
-          <span>
-            sessões hoje <Ajuda id="estoque.aplic.kpi.hoje" />
-          </span>
-          <b>{r.hoje}</b>
-        </div>
-        <div className={`kpi ${r.atrasados ? "destaque" : ""}`}>
-          <span>
-            tratamentos atrasados <Ajuda id="estoque.aplic.kpi.atrasados" />
-          </span>
-          <b>{r.atrasados}</b>
-        </div>
-        <div className={`kpi ${r.faltas ? "destaque" : ""}`}>
-          <span>
-            faltaram e não remarcaram <Ajuda id="estoque.aplic.kpi.faltas" />
-          </span>
-          <b>{r.faltas}</b>
-        </div>
-        <div className="kpi">
-          <span>
-            com sessões a programar <Ajuda id="estoque.aplic.kpi.aProgramar" />
-          </span>
-          <b>{r.aProgramar}</b>
-        </div>
-        <div className={`kpi ${r.semBaixa ? "destaque" : ""}`}>
-          <span>
-            sessões sem baixa no MedX <Ajuda id="estoque.aplic.kpi.semBaixa" />
-          </span>
-          <b>{r.semBaixa}</b>
-        </div>
-        <div className="kpi">
-          <span>
-            fim de tratamento a avisar <Ajuda id="estoque.aplic.kpi.fim" />
-          </span>
-          <b>{r.fim}</b>
-        </div>
+        {KPIS_APLIC.map((k) => (
+          <div
+            key={k.id}
+            className={`kpi ${k.destaque && r[k.id] ? "destaque" : ""} ${menu.aberto?.item === k.id ? "kpi-ativo" : ""}`}
+            {...clicavel((el) => menu.abrir(el, k.id), `Abrir a lista: ${k.rotulo}`, menu.aberto?.item === k.id)}
+          >
+            <span>
+              {k.rotulo} <Ajuda id={`estoque.aplic.kpi.${k.id}`} />
+            </span>
+            <b>{r[k.id]}</b>
+          </div>
+        ))}
       </div>
+      {menu.aberto && <MenuAplic k={menu.aberto.item} ancora={menu.aberto.ancora} d={d} fechar={menu.fechar} ir={(aba, t) => setParams(t ? { aba, t } : aba === "hoje" ? {} : { aba })} />}
 
       {aba === "hoje" && <Hoje d={d} />}
       {aba === "tratamentos" && <Tratamentos d={d} pode={pode} acao={(rota, corpo, ok) => acao.mutate({ rota, corpo, ok })} />}
       {aba === "baixas" && <Baixas pode={pode} />}
       {aba === "protocolos" && <Protocolos d={d} pode={pode} />}
     </>
+  );
+}
+
+// ───────────── Quadrados do topo: menu com a lista do que forma o número ─────────────
+
+type KpiAplic = "hoje" | "atrasados" | "faltas" | "aProgramar" | "semBaixa" | "fim";
+const KPIS_APLIC: { id: KpiAplic; rotulo: string; destaque?: boolean }[] = [
+  { id: "hoje", rotulo: "sessões hoje" },
+  { id: "atrasados", rotulo: "tratamentos atrasados", destaque: true },
+  { id: "faltas", rotulo: "faltaram e não remarcaram", destaque: true },
+  { id: "aProgramar", rotulo: "com sessões a programar" },
+  { id: "semBaixa", rotulo: "sessões sem baixa no MedX", destaque: true },
+  { id: "fim", rotulo: "fim de tratamento a avisar" },
+];
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+
+function MenuAplic({ k, ancora, d, fechar, ir }: { k: KpiAplic; ancora: HTMLElement; d: Fila; fechar: () => void; ir: (aba: Aba, tratamentoId?: string) => void }) {
+  const ajuda = `estoque.aplic.kpi.${k}` as const;
+  if (k === "hoje") {
+    const cols: Coluna<Fila["hoje"][number]>[] = [
+      { t: "Hora", v: (h) => <b>{hora(h.inicio)}</b> },
+      { t: "Paciente", v: (h) => <><b>{h.pacienteNome ?? "Paciente"}</b><div className="mudo" style={{ fontSize: 12 }}>{h.procedimento}{h.sessao && h.sessoes ? ` · sessão ${h.sessao} de ${h.sessoes}` : ""}</div></> },
+      { t: "Situação", v: (h) => { const [rot, cor] = STATUS_HOJE[h.status] ?? ["Agendada", "p-amarelo"]; return <span className={`pilula ${cor}`}>{rot}</span>; } },
+    ];
+    return <MenuLista ancora={ancora} titulo="Sessões de hoje" sub="Sessões de protocolo na agenda de hoje." ajuda={ajuda} fechar={fechar} linhas={d.hoje} colunas={cols} chave={(h) => h.agendamentoMedxId} rotuloTotal={(n) => plural(n, "sessão", "sessões")} vazio="Nenhuma aplicação na agenda hoje." verTudo={{ rotulo: "Ver na aba Hoje", fazer: () => ir("hoje") }} />;
+  }
+  const filtros: Record<Exclude<KpiAplic, "hoje">, (t: Tratamento) => boolean> = {
+    atrasados: (t) => t.atrasado,
+    faltas: (t) => !!t.faltouEm,
+    aProgramar: (t) => t.aProgramar > 0,
+    semBaixa: (t) => t.semBaixa > 0,
+    fim: (t) => t.fim && !t.fimAvisadoEm,
+  };
+  const titulos: Record<Exclude<KpiAplic, "hoje">, [string, string]> = {
+    atrasados: ["Tratamentos atrasados", "Sem sessão marcada e já passou da data de voltar (última sessão + intervalo)."],
+    faltas: ["Faltaram e não remarcaram", "Faltaram na última sessão marcada e não têm outra na agenda."],
+    aProgramar: ["Com sessões a programar", "Sessões compradas que ainda não estão na agenda."],
+    semBaixa: ["Sessões sem baixa no MedX", "O paciente veio, mas a sessão não foi baixada no Controle de Sessões do MedX."],
+    fim: ["Fim de tratamento a avisar", "Na última sessão (ou quase) e ainda sem o aviso de fim de tratamento."],
+  };
+  const linhas = d.tratamentos.filter(filtros[k]);
+  const situacao: Record<Exclude<KpiAplic, "hoje">, (t: Tratamento) => ReactNode> = {
+    atrasados: (t) => (t.proximaEsperada ? `esperada ${dia(t.proximaEsperada)}` : "—"),
+    faltas: (t) => <span className="pilula p-vermelho">Faltou {dia(t.faltouEm)}</span>,
+    aProgramar: (t) => <span className="pilula p-amarelo">{t.aProgramar} a programar</span>,
+    semBaixa: (t) => <span className="pilula p-laranja">{plural(t.semBaixa, "sessão", "sessões")} sem baixa</span>,
+    fim: (t) => `${plural(t.restantes, "sessão restante", "sessões restantes")}`,
+  };
+  const cols: Coluna<Tratamento>[] = [
+    { t: "Paciente", v: (t) => <><b>{t.pacienteNome ?? "—"}</b><div className="mudo" style={{ fontSize: 12 }}>{t.procedimento}</div></> },
+    { t: "Sessões", num: true, v: (t) => `${t.feitas}/${t.sessoes}` },
+    { t: "Última", v: (t) => dia(t.ultimaAplicacao) },
+    { t: "Situação", v: situacao[k] },
+  ];
+  const [titulo, sub] = titulos[k];
+  const total = k === "semBaixa" ? linhas.reduce((s, t) => s + t.semBaixa, 0) : undefined;
+  return (
+    <MenuLista
+      ancora={ancora}
+      titulo={titulo}
+      sub={sub}
+      ajuda={ajuda}
+      fechar={fechar}
+      linhas={linhas}
+      colunas={cols}
+      chave={(t) => t.id}
+      total={total}
+      rotuloTotal={(n) => (k === "semBaixa" ? `${plural(n, "sessão", "sessões")} em ${plural(linhas.length, "tratamento", "tratamentos")}` : plural(n, "tratamento", "tratamentos"))}
+      abrir={(t) => {
+        ir("tratamentos", t.id);
+        rolarAte(`trat-${t.id}`);
+      }}
+      verTudo={{ rotulo: "Ver na aba Tratamentos", fazer: () => ir("tratamentos") }}
+    />
   );
 }
 
@@ -220,6 +273,15 @@ function Tratamentos({ d, pode, acao }: { d: Fila; pode: (p: string) => boolean;
   const [aberto, setAberto] = useState<string | null>(null);
   const [remarcar, setRemarcar] = useState<AlvoRemarcar | null>(null);
   const navegar = useNavigate();
+  // Vindo do menu de um quadrado (?t=id): mostra todos e abre a linha do tratamento.
+  const [params] = useSearchParams();
+  const alvo = params.get("t");
+  useEffect(() => {
+    if (alvo) {
+      setFiltro("todos");
+      setAberto(alvo);
+    }
+  }, [alvo]);
   const lista = d.tratamentos.filter((t) => (filtro === "todos" ? true : filtro === "fim" ? t.fim : t.atrasado || t.aProgramar > 0 || t.semBaixa > 0 || !!t.faltouEm || t.ambiguo));
   const avisoFalta = async (t: Tratamento) => {
     try {
@@ -272,7 +334,7 @@ function Tratamentos({ d, pode, acao }: { d: Fila; pode: (p: string) => boolean;
             <tbody>
               {lista.map((t) => (
                 <Fragment key={t.id}>
-                <tr onClick={() => setAberto(aberto === t.id ? null : t.id)} style={{ cursor: "pointer" }} className={aberto === t.id ? "selecionada" : ""}>
+                <tr id={`trat-${t.id}`} onClick={() => setAberto(aberto === t.id ? null : t.id)} style={{ cursor: "pointer" }} className={aberto === t.id ? "selecionada" : ""}>
                   <td>
                     <b>{t.pacienteNome ?? "—"}</b>
                     <div className="mudo" style={{ fontSize: 12 }}>vendido {dia(t.data)}{t.ultimaAplicacao ? ` · última ${dia(t.ultimaAplicacao)}` : ""}</div>
