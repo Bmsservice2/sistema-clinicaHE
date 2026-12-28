@@ -41,8 +41,11 @@ export class EscritaMedx {
     return declarado;
   }
 
-  private async conferirModo(pedido: Record<string, unknown>, pacienteId?: number) {
+  private async conferirModo(pedido: Record<string, unknown>, pacienteId?: number, liberadoPorRegra = false) {
     if (this.modo === "liberado") return;
+    // Baixa de insumos da sessão (estoque/saidas) liberada pela regra estoque.baixa_pelo_painel (pedido do
+    // usuário, 28/12): só essa área, sem abrir as outras gravações no MedX.
+    if (liberadoPorRegra) return;
     if (this.modo === "desligado") throw new EscritaBloqueada("Gravação no MedX desligada neste ambiente (MEDX_ESCRITA=desligado).");
     const p = await this.pacienteDoPedido(pedido, pacienteId);
     if (p == null || !this.pacientesTeste.includes(String(p))) {
@@ -51,10 +54,10 @@ export class EscritaMedx {
   }
 
   /** Prepara a prévia (não grava). Devolve o id local para executar depois, após aprovação. */
-  async preparar(args: { area: AreaEscrita; pedido: Record<string, unknown>; pacienteId?: number; ator: Ator; motivo?: string }) {
+  async preparar(args: { area: AreaEscrita; pedido: Record<string, unknown>; pacienteId?: number; ator: Ator; motivo?: string; liberadoPorRegra?: boolean }) {
     const solicitadoPor = args.ator.tipo === "usuario" ? args.ator.usuarioId : null;
     try {
-      await this.conferirModo(args.pedido, args.pacienteId);
+      await this.conferirModo(args.pedido, args.pacienteId, args.liberadoPorRegra === true && args.area === "estoque/saidas");
     } catch (e) {
       if (e instanceof EscritaBloqueada) {
         await this.db.insert(medxOperacoes).values({
@@ -103,7 +106,7 @@ export class EscritaMedx {
   }
 
   /** Executa uma prévia já registrada. Repetir com o mesmo operationId não duplica. */
-  async executar(operacaoId: string, ator: Ator) {
+  async executar(operacaoId: string, ator: Ator, liberadoPorRegra = false) {
     const [op] = await this.db.select().from(medxOperacoes).where(eq(medxOperacoes.id, operacaoId));
     if (!op || !op.operationId) throw new Error("Operação não encontrada.");
     if (op.status === "executada") return op;
@@ -111,7 +114,7 @@ export class EscritaMedx {
       await this.db.update(medxOperacoes).set({ status: "expirada" }).where(eq(medxOperacoes.id, op.id));
       throw new Error("A prévia expirou (vale 10 minutos). Gere outra.");
     }
-    await this.conferirModo(op.pedido as Record<string, unknown>);
+    await this.conferirModo(op.pedido as Record<string, unknown>, undefined, liberadoPorRegra && op.area === "estoque/saidas");
     await this.db.update(medxOperacoes).set({ status: "executando" }).where(eq(medxOperacoes.id, op.id));
     try {
       const r = await this.medx.executar(op.area as AreaEscrita, op.operationId);

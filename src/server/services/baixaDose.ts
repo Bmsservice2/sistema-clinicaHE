@@ -129,6 +129,7 @@ export async function registrarBaixa(
       area: "estoque/saidas",
       pacienteId: b.pacienteMedxId,
       ator,
+      liberadoPorRegra: true, // a regra estoque.baixa_pelo_painel já foi conferida acima
       motivo: "baixa por dose da sessão aplicada",
       pedido: {
         contatoId: b.pacienteMedxId,
@@ -137,7 +138,7 @@ export async function registrarBaixa(
         numeroDocumento: `AG${b.agendamentoMedxId}`,
       },
     });
-    await ctx.escrita.executar(operacao.id, ator);
+    await ctx.escrita.executar(operacao.id, ator, true);
     await db.update(baixasDose).set({ situacao: "baixada", itens: validos as object, medxOperacaoId: operacao.id, registradaPor: u.id, registradaEm: new Date(), erro: null }).where(eq(baixasDose.id, b.id));
     await auditar(db, ator, "estoque.baixa_gravada", { entidade: "agendamento", entidadeId: b.agendamentoMedxId, dados: { itens: validos.length } });
     return { situacao: "baixada" };
