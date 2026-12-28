@@ -14,6 +14,15 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-28-financeiro-numeros-clicaveis",
+    data: "2026-12-28",
+    titulo: "Financeiro: clique no quadrado para abrir o menu com a lista",
+    tela: "/financeiro",
+    paraQue: "Saber de onde vem cada número do Financeiro sem sair da tela: quais entradas, quais despesas, quais contas e quais parcelas formam o valor.",
+    comoFunciona:
+      "Clique no quadrado: abre, logo abaixo dele, um menu com a lista de cada lançamento e o total, que é o mesmo número do quadrado. Vale para entradas, saídas, resultado e margem da Visão geral; cada categoria de \"Para onde foi o dinheiro\"; \"ver os números\" da Saúde financeira; os quadrados da aba A receber (parcelas vencidas, próximos 30 dias e cada paciente de Quem deve; as faixas de atraso filtram Quem deve); e os valores de Relatórios › Para onde vai o dinheiro, com \"Abrir conta\". Em Contas a pagar, os quadrados (vencem em 7 dias, vencidas, para revisar, pagas sem lançamento no MedX) abrem o menu com as contas e o botão \"Ver na lista\", e contam só as contas da Clínica, da Sócia ou de Tudo; conciliado e divergências levam à aba Caixa. Ao lado de \"Ler e-mail agora\" aparece a hora da última leitura do e-mail. A lista de pacientes com mais faturas rola dentro do quadro. O menu fecha no X, no Esc, tocando fora ou tocando de novo no quadrado. As listas do MedX aparecem depois da próxima leitura (\"Atualizar agora\").",
+  },
+  {
     id: "2026-12-28-cores-de-volta",
     data: "2026-12-28",
     titulo: "Cores de aviso de volta",

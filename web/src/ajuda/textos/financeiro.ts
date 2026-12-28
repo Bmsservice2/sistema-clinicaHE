@@ -26,6 +26,14 @@ export const financeiro = {
     ],
     dica: "Só são lidos os e-mails com palavras de cobrança no assunto ou no começo do texto (boleto, fatura, nota fiscal, vencimento…).",
   },
+  "financeiro.emailLido": {
+    titulo: "E-mail lido às…",
+    paraQue: "Mostra a hora em que a caixa de cobranças foi lida pela última vez e quantas contas novas vieram dessa leitura.",
+    comoUsar: [
+      "A caixa é lida sozinha a cada 30 minutos, das 7h às 20h.",
+      'Se chegou um boleto agora e você não quer esperar, clique em "Ler e-mail agora".',
+    ],
+  },
   "financeiro.importarMp": {
     titulo: "Importar relatório do Mercado Pago",
     paraQue:
@@ -79,6 +87,8 @@ export const financeiro = {
       "Quantas contas ainda não pagas vencem nos próximos 7 dias, e quanto elas somam.",
     comoUsar: [
       "Use para planejar os pagamentos da semana. A direção deve aprovar essas contas a tempo.",
+      "Clique no quadrado para abrir o menu com a lista dessas contas. Clique em \"Ver na lista\" para a lista de baixo mostrar só elas (Limpar volta a mostrar todas).",
+      "O número conta só as contas do filtro escolhido no alto (Clínica, Sócia ou Tudo).",
     ],
   },
   "financeiro.kpi.vencidas": {
@@ -86,8 +96,9 @@ export const financeiro = {
     paraQue:
       "Contas que já passaram do vencimento e ainda não foram marcadas como pagas.",
     comoUsar: [
-      "Abra cada uma na lista (a data aparece em vermelho).",
+      "Clique no quadrado para abrir o menu com a lista das vencidas. Clique numa conta para abri-la, ou em \"Ver na lista\" para a lista de baixo mostrar só elas (a data aparece em vermelho).",
       "Se já foi paga, marque como paga. Se não, pague o quanto antes.",
+      "Clique em Limpar, em cima da lista, para voltar a ver todas.",
     ],
     dica: "Pagar atrasado costuma gerar multa e juros.",
   },
@@ -96,7 +107,7 @@ export const financeiro = {
     paraQue:
       "Contas que o painel leu sozinho, mas em que algum dado não bateu (por exemplo, o valor do e-mail diferente do valor do boleto), ou que parecem repetidas.",
     comoUsar: [
-      'Procure na lista as contas com a etiqueta laranja "revisar" ou "Possível duplicada".',
+      'Clique no quadrado para abrir o menu com as contas de etiqueta laranja "revisar" ou "Possível duplicada" (ou clique em "Ver na lista").',
       "Abra, confira com o boleto e corrija ou cancele.",
     ],
   },
@@ -105,6 +116,7 @@ export const financeiro = {
     paraQue:
       "Contas da clínica que já foram pagas, mas ainda não foram registradas no MedX (o sistema da clínica).",
     comoUsar: [
+      "Clique no quadrado para abrir o menu com a lista dessas contas pagas (ou clique em \"Ver na lista\").",
       "Abra a conta paga e veja o aviso do MedX.",
       'Se precisar, clique em "Lançar no MedX".',
     ],
@@ -116,6 +128,7 @@ export const financeiro = {
       '"Conciliar" é conferir cada movimento do extrato do Mercado Pago com o que está no painel. Este número mostra quanto do mês já foi conferido.',
     comoUsar: [
       "Quanto mais perto de 100%, melhor. Para subir, importe o relatório do Mercado Pago e resolva as divergências.",
+      "Clique no quadrado para ir ao quadro da conciliação, na aba Caixa.",
     ],
   },
   "financeiro.kpi.divergencias": {
@@ -123,7 +136,7 @@ export const financeiro = {
     paraQue:
       "Movimentos do extrato do Mercado Pago que o painel não conseguiu ligar a nada: um dinheiro que entrou sem cobrança conhecida, ou que saiu sem conta a pagar do mesmo valor.",
     comoUsar: [
-      'Veja a lista no quadro "Conciliação Mercado Pago", ao lado.',
+      'Clique no quadrado para ir à lista "Divergências para conferir", no quadro "Conciliação Mercado Pago" da aba Caixa.',
       "Descubra o que é cada um. Se estiver tudo certo, clique em Ignorar.",
     ],
   },
@@ -171,6 +184,7 @@ export const financeiro = {
       "Resultado: entradas menos saídas. Margem: quanto do que entrou virou sobra.",
       "A seta mostra a mudança contra o mês passado até o mesmo dia. Verde é bom, vermelho é ruim. Atenção: despesa subindo fica vermelha.",
       "O último bloco é o saldo previsto daqui a 30 dias (vem da aba Caixa).",
+      "Clique no quadrado para abrir o menu com a lista: entradas e saídas mostram cada lançamento; resultado e margem mostram as duas listas e a conta; o saldo previsto leva à tabela por semana da aba Caixa.",
     ],
     dica: "Comparar até o mesmo dia é mais justo: no dia 14, compara 14 dias com 14 dias.",
   },
@@ -203,6 +217,7 @@ export const financeiro = {
       "Cada barra é o gasto do mês numa categoria (o que já foi pago e o que ainda vence no mês). As cores só separam uma categoria da outra.",
       "A marca escura sobre a barra é a média dos 3 meses anteriores.",
       'Quando a barra passa muito da marca, aparece "acima do normal" em vermelho.',
+      "Clique na categoria para abrir o menu com a lista das contas pagas e a pagar que formam o valor.",
     ],
     dica: "A categoria de cada conta pode ser corrigida na própria conta, em Contas a pagar.",
   },
@@ -226,6 +241,7 @@ export const financeiro = {
       "Insumos ÷ receita: quanto da receita vai para insumos e medicamentos.",
       "Ticket médio: quanto cada paciente deixa, em média, por mês.",
       'Clique em "como foi calculado" em cada número para ver a conta.',
+      'Clique em "ver os números" para ver a lista dos lançamentos usados na conta.',
     ],
   },
   "financeiro.visao.atualizar": {
@@ -241,13 +257,21 @@ export const financeiro = {
   "financeiro.receber.vencido": {
     titulo: "Vencido e não recebido",
     paraQue: "Soma das parcelas de pacientes que já venceram e ainda estão em aberto no MedX.",
-    comoUsar: ["Veja abaixo quem são e há quanto tempo está vencido.", "Depois de receber, dê a baixa no MedX: o valor sai daqui na próxima leitura."],
+    comoUsar: [
+      "Clique no quadrado para abrir o menu com a lista das parcelas vencidas.",
+      "Clique em \"a receber nos próximos 30 dias\" para abrir o menu com as parcelas que vão vencer, e em \"pacientes com parcela vencida\" para ir à lista Quem deve.",
+      "Depois de receber, dê a baixa no MedX: o valor sai daqui na próxima leitura.",
+    ],
     dica: "Se a clínica não dá baixa dos pagamentos no MedX, parcelas já pagas continuam aparecendo aqui como vencidas. Confira com a equipe antes de cobrar.",
   },
   "financeiro.receber.faixas": {
     titulo: "Há quanto tempo está vencido",
     paraQue: "Separa o valor vencido pelo tempo de atraso.",
-    comoUsar: ["Cada barra é uma faixa de atraso, com o valor e quantos pacientes estão nela.", "Priorize a cobrança das faixas mais antigas."],
+    comoUsar: [
+      "Cada barra é uma faixa de atraso, com o valor e quantos pacientes estão nela.",
+      "Clique numa faixa: a lista Quem deve passa a mostrar só os pacientes com esse atraso.",
+      "Priorize a cobrança das faixas mais antigas.",
+    ],
   },
   "financeiro.receber.devedores": {
     titulo: "Quem deve",
@@ -256,6 +280,7 @@ export const financeiro = {
       "Cada linha é um paciente: o valor em aberto, quantas parcelas, desde quando está vencido e há quantos dias (coluna Vencido desde).",
       "Em vermelho, atrasos de mais de 60 dias.",
       "Use os filtros acima da tabela para achar alguém ou um grupo de atraso.",
+      "Clique num paciente para abrir o menu com as parcelas vencidas dele.",
     ],
     dica: "Use a lista para combinar a cobrança com a recepção.",
   },
@@ -275,7 +300,7 @@ export const financeiro = {
   "financeiro.receber.ranking": {
     titulo: "Pacientes que mais pagaram",
     paraQue: "Mostra os 30 pacientes que mais pagaram à clínica nos últimos 12 meses.",
-    comoUsar: ["Veja o total pago, quantos pagamentos e a data do último.", "Use para cuidar melhor de quem mais confia na clínica."],
+    comoUsar: ["Veja o total pago, quantos pagamentos e a data do último.", "Role a tabela para ver os 30 pacientes.", "Use para cuidar melhor de quem mais confia na clínica."],
     dica: "Se o MedX não tiver pagamentos baixados (ou muito poucos), a lista usa as faturas: mostra quem mais faturou, quantas faturas e a data da última.",
   },
   "financeiro.filtroStatus": {
@@ -659,6 +684,7 @@ export const financeiro = {
       "Escolha o mês no seletor à direita.",
       "Pago: o que já foi pago no mês. Em aberto: o que vence no mês e ainda não foi pago.",
       "A coluna Sócia mostra à parte as contas da sócia.",
+      "Clique no nome da categoria, em qualquer valor ou no Total para abrir o menu com a lista das contas. Em cada conta, clique em \"Abrir conta\" para ir até ela em Contas a pagar.",
     ],
     dica: "Se uma conta está na categoria errada, abra a conta em Contas a pagar e troque a categoria.",
   },
@@ -767,5 +793,87 @@ export const financeiro = {
       "Clique em Salvar. Vale para as próximas contas pagas da clínica.",
     ],
     dica: "Contas já lançadas no MedX não mudam.",
+  },
+  // ── Gavetas: a lista por trás de cada número ──
+  "financeiro.detalhe.entradas": {
+    titulo: "Lista das entradas",
+    paraQue: "Menu que abre ao clicar no quadrado das entradas: mostra, uma por uma, as entradas que formam o número.",
+    comoUsar: [
+      "Cada linha é uma fatura (ou um pagamento recebido, quando o MedX tem os pagamentos baixados): data, paciente e valor.",
+      "Role a lista para ver todas. O total no rodapé é o mesmo número do quadrado.",
+      "Para fechar, clique em Fechar (X), aperte Esc, toque fora do menu ou toque de novo no quadrado.",
+    ],
+    dica: "Se faltar alguma entrada, confira se ela foi lançada no MedX e clique em \"Atualizar agora\" no fim da tela.",
+  },
+  "financeiro.detalhe.saidas": {
+    titulo: "Lista das saídas",
+    paraQue: "Menu que abre ao clicar no quadrado das saídas: mostra, uma por uma, as despesas pagas que formam o número.",
+    comoUsar: [
+      "Cada linha é uma despesa paga: data do pagamento, fornecedor ou descrição, categoria e valor.",
+      "A coluna Origem diz de onde veio: MedX (despesa lançada lá) ou Painel (conta paga aqui que ainda não foi lançada no MedX).",
+      "Nas contas do Painel, clique em \"abrir conta\" para ver a conta em Contas a pagar.",
+      "O total no rodapé é o mesmo número do quadrado.",
+    ],
+  },
+  "financeiro.detalhe.resultado": {
+    titulo: "Conta do resultado",
+    paraQue: "Mostra as entradas e as saídas do mês, lado a lado, e a conta do resultado e da margem.",
+    comoUsar: [
+      "Em cima, a lista das entradas. Embaixo, a lista das saídas.",
+      "No rodapé: entradas menos saídas é o resultado (lucro). Resultado dividido pelas entradas é a margem.",
+    ],
+  },
+  "financeiro.detalhe.categoria": {
+    titulo: "Contas da categoria",
+    paraQue: "Mostra o que forma o valor de uma categoria de despesa neste mês.",
+    comoUsar: [
+      "Aparecem as despesas já pagas no mês (do MedX e do painel) e as contas do painel em aberto que vencem no mês.",
+      "A coluna Situação diz se a conta está Paga, A pagar ou Vencida.",
+      "Nas contas do Painel, clique em \"abrir conta\" para corrigir a categoria ou pagar.",
+      "O total no rodapé é o mesmo valor da barra.",
+    ],
+  },
+  "financeiro.detalhe.saude": {
+    titulo: "Números do indicador",
+    paraQue: "Mostra os lançamentos usados para calcular o indicador de saúde financeira.",
+    comoUsar: [
+      "A base são os 3 últimos meses completos, como no indicador.",
+      "Custos: cada despesa paga, marcada como custo fixo ou variável (variável = insumos, impostos e tarifas).",
+      "Ticket médio e pacientes: cada paciente que pagou, com o valor do mês.",
+      "O rodapé mostra a conta feita com esses números.",
+    ],
+  },
+  "financeiro.detalhe.parcelas": {
+    titulo: "Lista das parcelas",
+    paraQue: "Mostra as parcelas de pacientes que formam o número do quadrado (vencidas, ou a vencer nos próximos 30 dias).",
+    comoUsar: [
+      "Cada linha é uma parcela em aberto no MedX: paciente, vencimento, há quantos dias venceu (ou em quantos vence), valor e descrição.",
+      "O total no rodapé é o mesmo número do quadrado.",
+    ],
+    dica: "Os dados são da última leitura do MedX. Depois de dar baixa lá, clique em \"Atualizar agora\".",
+  },
+  "financeiro.detalhe.paciente": {
+    titulo: "Parcelas do paciente",
+    paraQue: "Mostra as parcelas vencidas de um paciente da lista Quem deve.",
+    comoUsar: ["Cada linha é uma parcela vencida: vencimento, há quantos dias, valor e descrição.", "O total no rodapé é o valor da linha do paciente em Quem deve."],
+    dica: "Use a lista para combinar a cobrança com o paciente.",
+  },
+  "financeiro.detalhe.contasCategoria": {
+    titulo: "Contas do número",
+    paraQue: "Mostra as contas do painel que formam o valor clicado em \"Para onde vai o dinheiro\".",
+    comoUsar: [
+      "Cada linha é uma conta: fornecedor, descrição ou nota fiscal, vencimento, data do pagamento, valor e situação.",
+      "Clique em \"Abrir conta\" para ir até a conta em Contas a pagar.",
+      "O total no rodapé é o mesmo valor da tabela.",
+    ],
+  },
+  "financeiro.contas.filtroCartao": {
+    titulo: "Contas do quadrado",
+    paraQue: "Mostra só as contas do quadrado que você clicou: primeiro no menu que abre embaixo do quadrado e, se quiser, na lista de baixo.",
+    comoUsar: [
+      "O número do quadrado é a quantidade de contas no menu (e na lista filtrada). Ele conta só as contas do filtro Clínica, Sócia ou Tudo.",
+      "No menu, clique numa conta para abri-la.",
+      'Clique em "Ver na lista" para a lista de baixo mostrar só essas contas. Clique em "Limpar" para voltar a ver a lista toda.',
+    ],
   },
 } satisfies Record<`financeiro.${string}`, TextoAjuda>;

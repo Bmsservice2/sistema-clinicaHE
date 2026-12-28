@@ -1108,3 +1108,45 @@ button.link {
 .escuro button.link, .aprovacao button.link, .aviso-versao button.link {
   color: var(--pd-ouro-claro);
 }
+
+/* 16.5 Financeiro: quadrados clicáveis e o menu suspenso com a lista do que compõe o número.
+   O quadrado inteiro é o botão (mesmo tamanho e cores), com cursor, realce discreto e foco visível. */
+[data-clicavel] { cursor: pointer; transition: box-shadow 0.15s ease, border-color 0.15s ease; -webkit-tap-highlight-color: transparent; }
+.kpi[data-clicavel]:hover { box-shadow: 0 0 0 1px var(--pd-ouro-2), var(--pd-sombra); }
+[data-clicavel]:focus-visible { outline: 2px solid var(--pd-ouro-2); outline-offset: 2px; }
+.kpi.kpi-ativo { box-shadow: 0 0 0 2px var(--pd-ouro-2), var(--pd-sombra); }
+.barra-h[data-clicavel] { border-radius: 6px; }
+.barra-h[data-clicavel]:hover .barra-h-topo span, .celula-clicavel:hover { text-decoration: underline; text-underline-offset: 3px; }
+.barra-h.ativa .barra-h-topo span { font-weight: 700; }
+tr[data-clicavel]:hover td { background: var(--pd-hover); }
+/* Menu suspenso: desce logo abaixo do quadrado clicado, por cima do conteúdo, com a seta apontando para ele. */
+.suspenso {
+  position: fixed; z-index: 70; display: flex; flex-direction: column; min-height: 0;
+  background: var(--pd-branco); color: var(--pd-texto);
+  border: 1px solid var(--pd-borda-forte); border-radius: 14px;
+  box-shadow: 0 18px 48px -12px rgba(15, 16, 21, 0.35), 0 2px 6px rgba(15, 16, 21, 0.08);
+}
+.suspenso-seta {
+  position: absolute; top: -8px; width: 14px; height: 14px; margin-left: -7px; transform: rotate(45deg);
+  background: var(--pd-branco); border-left: 1px solid var(--pd-borda-forte); border-top: 1px solid var(--pd-borda-forte);
+}
+.suspenso-topo { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 14px 16px 10px; border-bottom: 1px solid var(--pd-borda); }
+.suspenso-topo h3 { font-size: 18px; margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.suspenso-topo .mudo { font-size: 13px; margin-top: 2px; }
+.suspenso-fechar { min-width: 44px; min-height: 44px; flex: none; color: var(--pd-texto-2); }
+.suspenso-fechar:hover { background: var(--pd-hover); color: var(--pd-texto); }
+.suspenso .mudo { color: var(--pd-texto-2); }
+.suspenso-lista { overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 8px 16px 12px; flex: 1; min-height: 0; }
+.suspenso-lista .rotulo-pequeno { margin: 10px 0 4px; }
+.suspenso-tabela { overflow-x: auto; }
+.suspenso-tabela thead th, .rolagem-fixa thead th { position: sticky; top: 0; z-index: 1; }
+.suspenso-tabela td, .suspenso-tabela th { padding-top: 10px; padding-bottom: 10px; }
+.suspenso .link-botao { min-height: 32px; }
+.rolagem-fixa { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.suspenso-rodape { border-top: 1px solid var(--pd-borda); background: var(--pd-fundo-suave); padding: 10px 16px 12px; border-radius: 0 0 14px 14px; }
+.suspenso-rodape-linha { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.suspenso-rodape-linha .suspenso-totais { flex: 1; min-width: 200px; }
+.suspenso-rodape-linha .botao { min-height: 44px; }
+.suspenso-totais { display: grid; gap: 4px; }
+.suspenso-totais > div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.suspenso-totais > div.forte { font-size: 16px; font-weight: 700; }

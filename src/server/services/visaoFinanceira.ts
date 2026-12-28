@@ -65,7 +65,7 @@ export interface FotoMedx {
     totalVencido: number;
     aVencer30: number;
     faixas: { faixa: string; valor: number; pacientes: number }[];
-    devedores: { id: number | null; nome: string; valor: number; parcelas: number; maisAntigo: string; dias: number }[];
+    devedores: { id: number | null; chave?: string; nome: string; valor: number; parcelas: number; maisAntigo: string; dias: number }[];
     /** Quantos pacientes têm parcela vencida (fotos antigas não têm: lá a lista vinha cortada em 50). */
     totalDevedores?: number;
   } | null;
@@ -75,9 +75,50 @@ export interface FotoMedx {
   fonteEntradas?: "recebimentos" | "faturas";
   /** Quantos registros cada leitura trouxe (para conferir a leitura). */
   contagens?: { recebimentos: number; despesas: number; aReceberAbertos: number; faturas: number };
+  /**
+   * Listas compactas por trás dos números (13 meses), para a tela abrir "o que compõe" cada número.
+   * Fotos antigas não têm: a tela avisa que a lista aparece depois da próxima leitura do MedX.
+   */
+  entradasLista?: EntradaItem[];
+  despesasLista?: DespesaItem[];
+  parcelasAbertas?: ParcelaItem[];
   /** Janelas usadas na leitura (para o "como foi calculado"). */
   periodos: { receitas: string; aReceber: string; profissionais: string; procedimentos: string };
   avisos: string[];
+}
+
+/** Uma entrada: fatura (fonte "faturas") ou recebimento (fonte "recebimentos"). */
+export interface EntradaItem {
+  id: number;
+  dia: string;
+  pacienteId: number | null;
+  paciente: string;
+  valor: number;
+  /** Faturas: profissional e situação da fatura. */
+  profissional?: string;
+  situacao?: string;
+  /** Recebimentos: tipo de receita e conta por onde entrou. */
+  tipo?: string;
+  conta?: string;
+}
+/** Uma despesa paga no MedX. */
+export interface DespesaItem {
+  id: number;
+  dia: string;
+  descricao: string;
+  categoria: Categoria;
+  conta: string;
+  valor: number;
+}
+/** Uma parcela a receber em aberto (vencida ou vencendo nos próximos 30 dias). */
+export interface ParcelaItem {
+  id: number;
+  /** A mesma chave do devedor (p<id do paciente> ou l<id do lançamento>). */
+  chave: string;
+  paciente: string;
+  vencimento: string;
+  valor: number;
+  descricao: string;
 }
 
 const nomeRef = (r: { nome?: string | null } | null | undefined, padrao: string) => (r?.nome?.trim() ? r.nome.trim() : padrao);
@@ -90,6 +131,7 @@ export function agregarReceitas(lancs: Lancamento[]) {
   const pacientes: Record<string, Set<number>> = {};
   const pagamentosMes: Record<string, number> = {};
   const porPaciente = new Map<number, { id: number; nome: string; total: number; pagamentos: number; ultimo: string }>();
+  const entradasLista: EntradaItem[] = [];
   const vistos = new Set<number>();
   for (const l of lancs) {
     if (vistos.has(l.id)) continue; // janelas vizinhas não repetem o mesmo lançamento
@@ -103,6 +145,15 @@ export function agregarReceitas(lancs: Lancamento[]) {
     somar((receitasMesConta[mes] ??= {}), nomeRef(l.conta, "Sem conta"), valor);
     somar((receitasMesTipo[mes] ??= {}), nomeRef(l.subgrupo, "Sem tipo"), valor);
     pagamentosMes[mes] = (pagamentosMes[mes] ?? 0) + 1;
+    entradasLista.push({
+      id: l.id,
+      dia,
+      pacienteId: l.paciente?.id ?? null,
+      paciente: nomeRef(l.paciente, l.paciente?.id != null ? `Paciente ${l.paciente.id}` : l.descricao?.trim() || "Sem paciente"),
+      valor: r2(valor),
+      tipo: nomeRef(l.subgrupo, "Sem tipo"),
+      conta: nomeRef(l.conta, "Sem conta"),
+    });
     if (l.paciente?.id != null) {
       (pacientes[mes] ??= new Set()).add(l.paciente.id);
       const p = porPaciente.get(l.paciente.id) ?? { id: l.paciente.id, nome: nomeRef(l.paciente, `Paciente ${l.paciente.id}`), total: 0, pagamentos: 0, ultimo: dia };
@@ -119,6 +170,7 @@ export function agregarReceitas(lancs: Lancamento[]) {
     pacientesMes: Object.fromEntries(Object.entries(pacientes).map(([m, s]) => [m, s.size])),
     pagamentosMes,
     ranking: [...porPaciente.values()].sort((a, b) => b.total - a.total).slice(0, 30),
+    entradasLista,
   };
 }
 
@@ -128,6 +180,7 @@ export function agregarDespesas(lancs: Lancamento[], dePara: Record<string, numb
   for (const [cat, sub] of Object.entries(dePara)) if (ehCategoria(cat) && typeof sub === "number") subParaCat.set(sub, cat);
   const despesasDia: Record<string, number> = {};
   const despesasMesCat: Record<string, Record<string, number>> = {};
+  const despesasLista: DespesaItem[] = [];
   const vistos = new Set<number>();
   for (const l of lancs) {
     if (vistos.has(l.id)) continue;
@@ -138,8 +191,9 @@ export function agregarDespesas(lancs: Lancamento[], dePara: Record<string, numb
     const cat: Categoria = (l.subgrupo?.id != null ? subParaCat.get(l.subgrupo.id) : undefined) ?? (l.subgrupo?.nome ? categoriaDoSubgrupo(l.subgrupo.nome) : null) ?? "outros";
     somar(despesasDia, dia, valor);
     somar((despesasMesCat[mesDe(dia)] ??= {}), cat, valor);
+    despesasLista.push({ id: l.id, dia, descricao: l.descricao?.trim() || nomeRef(l.subgrupo, "Despesa sem descrição"), categoria: cat, conta: nomeRef(l.conta, "Sem conta"), valor: r2(valor) });
   }
-  return { despesasDia, despesasMesCat };
+  return { despesasDia, despesasMesCat, despesasLista };
 }
 
 /** Teto de segurança da lista de quem deve (os filtros da tela trabalham sobre ela inteira). */
@@ -153,7 +207,8 @@ export function agregarAReceber(lancs: Lancamento[], hoje: string) {
     { faixa: "61 a 90 dias", ate: 90, valor: 0, pac: new Set<string>() },
     { faixa: "mais de 90 dias", ate: Infinity, valor: 0, pac: new Set<string>() },
   ];
-  const devedores = new Map<string, { id: number | null; nome: string; valor: number; parcelas: number; maisAntigo: string; dias: number }>();
+  const devedores = new Map<string, { id: number | null; chave: string; nome: string; valor: number; parcelas: number; maisAntigo: string; dias: number }>();
+  const parcelas: ParcelaItem[] = [];
   let aVencer30 = 0;
   const limite30 = somaDias(hoje, 30);
   const vistos = new Set<number>();
@@ -163,16 +218,21 @@ export function agregarAReceber(lancs: Lancamento[], hoje: string) {
     const saldo = Math.abs(l.saldo ?? 0);
     const venc = l.vencimento?.slice(0, 10);
     if (!saldo || !venc || l.pagamento) continue;
+    const chave = l.paciente?.id != null ? `p${l.paciente.id}` : `l${l.id}`;
+    const nome = nomeRef(l.paciente, l.descricao?.trim() || "Sem paciente");
     if (venc >= hoje) {
-      if (venc <= limite30) aVencer30 += saldo;
+      if (venc <= limite30) {
+        aVencer30 += saldo;
+        parcelas.push({ id: l.id, chave, paciente: nome, vencimento: venc, valor: r2(saldo), descricao: l.descricao?.trim() || "" });
+      }
       continue;
     }
+    parcelas.push({ id: l.id, chave, paciente: nome, vencimento: venc, valor: r2(saldo), descricao: l.descricao?.trim() || "" });
     const dias = Math.round((Date.parse(`${hoje}T12:00:00Z`) - Date.parse(`${venc}T12:00:00Z`)) / DIA);
-    const chave = l.paciente?.id != null ? `p${l.paciente.id}` : `l${l.id}`;
     const f = faixas.find((x) => dias <= x.ate)!;
     f.valor += saldo;
     f.pac.add(chave);
-    const d = devedores.get(chave) ?? { id: l.paciente?.id ?? null, nome: nomeRef(l.paciente, l.descricao?.trim() || "Sem paciente"), valor: 0, parcelas: 0, maisAntigo: venc, dias };
+    const d = devedores.get(chave) ?? { id: l.paciente?.id ?? null, chave, nome, valor: 0, parcelas: 0, maisAntigo: venc, dias };
     d.valor = r2(d.valor + saldo);
     d.parcelas++;
     if (venc < d.maisAntigo) {
@@ -187,6 +247,7 @@ export function agregarAReceber(lancs: Lancamento[], hoje: string) {
     faixas: faixas.map((f) => ({ faixa: f.faixa, valor: r2(f.valor), pacientes: f.pac.size })),
     devedores: [...devedores.values()].sort((a, b) => b.valor - a.valor).slice(0, MAX_DEVEDORES),
     totalDevedores: devedores.size,
+    parcelas,
   };
 }
 
@@ -220,6 +281,7 @@ export function receitasDasFaturas(faturas: FaturaResumo[]) {
   const pacientes: Record<string, Set<number>> = {};
   const pagamentosMes: Record<string, number> = {};
   const porPaciente = new Map<number, { id: number; nome: string; total: number; pagamentos: number; ultimo: string }>();
+  const entradasLista: EntradaItem[] = [];
   const vistas = new Set<number>();
   for (const f of faturas) {
     if (vistas.has(f.id) || /cancel/i.test(f.status ?? "")) continue;
@@ -231,6 +293,15 @@ export function receitasDasFaturas(faturas: FaturaResumo[]) {
     somar(receitasDia, dia, valor);
     somar((receitasMesTipo[mes] ??= {}), nomeRef(f.profissional, "Sem profissional"), valor);
     pagamentosMes[mes] = (pagamentosMes[mes] ?? 0) + 1;
+    entradasLista.push({
+      id: f.id,
+      dia,
+      pacienteId: f.paciente?.id ?? null,
+      paciente: nomeRef(f.paciente, f.paciente?.id != null ? `Paciente ${f.paciente.id}` : "Sem paciente"),
+      valor: r2(valor),
+      profissional: nomeRef(f.profissional, "Sem profissional"),
+      situacao: f.status?.trim() || "—",
+    });
     if (f.paciente?.id != null) {
       (pacientes[mes] ??= new Set()).add(f.paciente.id);
       const p = porPaciente.get(f.paciente.id) ?? { id: f.paciente.id, nome: nomeRef(f.paciente, `Paciente ${f.paciente.id}`), total: 0, pagamentos: 0, ultimo: dia };
@@ -247,6 +318,7 @@ export function receitasDasFaturas(faturas: FaturaResumo[]) {
     pacientesMes: Object.fromEntries(Object.entries(pacientes).map(([m, s]) => [m, s.size])),
     pagamentosMes,
     ranking: [...porPaciente.values()].sort((a, b) => b.total - a.total).slice(0, 30),
+    entradasLista,
   };
 }
 export function agregarItens(itens: ItemFatura[]) {
@@ -290,7 +362,12 @@ export async function atualizarFotoMedx(db: Db, medx: MedxCliente, agora = new D
   const inicioAberto = somaDias(hoje, -364);
   let aReceber: FotoMedx["aReceber"] = null;
   const abertos = await ler("Contas a receber", { tipo: "receber", status: "aberto" }, "vencimentoInicio", "vencimentoFim", inicioAberto, somaDias(hoje, 30));
-  if (abertos.length || !avisos.some((a) => a.startsWith("Contas a receber"))) aReceber = agregarAReceber(abertos, hoje);
+  let parcelasAbertas: ParcelaItem[] | undefined;
+  if (abertos.length || !avisos.some((a) => a.startsWith("Contas a receber"))) {
+    const { parcelas, ...resto } = agregarAReceber(abertos, hoje);
+    aReceber = resto;
+    parcelasAbertas = parcelas;
+  }
 
   // Faturas dos 12 meses (janelas de 89 dias: o MedX aceita no máximo 90 com os dois dias incluídos).
   // Servem para o faturamento por profissional (90 dias), por procedimento (30 dias, até 150 faturas:
@@ -343,6 +420,7 @@ export async function atualizarFotoMedx(db: Db, medx: MedxCliente, agora = new D
     fonteEntradas,
     contagens,
     aReceber,
+    parcelasAbertas,
     profissionais,
     procedimentos,
     periodos: {
@@ -377,7 +455,7 @@ async function despesasDoPainel(db: Db, centro: Centro, desde: string) {
         ? eq(contasPagar.centro, "socia")
         : and(eq(contasPagar.centro, "clinica"), or(isNull(contasPagar.medxStatus), ne(contasPagar.medxStatus, "lancada")));
   return db
-    .select({ dia: contasPagar.pagaEm, valor: contasPagar.valor, categoria: contasPagar.categoria })
+    .select({ id: contasPagar.id, dia: contasPagar.pagaEm, valor: contasPagar.valor, categoria: contasPagar.categoria, fornecedor: contasPagar.fornecedor, descricao: contasPagar.descricao, centro: contasPagar.centro })
     .from(contasPagar)
     .where(and(eq(contasPagar.status, "paga"), isNotNull(contasPagar.pagaEm), isNotNull(contasPagar.valor), sql`${contasPagar.pagaEm} >= ${desde}::date`, filtroCentro));
 }
@@ -387,7 +465,7 @@ async function abertasDoMes(db: Db, centro: Centro, mes: string) {
   const ini = `${mes}-01`;
   const fim = `${mes}-${String(diasNoMes(mes)).padStart(2, "0")}`;
   return db
-    .select({ valor: contasPagar.valor, categoria: contasPagar.categoria })
+    .select({ id: contasPagar.id, vencimento: contasPagar.vencimento, valor: contasPagar.valor, categoria: contasPagar.categoria, fornecedor: contasPagar.fornecedor, descricao: contasPagar.descricao, centro: contasPagar.centro })
     .from(contasPagar)
     .where(
       and(
@@ -399,22 +477,45 @@ async function abertasDoMes(db: Db, centro: Centro, mes: string) {
     );
 }
 
+export interface ContaPainelPaga {
+  id: string;
+  dia: string;
+  valor: number;
+  categoria: Categoria;
+  fornecedor: string;
+  descricao: string | null;
+  centro: string;
+}
+export interface ContaPainelAberta {
+  id: string;
+  vencimento: string;
+  valor: number;
+  categoria: Categoria;
+  fornecedor: string;
+  descricao: string | null;
+  centro: string;
+}
+const lerPainel = async (db: Db, centro: Centro, desde: string): Promise<ContaPainelPaga[]> =>
+  (await despesasDoPainel(db, centro, desde)).map((p) => ({ ...p, dia: String(p.dia), valor: Number(p.valor), categoria: ehCategoria(p.categoria) ? p.categoria : "outros" }));
+const lerAbertas = async (db: Db, centro: Centro, mes: string): Promise<ContaPainelAberta[]> =>
+  (await abertasDoMes(db, centro, mes)).map((a) => ({ ...a, vencimento: String(a.vencimento), valor: Number(a.valor), categoria: ehCategoria(a.categoria) ? a.categoria : "outros" }));
+
 /** Monta a visão geral a partir da foto do MedX e das contas do painel (a parte pura fica em calcularVisao). */
 export async function visaoFinanceira(db: Db, centro: Centro, agora = new Date()) {
   const hoje = diaNaClinica(agora);
   const foto = await lerFotoMedx(db);
   const desde = `${mesAnterior(mesDe(hoje), 12)}-01`;
   const [painel, abertas, fixas] = await Promise.all([
-    despesasDoPainel(db, centro, desde),
-    abertasDoMes(db, centro, mesDe(hoje)),
+    lerPainel(db, centro, desde),
+    lerAbertas(db, centro, mesDe(hoje)),
     db.select({ valor: contasFixas.valor, centro: contasFixas.centro }).from(contasFixas).where(eq(contasFixas.ativa, true)),
   ]);
   return calcularVisao({
     hoje,
     centro,
     foto,
-    painel: painel.map((p) => ({ dia: String(p.dia), valor: Number(p.valor), categoria: ehCategoria(p.categoria) ? p.categoria : "outros" })),
-    abertas: abertas.map((a) => ({ valor: Number(a.valor), categoria: ehCategoria(a.categoria) ? a.categoria : "outros" })),
+    painel,
+    abertas,
     fixasMensal: r2(fixas.filter((f) => f.valor != null && (centro === "tudo" || f.centro === centro)).reduce((s, f) => s + Number(f.valor), 0)),
   });
 }
@@ -557,4 +658,213 @@ export async function aReceber(db: Db) {
   const foto = await lerFotoMedx(db);
   if (!foto) return { medx: null, aReceber: null, ranking: [] };
   return { medx: { geradoEm: foto.geradoEm, avisos: foto.avisos, periodos: foto.periodos, fonteEntradas: foto.fonteEntradas ?? "recebimentos" }, aReceber: foto.aReceber, ranking: foto.ranking };
+}
+
+// ───────────── detalhe: a lista por trás de cada número ─────────────
+
+export const TIPOS_DETALHE = ["entradas", "saidas", "categoria", "parcelas", "paciente", "saude"] as const;
+export type TipoDetalhe = (typeof TIPOS_DETALHE)[number];
+
+export interface LinhaDetalhe {
+  id: string;
+  /** Data do lançamento (ou o vencimento, nas parcelas). */
+  data: string | null;
+  nome: string;
+  descricao?: string;
+  extra?: string;
+  dias?: number;
+  situacao?: string;
+  origem?: "MedX" | "Painel";
+  /** Conta do painel (para "Abrir conta"). */
+  contaId?: string;
+  /** Saúde: "fixo" ou "variável". */
+  grupo?: string;
+  valor: number;
+}
+
+export interface PedidoDetalhe {
+  hoje: string;
+  centro: Centro;
+  foto: FotoMedx | null;
+  painel: ContaPainelPaga[];
+  abertas: ContaPainelAberta[];
+  tipo: TipoDetalhe;
+  mes: string;
+  /** Até que dia do mês (o mês atual vai até hoje, como nos cartões). */
+  ateDia?: number;
+  chave?: string;
+}
+
+/** Monta a lista por trás de um número da Visão geral ou da aba A receber, com a mesma regra do número (pura, testada). */
+export function montarDetalhe(e: PedidoDetalhe) {
+  const { foto, centro, mes } = e;
+  const ateDia = e.ateDia ?? 31;
+  const noMes = (dia: string, ate = ateDia) => mesDe(dia) === mes && Number(dia.slice(8, 10)) <= ate;
+  const comMedx = centro !== "socia" && !!foto;
+  let semLista = false;
+  const subtotais: { rotulo: string; valor: number }[] = [];
+  const soma = (ls: LinhaDetalhe[]) => r2(ls.reduce((s, l) => s + l.valor, 0));
+
+  const entradas = (filtro: (i: EntradaItem) => boolean): LinhaDetalhe[] => {
+    if (!comMedx) return [];
+    if (!foto!.entradasLista) {
+      semLista = true;
+      return [];
+    }
+    const faturas = (foto!.fonteEntradas ?? "recebimentos") === "faturas";
+    return foto!.entradasLista
+      .filter(filtro)
+      .map((i) => ({ id: `m${i.id}`, data: i.dia, nome: i.paciente, descricao: faturas ? i.profissional : i.tipo, extra: faturas ? undefined : i.conta, situacao: faturas ? i.situacao : undefined, origem: "MedX" as const, valor: i.valor }));
+  };
+  const despesasMedx = (filtro: (d: DespesaItem) => boolean): LinhaDetalhe[] => {
+    if (!comMedx) return [];
+    if (!foto!.despesasLista) {
+      semLista = true;
+      return [];
+    }
+    return foto!.despesasLista
+      .filter(filtro)
+      .map((d) => ({ id: `m${d.id}`, data: d.dia, nome: d.descricao, descricao: CATEGORIAS[d.categoria] ?? d.categoria, extra: d.conta, situacao: "Paga", origem: "MedX" as const, valor: d.valor, grupo: VARIAVEIS.includes(d.categoria) ? "variável" : "fixo" }));
+  };
+  const pagasPainel = (filtro: (p: ContaPainelPaga) => boolean): LinhaDetalhe[] =>
+    e.painel
+      .filter(filtro)
+      .map((p) => ({
+        id: `p${p.id}`,
+        data: p.dia,
+        nome: p.fornecedor,
+        descricao: CATEGORIAS[p.categoria] ?? p.categoria,
+        extra: [p.descricao, p.centro === "socia" ? "sócia" : null].filter(Boolean).join(" · ") || undefined,
+        situacao: "Paga",
+        origem: "Painel" as const,
+        contaId: p.id,
+        valor: p.valor,
+        grupo: VARIAVEIS.includes(p.categoria) ? "variável" : "fixo",
+      }));
+  const ordenar = (ls: LinhaDetalhe[]) => ls.sort((a, b) => (b.data ?? "").localeCompare(a.data ?? "") || b.valor - a.valor);
+
+  let linhas: LinhaDetalhe[] = [];
+  switch (e.tipo) {
+    case "entradas":
+      linhas = ordenar(entradas((i) => noMes(i.dia)));
+      break;
+    case "saidas":
+      linhas = ordenar([...despesasMedx((d) => noMes(d.dia)), ...pagasPainel((p) => noMes(p.dia))]);
+      break;
+    case "categoria": {
+      // Mesma regra de "Para onde foi o dinheiro": pago no mês (MedX + painel) e, no mês atual, o em aberto com vencimento no mês.
+      const cat = e.chave ?? "";
+      const pagas = [...despesasMedx((d) => d.categoria === cat && noMes(d.dia, 31)), ...pagasPainel((p) => p.categoria === cat && noMes(p.dia, 31))];
+      const abertas =
+        mes === mesDe(e.hoje)
+          ? e.abertas
+              .filter((a) => a.categoria === cat && mesDe(a.vencimento) === mes)
+              .map((a) => ({
+                id: `p${a.id}`,
+                data: a.vencimento,
+                nome: a.fornecedor,
+                descricao: a.descricao ?? undefined,
+                extra: a.centro === "socia" ? "sócia" : undefined,
+                situacao: a.vencimento < e.hoje ? "Vencida" : "A pagar",
+                origem: "Painel" as const,
+                contaId: a.id,
+                valor: a.valor,
+              }))
+          : [];
+      linhas = ordenar([...pagas, ...abertas]);
+      if (abertas.length) subtotais.push({ rotulo: "Pago", valor: soma(pagas) }, { rotulo: "Em aberto", valor: soma(abertas) });
+      break;
+    }
+    case "parcelas":
+    case "paciente": {
+      if (!foto || centro === "socia") break;
+      if (!foto.parcelasAbertas) {
+        semLista = true;
+        break;
+      }
+      // Pelo dia da leitura do MedX, como os cartões.
+      const h = foto.hoje;
+      const lim = somaDias(h, 30);
+      const filtro =
+        e.tipo === "paciente"
+          ? (p: ParcelaItem) => p.chave === e.chave && p.vencimento < h
+          : e.chave === "avencer"
+            ? (p: ParcelaItem) => p.vencimento >= h && p.vencimento <= lim
+            : (p: ParcelaItem) => p.vencimento < h;
+      linhas = foto.parcelasAbertas
+        .filter(filtro)
+        .map((p) => ({
+          id: `m${p.id}`,
+          data: p.vencimento,
+          nome: p.paciente,
+          descricao: p.descricao || undefined,
+          dias: Math.round((Date.parse(`${h}T12:00:00Z`) - Date.parse(`${p.vencimento}T12:00:00Z`)) / DIA),
+          origem: "MedX" as const,
+          valor: p.valor,
+        }))
+        .sort((a, b) => (e.chave === "avencer" ? (a.data ?? "").localeCompare(b.data ?? "") : b.dias - a.dias || b.valor - a.valor));
+      break;
+    }
+    case "saude": {
+      // Base dos indicadores: os 3 meses fechados antes do mês atual.
+      const mesAtual = mesDe(e.hoje);
+      const ultimos3 = [1, 2, 3].map((n) => mesAnterior(mesAtual, n));
+      const nos3 = (dia: string) => ultimos3.includes(mesDe(dia));
+      if (e.chave === "pacientes" || e.chave === "ticket") {
+        const meses = e.chave === "pacientes" ? [mesAtual] : ultimos3;
+        const brutas = entradas((i) => meses.includes(mesDe(i.dia)));
+        const por = new Map<string, LinhaDetalhe & { n: number }>();
+        for (const l of brutas) {
+          const item = foto!.entradasLista!.find((x) => `m${x.id}` === l.id)!;
+          const k = `${mesDe(item.dia)}|${item.pacienteId ?? "sem"}`;
+          const x = por.get(k) ?? { id: k, data: mesDe(item.dia), nome: item.pacienteId == null ? "Sem paciente identificado" : item.paciente, valor: 0, n: 0, origem: "MedX" as const };
+          x.valor = r2(x.valor + l.valor);
+          x.n++;
+          por.set(k, x);
+        }
+        linhas = [...por.values()].map(({ n, ...l }) => ({ ...l, extra: `${n} lançamento(s)` })).sort((a, b) => (b.data ?? "").localeCompare(a.data ?? "") || b.valor - a.valor);
+        const pacientes = [...por.keys()].filter((k) => !k.endsWith("|sem")).length;
+        subtotais.push({ rotulo: "Pacientes", valor: pacientes });
+        if (e.chave === "ticket") subtotais.push({ rotulo: "Ticket médio", valor: pacientes ? r2(soma(linhas) / pacientes) : 0 });
+        break;
+      }
+      const todas = [...despesasMedx((d) => nos3(d.dia)), ...pagasPainel((p) => nos3(p.dia))];
+      linhas = ordenar(
+        e.chave === "insumos"
+          ? todas.filter((l) => l.descricao === CATEGORIAS.insumos)
+          : e.chave === "variaveis"
+            ? todas.filter((l) => l.grupo === "variável")
+            : e.chave === "fixos"
+              ? todas.filter((l) => l.grupo === "fixo")
+              : todas,
+      );
+      if (!e.chave || e.chave === "todas") subtotais.push({ rotulo: "Custo fixo (3 meses)", valor: soma(linhas.filter((l) => l.grupo === "fixo")) }, { rotulo: "Custo variável (3 meses)", valor: soma(linhas.filter((l) => l.grupo === "variável")) });
+      const receita3 = r2(ultimos3.reduce((s, m) => s + (comMedx ? Object.entries(foto!.receitasDia).reduce((t, [d, v]) => (mesDe(d) === m ? t + v : t), 0) : 0), 0));
+      subtotais.push({ rotulo: "Receita (3 meses)", valor: receita3 });
+      break;
+    }
+  }
+  return {
+    tipo: e.tipo,
+    chave: e.chave ?? null,
+    mes,
+    ateDia: e.ateDia ?? null,
+    fonteEntradas: foto?.fonteEntradas ?? "recebimentos",
+    medxLidoEm: foto?.geradoEm ?? null,
+    semLista,
+    linhas,
+    total: soma(linhas),
+    subtotais,
+  };
+}
+
+/** Rota GET /api/financeiro/detalhe: lê a foto do MedX e as contas do painel e monta a lista. */
+export async function detalheFinanceiro(db: Db, q: { tipo: TipoDetalhe; centro: Centro; mes?: string; ateDia?: number; chave?: string }, agora = new Date()) {
+  const hoje = diaNaClinica(agora);
+  const mes = q.mes ?? mesDe(hoje);
+  const foto = await lerFotoMedx(db);
+  const desde = `${mesAnterior(mesDe(hoje), 12)}-01`;
+  const precisaPainel = q.tipo === "saidas" || q.tipo === "categoria" || q.tipo === "saude";
+  const [painel, abertas] = precisaPainel ? await Promise.all([lerPainel(db, q.centro, desde), q.tipo === "categoria" ? lerAbertas(db, q.centro, mesDe(hoje)) : Promise.resolve([])]) : [[], []];
+  return montarDetalhe({ hoje, centro: q.centro, foto, painel, abertas, tipo: q.tipo, mes, ateDia: q.ateDia, chave: q.chave });
 }

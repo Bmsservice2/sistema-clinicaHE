@@ -12,6 +12,7 @@ import {
   anexarComprovante,
   comprovanteDaConta,
   gastosPorCategoria,
+  contasDaCategoria,
   cancelarConta,
   contaDeArquivo,
   caixaDeCobrancas,
@@ -34,7 +35,7 @@ import { ErroFixa, gerarContasFixas, listarFixas, salvarFixa } from "../../servi
 import { fechamentoDoMes } from "../../services/fechamento.js";
 import { configuracaoMedx } from "../../services/medxFinanceiro.js";
 import { previsaoCaixa } from "../../services/previsaoCaixa.js";
-import { aReceber, visaoFinanceira } from "../../services/visaoFinanceira.js";
+import { aReceber, detalheFinanceiro, TIPOS_DETALHE, visaoFinanceira } from "../../services/visaoFinanceira.js";
 import { destinatarios, enviarResumo, montarResumo } from "../../services/resumoFinanceiro.js";
 import { auditar } from "../../auditoria.js";
 import { diaNaClinica } from "../../lib/datas.js";
@@ -83,7 +84,7 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
   };
 
   app.get("/api/financeiro", ler, async (req) => {
-    const q = z.object({ status: z.string().optional(), centro: z.string().optional() }).parse(req.query);
+    const q = z.object({ status: z.string().optional(), centro: z.string().optional(), filtro: z.string().optional() }).parse(req.query);
     return {
       ...(await painelFinanceiro(db, q)),
       conectores: { email: !!(conectores.gmail || conectores.microsoft), ia: !!conectores.claude, mercadoPago: !!conectores.mercadopago, medx: !!conectores.medx },
@@ -259,6 +260,15 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
     return { categorias: CHAVES_CATEGORIA.map((c) => ({ chave: c, nome: CATEGORIAS[c] })), ...(await gastosPorCategoria(db, mes ?? mesAtual())) };
   });
 
+  /** As contas por trás de um número de "Para onde vai o dinheiro" (categoria e/ou coluna Pago/Em aberto/Sócia). */
+  app.get("/api/financeiro/categorias/contas", ler, async (req, reply) => {
+    const q = z
+      .object({ mes: Mes.optional(), categoria: z.enum(CHAVES_CATEGORIA as [string, ...string[]]).optional(), coluna: z.enum(["pago", "aberto", "socia"]).optional() })
+      .safeParse(req.query);
+    if (!q.success) return reply.code(400).send({ erro: "Pedido inválido." });
+    return contasDaCategoria(db, q.data.mes ?? mesAtual(), q.data.categoria ?? null, q.data.coluna ?? null);
+  });
+
   /** C4 · Onde a conta paga entra no MedX: listas do MedX, configuração atual e sugestão. */
   app.get("/api/financeiro/medx", ler, async (req, reply) => {
     const { recarregar } = z.object({ recarregar: z.string().optional() }).parse(req.query);
@@ -317,6 +327,20 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
     return visaoFinanceira(db, q.data.centro ?? "clinica");
   });
   app.get("/api/financeiro/a-receber", ler, async () => aReceber(db));
+  /** A lista por trás de um número da Visão geral ou da aba A receber (o total bate com o número clicado). */
+  app.get("/api/financeiro/detalhe", ler, async (req, reply) => {
+    const q = z
+      .object({
+        tipo: z.enum(TIPOS_DETALHE),
+        centro: z.enum(["clinica", "socia", "tudo"]).optional(),
+        mes: Mes.optional(),
+        ateDia: z.coerce.number().int().min(1).max(31).optional(),
+        chave: z.string().max(120).optional(),
+      })
+      .safeParse(req.query);
+    if (!q.success) return reply.code(400).send({ erro: "Pedido inválido." });
+    return detalheFinanceiro(db, { ...q.data, centro: q.data.centro ?? "clinica" });
+  });
   app.post("/api/financeiro/visao/atualizar", ler, async (_req, reply) => {
     if (!conectores.medx) return reply.code(503).send({ erro: "O MedX não está configurado: a visão geral lê as receitas e despesas dele." });
     await fila.send(FILAS.financeiroVisao, {}, { singletonKey: "visao", singletonSeconds: 120 });

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
+import { clicavel, MenuDetalhe, useMenu, type PedidoDetalhe } from "./FinanceiroDetalhe";
 
 /** Visão geral do Financeiro (para o dono da clínica) e a aba "A receber". */
 
@@ -114,7 +115,11 @@ function Rodape({ medx, children }: { medx: InfoMedx | null; children?: ReactNod
   );
 }
 
-export function VisaoGeral({ centro }: { centro: Centro }) {
+/** Leva para outra aba do Financeiro e rola até um bloco (id do elemento). */
+export type IrPara = (secao: string, ancora?: string) => void;
+
+export function VisaoGeral({ centro, irPara, abrirConta }: { centro: Centro; irPara: IrPara; abrirConta: (id: string, paga: boolean) => void }) {
+  const menu = useMenu<PedidoDetalhe>();
   const q = useQuery({ queryKey: ["fin-visao", centro], queryFn: () => api<Visao>(`/api/financeiro/visao?centro=${centro}`), refetchInterval: 5 * 60_000 });
   const p = useQuery({ queryKey: ["fin-previsao"], queryFn: () => api<Previsao>("/api/financeiro/previsao") });
   if (q.isLoading) return <div className="cartao"><div className="vazio">Montando a visão geral…</div></div>;
@@ -122,8 +127,10 @@ export function VisaoGeral({ centro }: { centro: Centro }) {
   const v = q.data!;
   const b = v.blocos;
   const comparado = `${nomeMes(b.periodo.comparadoCom)} até o dia ${b.periodo.ateDiaComparado}`;
+  const periodo = { mes: b.periodo.mes, ateDia: b.periodo.ateDia };
   return (
     <>
+      {menu.aberto && <MenuDetalhe pedido={menu.aberto.item} ancora={menu.aberto.ancora} centro={centro} fechar={menu.fechar} abrirConta={abrirConta} />}
       {!v.medx && centro !== "socia" && (
         <div className="aviso info" style={{ marginBottom: 12 }}>
           As entradas vêm do MedX e ainda não foram lidas. Clique em "Atualizar agora" no fim da tela (leva de 1 a 3 minutos). Até lá, só as contas pagas aqui no painel aparecem nas saídas.
@@ -140,27 +147,27 @@ export function VisaoGeral({ centro }: { centro: Centro }) {
         {nomeMes(b.periodo.mes)} até o dia {b.periodo.ateDia}, comparado com o mesmo período de {nomeMes(b.periodo.comparadoCom)} <Ajuda id="financeiro.visao.blocos" />
       </div>
       <div className="kpis kpis-dinheiro">
-        <div className="kpi">
+        <div className="kpi" {...clicavel((el) => menu.abrir(el, { tipo: "entradas", ...periodo }), "Ver a lista das entradas")}>
           <Valor texto={reais(b.entradas.valor)} />
           <span>{v.medx?.fonteEntradas === "faturas" ? "entradas (faturado)" : "entradas (recebido)"}</span>
           <Variacao v={b.entradas.variacao} bomSubir comparado={comparado} />
         </div>
-        <div className="kpi">
+        <div className="kpi" {...clicavel((el) => menu.abrir(el, { tipo: "saidas", ...periodo }), "Ver a lista das saídas")}>
           <Valor texto={reais(b.saidas.valor)} />
           <span>saídas (pago)</span>
           <Variacao v={b.saidas.variacao} bomSubir={false} comparado={comparado} />
         </div>
-        <div className={`kpi ${(b.resultado.valor ?? 0) < 0 ? "destaque" : ""}`}>
+        <div className={`kpi ${(b.resultado.valor ?? 0) < 0 ? "destaque" : ""}`} {...clicavel((el) => menu.abrir(el, { tipo: "resultado", ...periodo }), "Ver entradas e saídas do resultado")}>
           <Valor texto={reais(b.resultado.valor)} />
           <span>resultado (lucro)</span>
           <Variacao v={b.resultado.variacao} bomSubir comparado={comparado} />
         </div>
-        <div className="kpi">
+        <div className="kpi" {...clicavel((el) => menu.abrir(el, { tipo: "resultado", ...periodo }), "Ver a conta da margem")}>
           <Valor texto={pct(b.margem.valor)} />
           <span>margem (lucro ÷ entradas)</span>
           <Variacao v={b.margem.variacao} bomSubir sufixo=" ponto(s)" comparado={comparado} />
         </div>
-        <div className={`kpi ${p.data && p.data.em30.saldoFinal < 0 ? "destaque" : ""}`}>
+        <div className={`kpi ${p.data && p.data.em30.saldoFinal < 0 ? "destaque" : ""}`} {...clicavel(() => irPara("caixa", "previsao-semanas"), "Ver a previsão por semana na aba Caixa", false, false)}>
           <Valor texto={p.data ? reais(p.data.saldoAtual ? p.data.em30.saldoFinal : p.data.em30.entradas - p.data.em30.saidas) : "…"} />
           <span>{!p.data || p.data.saldoAtual ? "saldo previsto em 30 dias" : "resultado previsto em 30 dias"}</span>
           <div className="variacao neutra">{!p.data ? "calculando…" : p.data.saldoAtual ? `a partir do saldo de ${dataBr(p.data.saldoAtual.data)}` : "informe o saldo na aba Caixa"}</div>
@@ -190,7 +197,7 @@ export function VisaoGeral({ centro }: { centro: Centro }) {
           <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>
             {nomeMes(b.periodo.mes)} (pago e a vencer no mês) × a média dos 3 meses anteriores. A marca escura na barra é a média.
           </div>
-          <Categorias itens={v.categorias} />
+          <Categorias itens={v.categorias} abrir={(el, c, nome) => menu.abrir(el, { tipo: "categoria", mes: b.periodo.mes, chave: c, nome })} />
         </div>
         <div className="cartao">
           <h2>
@@ -210,7 +217,7 @@ export function VisaoGeral({ centro }: { centro: Centro }) {
             Saúde financeira <Ajuda id="financeiro.visao.saude" />
           </h2>
           <div className="mudo" style={{ fontSize: 13, marginBottom: 10 }}>Base: a média de {v.saude.base} (os 3 últimos meses completos).</div>
-          <Saude s={v.saude} />
+          <Saude s={v.saude} abrir={(el, chave, titulo) => menu.abrir(el, { tipo: "saude", chave, titulo })} />
         </div>
       )}
       <Rodape medx={v.medx} />
@@ -448,13 +455,13 @@ function CurvaCaixa({ p }: { p: Previsao }) {
   );
 }
 
-function Categorias({ itens }: { itens: Visao["categorias"] }) {
+function Categorias({ itens, abrir }: { itens: Visao["categorias"]; abrir: (el: HTMLElement, categoria: string, nome: string) => void }) {
   if (!itens.length) return <div className="vazio">Nenhuma despesa nos últimos meses.</div>;
   const max = Math.max(...itens.flatMap((i) => [i.atual, i.media]), 1);
   return (
     <div className="barras-h">
       {itens.map((i) => (
-        <div key={i.categoria} className="barra-h" title={`${i.nome}: ${reais(i.atual)} este mês · média ${reais(i.media)}`}>
+        <div key={i.categoria} className="barra-h" title={`${i.nome}: ${reais(i.atual)} este mês · média ${reais(i.media)}`} {...clicavel((el) => abrir(el, i.categoria, i.nome), `Ver as contas de ${i.nome}`)}>
           <div className="barra-h-topo">
             <span>{i.nome}</span>
             <b>{reais(i.atual)}</b>
@@ -557,7 +564,7 @@ function Origem({ o, periodos }: { o: NonNullable<Visao["origem"]>; periodos?: I
   );
 }
 
-function Indicador({ valor, titulo, explica, alerta }: { valor: string; titulo: string; explica: string; alerta?: string | null }) {
+function Indicador({ valor, titulo, explica, alerta, verNumeros }: { valor: string; titulo: string; explica: string; alerta?: string | null; verNumeros?: (el: HTMLElement) => void }) {
   return (
     <div className="indicador">
       <b>{valor}</b>
@@ -567,11 +574,17 @@ function Indicador({ valor, titulo, explica, alerta }: { valor: string; titulo: 
         <summary>como foi calculado</summary>
         <p>{explica}</p>
       </details>
+      {verNumeros && (
+        <button type="button" className="link-botao" aria-haspopup="dialog" onClick={(e) => verNumeros(e.currentTarget)}>
+          ver os números
+        </button>
+      )}
     </div>
   );
 }
 
-function Saude({ s }: { s: NonNullable<Visao["saude"]> }) {
+type ChaveSaude = "fixos" | "variaveis" | "insumos" | "ticket" | "pacientes" | "todas";
+function Saude({ s, abrir }: { s: NonNullable<Visao["saude"]>; abrir: (el: HTMLElement, chave: ChaveSaude, titulo: string) => void }) {
   const folga = s.pontoEquilibrio != null ? s.receitaMedia - s.pontoEquilibrio : null;
   return (
     <div className="indicadores">
@@ -579,27 +592,32 @@ function Saude({ s }: { s: NonNullable<Visao["saude"]> }) {
         valor={reais(s.pontoEquilibrio)}
         titulo="ponto de equilíbrio por mês"
         alerta={folga != null && folga < 0 ? `a receita média está ${reais(-folga)} abaixo` : null}
+        verNumeros={(el) => abrir(el, "todas", "Despesas dos 3 meses: fixas e variáveis")}
         explica={`Quanto a clínica precisa receber por mês para pagar todas as despesas sem lucro nem prejuízo. Conta: custo fixo médio (${reais(s.custoFixoMedio)}) ÷ (1 − custo variável ÷ receita). Custo variável = insumos, impostos e tarifas (${reais(s.custoVariavelMedio)} por mês); o resto é custo fixo. Receita média: ${reais(s.receitaMedia)}.`}
       />
       <Indicador
         valor={pct(s.custoFixoPct)}
         titulo="custo fixo ÷ receita"
         alerta={s.custoFixoPct != null && s.custoFixoPct > 70 ? "custo fixo alto para a receita" : null}
+        verNumeros={(el) => abrir(el, "fixos", "Custo fixo dos 3 meses")}
         explica={`Quanto da receita vai só para os custos fixos (aluguel, pessoal, contador, sistemas…). Custo fixo médio ${reais(s.custoFixoMedio)} ÷ receita média ${reais(s.receitaMedia)}. As contas fixas cadastradas no painel somam ${reais(s.contasFixasCadastradas)} por mês.`}
       />
       <Indicador
         valor={pct(s.insumosPct)}
         titulo="insumos ÷ receita"
+        verNumeros={(el) => abrir(el, "insumos", "Insumos dos 3 meses")}
         explica="Quanto da receita foi gasto com insumos, medicamentos e materiais (categoria Insumos) nos 3 meses da base. Se subir de um mês para o outro sem a receita subir junto, vale olhar compras e perdas no estoque."
       />
       <Indicador
         valor={reais(s.ticketMedio)}
         titulo="ticket médio por paciente"
+        verNumeros={(el) => abrir(el, "ticket", "Ticket médio: receita por paciente")}
         explica="Receita dos 3 meses ÷ número de pacientes que pagaram em cada mês (somados). É quanto, em média, cada paciente deixou na clínica por mês."
       />
       <Indicador
         valor={String(s.pacientesMes)}
         titulo="pacientes que pagaram neste mês"
+        verNumeros={(el) => abrir(el, "pacientes", "Pacientes que pagaram neste mês")}
         explica={`Pacientes diferentes com pelo menos um pagamento registrado no MedX neste mês, até hoje. No mês passado inteiro foram ${s.pacientesMesAnterior}.`}
       />
     </div>
@@ -614,7 +632,7 @@ interface DadosReceber {
     totalVencido: number;
     aVencer30: number;
     faixas: { faixa: string; valor: number; pacientes: number }[];
-    devedores: { id: number | null; nome: string; valor: number; parcelas: number; maisAntigo: string; dias: number }[];
+    devedores: { id: number | null; chave?: string; nome: string; valor: number; parcelas: number; maisAntigo: string; dias: number }[];
     totalDevedores?: number;
   } | null;
   ranking: { id: number; nome: string; total: number; pagamentos: number; ultimo: string }[];
@@ -636,6 +654,8 @@ export function AReceber() {
   const [ordem, setOrdem] = useState<"valor" | "atraso" | "nome">("valor");
   const [parcelas, setParcelas] = useState<"todas" | "1" | "2" | "3+">("todas");
   const [venc, setVenc] = useState<"todos" | "este" | "passado" | "2a3" | "mais3">("todos");
+  const menu = useMenu<PedidoDetalhe>();
+  const irParaQuemDeve = () => document.getElementById("quem-deve")?.scrollIntoView({ behavior: "smooth", block: "start" });
   if (q.isLoading) return <div className="cartao"><div className="vazio">Carregando…</div></div>;
   if (q.error) return <div className="aviso erro">{(q.error as Error).message}</div>;
   const d = q.data!;
@@ -672,20 +692,27 @@ export function AReceber() {
     .sort((a, b) => (ordem === "nome" ? a.nome.localeCompare(b.nome, "pt-BR") : ordem === "atraso" ? b.dias - a.dias : b.valor - a.valor));
   return (
     <>
+      {menu.aberto && <MenuDetalhe pedido={menu.aberto.item} ancora={menu.aberto.ancora} centro="clinica" fechar={menu.fechar} />}
       {!d.medx && <div className="aviso info" style={{ marginBottom: 12 }}>Os dados vêm do MedX e ainda não foram lidos. Clique em "Atualizar agora" no fim da tela.</div>}
       {d.medx?.avisos.length ? <div className="aviso" style={{ marginBottom: 12 }}>{d.medx.avisos.join(" ")}</div> : null}
       {r && (
         <>
           <div className="kpis kpis-dinheiro">
-            <div className={`kpi ${r.totalVencido ? "destaque" : ""}`}>
+            <div className={`kpi ${r.totalVencido ? "destaque" : ""}`} {...clicavel((el) => menu.abrir(el, { tipo: "parcelas", chave: "vencidas" }), "Ver as parcelas vencidas")}>
               <Valor texto={reais(r.totalVencido)} />
               <span>vencido e não recebido <Ajuda id="financeiro.receber.vencido" /></span>
             </div>
-            <div className="kpi">
+            <div className="kpi" {...clicavel((el) => menu.abrir(el, { tipo: "parcelas", chave: "avencer" }), "Ver as parcelas dos próximos 30 dias")}>
               <Valor texto={reais(r.aVencer30)} />
               <span>a receber nos próximos 30 dias</span>
             </div>
-            <div className="kpi">
+            <div
+              className="kpi"
+              {...clicavel(() => {
+                limpar();
+                irParaQuemDeve();
+              }, "Ir para a lista de quem deve", false, false)}
+            >
               <Valor texto={String(r.totalDevedores ?? r.devedores.length)} />
               <span>pacientes com parcela vencida</span>
             </div>
@@ -696,8 +723,20 @@ export function AReceber() {
                 Há quanto tempo está vencido <Ajuda id="financeiro.receber.faixas" />
               </h2>
               <div className="barras-h">
-                {r.faixas.map((f) => (
-                  <div className="barra-h" key={f.faixa}>
+                {r.faixas.map((f, i) => (
+                  <div
+                    className={`barra-h ${faixa === FAIXAS_ATRASO[i + 1]?.[0] ? "ativa" : ""}`}
+                    key={f.faixa}
+                    {...clicavel(
+                      () => {
+                        setFaixa(FAIXAS_ATRASO[i + 1]?.[0] ?? "todas");
+                        irParaQuemDeve();
+                      },
+                      `Ver em Quem deve os pacientes com atraso de ${f.faixa}`,
+                      faixa === FAIXAS_ATRASO[i + 1]?.[0],
+                      false,
+                    )}
+                  >
                     <div className="barra-h-topo">
                       <span>{f.faixa}</span>
                       <b>
@@ -712,7 +751,7 @@ export function AReceber() {
               </div>
               <div className="mudo" style={{ fontSize: 12, marginTop: 8 }}>Quanto mais antigo, mais difícil de receber: comece a cobrança pelas faixas de baixo.</div>
             </div>
-            <div className="cartao cq-filtros">
+            <div className="cartao cq-filtros" id="quem-deve">
               <h2>
                 Quem deve <Ajuda id="financeiro.receber.devedores" />
               </h2>
@@ -770,7 +809,11 @@ export function AReceber() {
                         </thead>
                         <tbody>
                           {devedores.map((x) => (
-                            <tr key={`${x.id}-${x.nome}`}>
+                            <tr
+                              key={`${x.id}-${x.nome}`}
+                              className="clicavel"
+                              {...clicavel((el) => menu.abrir(el, { tipo: "paciente", chave: x.chave ?? (x.id != null ? `p${x.id}` : x.nome), nome: x.nome }), `Ver as parcelas de ${x.nome}`)}
+                            >
                               <td>{x.nome}</td>
                               <td className="num">{reais(x.valor)}</td>
                               <td className="num">{x.parcelas}</td>
@@ -794,7 +837,7 @@ export function AReceber() {
         {d.ranking.length === 0 ? (
           <div className="vazio">Aparece depois da primeira leitura do MedX.</div>
         ) : (
-          <div className="rolagem">
+          <div className="rolagem rolagem-fixa" style={{ maxHeight: 520 }}>
             <table className="tabela">
               <thead>
                 <tr><th className="num">#</th><th>Paciente</th><th className="num">{faturado ? "Total faturado" : "Total pago"}</th><th className="num">{faturado ? "Faturas" : "Pagamentos"}</th><th>{faturado ? "Última fatura" : "Último pagamento"}</th></tr>

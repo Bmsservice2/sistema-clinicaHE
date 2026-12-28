@@ -15,7 +15,7 @@ if (!process.env.DATABASE_URL) {
 }
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await db.connect();
-const { chama: A, eu } = await entrarAdmin();
+const { chama: A, eu, cookie: admCookie } = await entrarAdmin();
 const marca = Date.now();
 const criados = [];
 let modulosAntes = [];
@@ -530,7 +530,7 @@ try {
   }
 
   // ───── Demonstração: remover só os fornecedores "(demo)" ─────
-  etapa("Demonstração: remover só os fornecedores de demonstração");
+  etapa("Demonstração: remover só os fornecedores e só as contas fixas de demonstração");
   {
     const conta = async (q) => Number((await db.query(q)).rows[0].n);
     const tinhaDemo = (await conta("select count(*)::int as n from pacientes where origem = 'demo'")) > 0;
@@ -546,6 +546,16 @@ try {
     confere("o resto da demonstração continua (pacientes e itens)", (await conta("select count(*)::int as n from pacientes where origem = 'demo'")) > 0 && (await conta("select count(*)::int as n from estoque_itens where nome like '%(demo)%'")) > 0);
     const d = await conta("select count(*)::int as n from auditoria where acao = 'demo.fornecedores_removidos'");
     confere("ação registrada na auditoria", d > 0, d);
+    // Só as contas fixas "(demo)" e as contas a pagar ainda não pagas que elas geraram.
+    [st] = await A("POST", "/api/financeiro/fixas/gerar");
+    const fxAntes = await conta("select count(*)::int as n from contas_fixas where fornecedor like '(demo)%'");
+    confere("há conta fixa de demonstração", fxAntes > 0, fxAntes);
+    [st, r] = await A("POST", "/api/demo/limpar-fixas");
+    confere("remover contas fixas de demonstração → 200", st === 200 && r?.fixas === fxAntes, r);
+    confere("nenhuma conta fixa (demo) sobrou", (await conta("select count(*)::int as n from contas_fixas where fornecedor like '(demo)%'")) === 0);
+    confere("nenhuma conta a pagar ficou ligada a fixa apagada", (await conta("select count(*)::int as n from contas_pagar c where c.fixa_id is not null and not exists (select 1 from contas_fixas f where f.id = c.fixa_id)")) === 0);
+    confere("o resto da demonstração continua (pacientes e contas)", (await conta("select count(*)::int as n from pacientes where origem = 'demo'")) > 0 && (await conta("select count(*)::int as n from contas_pagar where fornecedor like '(demo)%'")) > 0);
+    confere("remover fixas registrado na auditoria", (await conta("select count(*)::int as n from auditoria where acao = 'demo.fixas_removidas'")) > 0);
     [st] = await A("POST", tinhaDemo ? "/api/demo/carregar" : "/api/demo/limpar");
     confere(tinhaDemo ? "demonstração recarregada como estava" : "demonstração removida como estava", st === 200, st);
   }
@@ -613,6 +623,125 @@ try {
 
       await db.query("delete from conversas where telefone = any($1)", [[tel, tel2]]);
       await db.query("delete from webhook_eventos where payload::text like $1", [`%skill.${marca}%`]);
+    }
+  }
+
+  // ───── Financeiro: cada número abre a lista do que o compõe, e o total bate ─────
+  {
+    etapa("Financeiro: quadrados clicáveis (menu suspenso com a lista)");
+    const igual = (a, b) => Math.abs((a ?? 0) - (b ?? 0)) < 0.011;
+    for (const centro of ["clinica", "socia", "tudo"]) {
+      const [stV, v] = await A("GET", `/api/financeiro/visao?centro=${centro}`);
+      if (stV !== 200) {
+        confere(`visão geral (${centro}) abre`, false, stV);
+        continue;
+      }
+      const per = `mes=${v.blocos.periodo.mes}&ateDia=${v.blocos.periodo.ateDia}&centro=${centro}`;
+      const [, ent] = await A("GET", `/api/financeiro/detalhe?tipo=entradas&${per}`);
+      const [, sai] = await A("GET", `/api/financeiro/detalhe?tipo=saidas&${per}`);
+      if (ent?.semLista || sai?.semLista) aviso(`foto do MedX sem as listas (${centro}): clique em "Atualizar agora" e rode de novo`);
+      else {
+        confere(`entradas (${centro}): total da lista = cartão`, igual(ent.total, v.blocos.entradas.valor), { lista: ent?.total, cartao: v.blocos.entradas.valor });
+        confere(`saídas (${centro}): total da lista = cartão`, igual(sai.total, v.blocos.saidas.valor), { lista: sai?.total, cartao: v.blocos.saidas.valor });
+        for (const c of v.categorias.filter((x) => x.atual > 0)) {
+          const [, cat] = await A("GET", `/api/financeiro/detalhe?tipo=categoria&mes=${v.blocos.periodo.mes}&chave=${c.categoria}&centro=${centro}`);
+          confere(`categoria ${c.nome} (${centro}): total da lista = barra`, igual(cat?.total, c.atual), { lista: cat?.total, barra: c.atual });
+        }
+      }
+      // Contas a pagar: cada cartão filtra a lista e o número bate (o filtro Clínica/Sócia/Tudo vale para os dois).
+      const cq = centro === "tudo" ? "" : `&centro=${centro}`;
+      const [, painel] = await A("GET", `/api/financeiro?status=abertas${cq}`);
+      for (const [f, k] of [["vencem7", "vencem7"], ["vencidas", "vencidas"], ["revisar", "revisar"], ["semMedx", "pagasSemBaixa"]]) {
+        const [, lista] = await A("GET", `/api/financeiro?status=abertas${cq}&filtro=${f}`);
+        confere(`contas a pagar · ${f} (${centro}): lista = cartão (${painel.kpis[k]})`, lista?.filtro === f && lista.contas.length === Math.min(painel.kpis[k], 300), { lista: lista?.contas?.length, cartao: painel.kpis[k] });
+      }
+    }
+    const [, ar] = await A("GET", "/api/financeiro/a-receber");
+    if (ar?.aReceber) {
+      const [, venc] = await A("GET", "/api/financeiro/detalhe?tipo=parcelas&chave=vencidas");
+      if (venc?.semLista) aviso("foto do MedX sem as parcelas: clique em Atualizar agora");
+      else {
+        confere("a receber: parcelas vencidas somam o cartão", igual(venc.total, ar.aReceber.totalVencido), { lista: venc.total, cartao: ar.aReceber.totalVencido });
+        const [, av] = await A("GET", "/api/financeiro/detalhe?tipo=parcelas&chave=avencer");
+        confere("a receber: próximos 30 dias somam o cartão", igual(av.total, ar.aReceber.aVencer30), { lista: av.total, cartao: ar.aReceber.aVencer30 });
+        const dev = ar.aReceber.devedores[0];
+        if (dev) {
+          const [, pac] = await A("GET", `/api/financeiro/detalhe?tipo=paciente&chave=${encodeURIComponent(dev.chave ?? `p${dev.id}`)}`);
+          confere(`a receber: parcelas de ${dev.nome} somam a linha de Quem deve`, igual(pac?.total, dev.valor) && pac.linhas.length === dev.parcelas, { lista: pac?.total, linha: dev.valor });
+        }
+      }
+    }
+    const [, gastos] = await A("GET", "/api/financeiro/categorias");
+    const [, todas] = await A("GET", `/api/financeiro/categorias/contas?mes=${gastos.mes}`);
+    confere("relatórios: Total do mês = soma das contas da lista", igual(todas?.total?.pago, gastos.total.pago) && igual(todas?.total?.aberto, gastos.total.aberto) && igual(todas?.total?.socia, gastos.total.socia), { lista: todas?.total, tabela: gastos.total });
+    for (const i of gastos.itens.slice(0, 4)) {
+      const [, x] = await A("GET", `/api/financeiro/categorias/contas?mes=${gastos.mes}&categoria=${i.categoria}&coluna=pago`);
+      confere(`relatórios: ${i.nome} · Pago = lista`, igual(x?.total?.geral, i.pago), { lista: x?.total?.geral, tabela: i.pago });
+    }
+
+    // Na tela (navegador): clica nos quadrados, o menu suspenso abre logo abaixo e o total do rodapé é o número do quadrado.
+    let chromium = null;
+    try {
+      // O playwright costuma estar instalado global (o mesmo do telas.cjs): procura no projeto e na pasta global.
+      const { createRequire } = await import("node:module");
+      const { execSync } = await import("node:child_process");
+      const req = createRequire(import.meta.url);
+      let pw;
+      try {
+        pw = req("playwright");
+      } catch {
+        pw = req(`${execSync("npm root -g").toString().trim()}/playwright`);
+      }
+      chromium = pw.chromium;
+    } catch {
+      aviso("playwright não instalado: a parte da tela da etapa do Financeiro foi pulada");
+    }
+    if (chromium) {
+      const b = await chromium.launch();
+      try {
+        for (const vp of [{ width: 1440, height: 900 }, { width: 810, height: 1080 }]) {
+          const ctx = await b.newContext({ viewport: vp });
+          const url = new URL(BASE);
+          await ctx.addCookies(admCookie.split("; ").map((c) => ({ name: c.split("=")[0], value: c.slice(c.indexOf("=") + 1), domain: url.hostname, path: "/" })));
+          const p = await ctx.newPage();
+          await p.goto(BASE + "/financeiro");
+          await p.waitForSelector(".kpis-dinheiro .kpi[role=button]", { timeout: 20000 });
+          const numero = (t) => Number(t.replace(/[^\d,-]/g, "").replace(",", "."));
+          for (const [i, rotulo] of [[0, "entradas"], [1, "saídas"]]) {
+            const cartao = p.locator(".kpis-dinheiro .kpi[role=button]").nth(i);
+            const valor = numero(await cartao.locator("b").first().innerText());
+            await cartao.click();
+            await p.waitForSelector(".suspenso .suspenso-totais .forte b", { timeout: 15000 });
+            const total = numero(await p.locator(".suspenso .suspenso-totais .forte b").innerText());
+            const caixa = await p.locator(".suspenso").boundingBox();
+            const doCartao = await cartao.boundingBox();
+            confere(`[${vp.width}] tela: quadrado ${rotulo} abre o menu e o total (${total}) = quadrado (${valor})`, igual(total, valor), { total, valor });
+            confere(`[${vp.width}] o menu desce logo abaixo do quadrado e cabe na tela`, caixa && doCartao && caixa.y >= doCartao.y + doCartao.height - 1 && caixa.y - (doCartao.y + doCartao.height) < 30 && caixa.x >= 0 && caixa.x + caixa.width <= vp.width + 1, { caixa, doCartao });
+            await cartao.click();
+            confere(`[${vp.width}] clicar de novo no mesmo quadrado fecha o menu`, (await p.locator(".suspenso").count()) === 0);
+            await cartao.click();
+            await p.waitForSelector(".suspenso");
+            await p.keyboard.press("Escape");
+            confere(`[${vp.width}] Esc fecha o menu`, (await p.locator(".suspenso").count()) === 0);
+          }
+          // Contas a pagar: o quadrado "vencidas" abre o menu com as contas; "Ver na lista" filtra a lista de baixo.
+          await p.getByRole("tab", { name: "Contas a pagar" }).click();
+          const vencidas = p.locator(".kpi[role=button]", { hasText: "vencidas" }).first();
+          await vencidas.waitFor({ timeout: 15000 });
+          const n = Number((await vencidas.locator("b").innerText()).trim());
+          await vencidas.click();
+          await p.waitForSelector(".suspenso .suspenso-totais", { timeout: 15000 });
+          const linhas = await p.locator(".suspenso tbody tr").count();
+          confere(`[${vp.width}] tela: menu de vencidas mostra ${n} conta(s)`, linhas === Math.min(n, 300), linhas);
+          await p.getByRole("button", { name: "Ver na lista" }).click();
+          await p.waitForFunction(() => /\d+ conta\(s\)/.test(document.querySelector(".filtro-cartao")?.textContent ?? ""), null, { timeout: 15000 });
+          const txt = await p.locator(".filtro-cartao").innerText();
+          confere(`[${vp.width}] tela: "Ver na lista" filtra a lista (${n})`, txt.includes(`${Math.min(n, 300)} conta(s)`), txt);
+          await ctx.close();
+        }
+      } finally {
+        await b.close();
+      }
     }
   }
 } catch (e) {

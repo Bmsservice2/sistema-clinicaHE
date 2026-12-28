@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
+import { clicavel, MenuContasCategoria, useMenu } from "./FinanceiroDetalhe";
 
 /** Categorias das despesas (as mesmas chaves do servidor: services/categorias.ts). */
 export const CATEGORIAS: Record<string, string> = {
@@ -59,13 +60,19 @@ interface Gastos {
   total: { pago: number; aberto: number; socia: number };
 }
 
-export function GastosPorCategoria() {
+type Coluna = "pago" | "aberto" | "socia" | null;
+export function GastosPorCategoria({ abrirConta }: { abrirConta: (id: string, paga: boolean) => void }) {
   const [mes, setMes] = useState(mesesRecentes(1)[0]!);
+  const menu = useMenu<{ categoria: string | null; nome: string | null; coluna: Coluna }>();
+  // Cada número da tabela abre, logo abaixo dele, o menu com a lista das contas que o compõem.
+  const celula = (categoria: string | null, nome: string | null, coluna: Coluna, rotulo: string) =>
+    clicavel((el) => menu.abrir(el, { categoria, nome, coluna }), rotulo);
   const q = useQuery({ queryKey: ["fin-categorias", mes], queryFn: () => api<Gastos>(`/api/financeiro/categorias?mes=${mes}`) });
   const d = q.data;
   const maior = d ? Math.max(1, ...d.itens.map((i) => i.pago + i.aberto)) : 1;
   return (
     <div className="cartao">
+      {menu.aberto && <MenuContasCategoria ancora={menu.aberto.ancora} mes={mes} {...menu.aberto.item} fechar={menu.fechar} abrirConta={abrirConta} />}
       <h2 style={{ flexWrap: "wrap" }}>
         Para onde vai o dinheiro <Ajuda id="financeiro.categorias" />
         <select aria-label="Mês" value={mes} onChange={(e) => setMes(e.target.value)} style={{ marginLeft: "auto", width: "auto" }}>
@@ -97,24 +104,24 @@ export function GastosPorCategoria() {
           <tbody>
             {d.itens.map((i) => (
               <tr key={i.categoria}>
-                <td>{i.nome}</td>
-                <td className="num">{reais(i.pago)}</td>
-                <td className="num">{i.aberto ? reais(i.aberto) : "—"}</td>
+                <td className="celula-clicavel" {...celula(i.categoria, i.nome, null, `Ver todas as contas de ${i.nome}`)}>{i.nome}</td>
+                <td className="num celula-clicavel" {...celula(i.categoria, i.nome, "pago", `Ver as contas pagas de ${i.nome}`)}>{reais(i.pago)}</td>
+                <td className={`num ${i.aberto ? "celula-clicavel" : ""}`} {...(i.aberto ? celula(i.categoria, i.nome, "aberto", `Ver as contas em aberto de ${i.nome}`) : {})}>{i.aberto ? reais(i.aberto) : "—"}</td>
                 <td aria-hidden>
                   <div style={{ display: "flex", height: 10, borderRadius: 3, overflow: "hidden", background: "#efe7d8" }}>
                     <div style={{ width: `${(i.pago / maior) * 100}%`, background: "#8a6d3b" }} />
                     <div style={{ width: `${(i.aberto / maior) * 100}%`, background: "#d9c29a" }} />
                   </div>
                 </td>
-                <td className="num mudo">{i.socia ? reais(i.socia) : "—"}</td>
+                <td className={`num mudo ${i.socia ? "celula-clicavel" : ""}`} {...(i.socia ? celula(i.categoria, i.nome, "socia", `Ver as contas da sócia em ${i.nome}`) : {})}>{i.socia ? reais(i.socia) : "—"}</td>
               </tr>
             ))}
             <tr style={{ fontWeight: 700 }}>
-              <td>Total</td>
-              <td className="num">{reais(d.total.pago)}</td>
-              <td className="num">{reais(d.total.aberto)}</td>
+              <td className="celula-clicavel" {...celula(null, null, null, "Ver todas as contas do mês")}>Total</td>
+              <td className="num celula-clicavel" {...celula(null, null, "pago", "Ver todas as contas pagas do mês")}>{reais(d.total.pago)}</td>
+              <td className="num celula-clicavel" {...celula(null, null, "aberto", "Ver todas as contas em aberto do mês")}>{reais(d.total.aberto)}</td>
               <td />
-              <td className="num">{reais(d.total.socia)}</td>
+              <td className="num celula-clicavel" {...celula(null, null, "socia", "Ver todas as contas da sócia do mês")}>{reais(d.total.socia)}</td>
             </tr>
           </tbody>
         </table>
@@ -417,7 +424,7 @@ export function PrevisaoCaixa({ pode }: { pode: (p: string) => boolean }) {
         </div>
       </div>
       {negativo && <div className="aviso erro" style={{ marginBottom: 8 }}>O saldo previsto fica negativo em {dataBr(d.menorSaldo.dia)}. Antecipe recebimentos ou adie pagamentos.</div>}
-      <div className="rolagem">
+      <div className="rolagem" id="previsao-semanas">
         <table className="tabela">
           <thead>
             <tr>

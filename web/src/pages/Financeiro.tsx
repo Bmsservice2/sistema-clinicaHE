@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
 import { AReceber, VisaoGeral, type Centro } from "./FinanceiroVisao";
+import { clicavel, MenuContasFiltro, NOME_FILTRO, useMenu, type FiltroCartao } from "./FinanceiroDetalhe";
 import { CATEGORIAS, ContasFixas, FechamentoEResumo, GastosPorCategoria, LancamentoMedx, PrevisaoCaixa, SeletorCategoria } from "./FinanceiroGestao";
 
 interface Conta {
@@ -42,6 +43,7 @@ interface Conta {
 }
 interface Painel {
   hoje: string;
+  filtro: FiltroCartao | null;
   kpis: { vencem7: number; valor7: number; vencidas: number; revisar: number; pagasSemBaixa: number; aprovar: number; divergencias: number; conciliadoMesPct: number | null };
   contas: Conta[];
   calendario: { dia: string; centro: string; total: number; n: number }[];
@@ -69,6 +71,22 @@ const LEITURA: Record<Conta["leitura"], [string, string]> = {
 const MEDX: Record<string, string> = { pendente: "MedX: aguardando lançamento", lancada: "MedX: lançada", bloqueada: "MedX: gravação bloqueada neste ambiente", falhou: "MedX: falhou", nao_aplica: "sócia: fora do MedX" };
 /** Quantos itens as listas mostram antes do botão "Ver mais" (e quantos cada clique acrescenta). */
 const POR_VEZ = 6;
+
+/** "E-mail lido às 14:30 · 2 contas novas": quando a caixa de cobranças foi lida pela última vez. */
+function EmailLido({ em, resumo }: { em: string; resumo: string | null }) {
+  const d = new Date(em);
+  const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+  const dia = d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
+  const hoje = new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
+  const contas = Number(/(\d+) contas?\b/.exec(resumo ?? "")?.[1] ?? 0);
+  return (
+    <span className="mudo email-lido" style={{ fontSize: 12.5, display: "inline-flex", alignItems: "center", gap: 6 }}>
+      E-mail lido {dia === hoje ? "às" : `em ${dia} às`} {hora}
+      {contas > 0 ? ` · ${contas} ${contas === 1 ? "conta nova" : "contas novas"}` : ""}
+      <Ajuda id="financeiro.emailLido" />
+    </span>
+  );
+}
 
 /** Botões "Ver mais" / "Ver menos" no pé de uma lista limitada. */
 function VerMais({ mostrando, total, setLimite, ajuda }: { mostrando: number; total: number; setLimite: (n: number) => void; ajuda: "financeiro.contas.verMais" | "financeiro.caixa.verMais" }) {
@@ -106,21 +124,65 @@ const lerArquivo = (f: File, como: "base64" | "texto") =>
 
 export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
   const qc = useQueryClient();
-  const [secao, setSecao] = useState("visao");
-  const [status, setStatus] = useState("abertas");
+  const [secao, setSecaoBruta] = useState("visao");
+  const [status, setStatusBruto] = useState("abertas");
+  const [filtro, setFiltro] = useState<FiltroCartao | null>(null);
+  // Depois de trocar de aba, rola até este bloco (id do elemento) quando ele aparecer na tela.
+  const [ancora, setAncora] = useState<string | null>(null);
   const [centroTela, setCentroTela] = useState<Centro>("clinica");
   const centro = centroTela === "tudo" ? "" : centroTela;
   const [aberta, setAberta] = useState<string | null>(null);
   const [nova, setNova] = useState(false);
   const [limite, setLimite] = useState(POR_VEZ);
-  useEffect(() => setLimite(POR_VEZ), [status, centro]);
+  useEffect(() => setLimite(POR_VEZ), [status, centro, filtro]);
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro" | "info"; texto: string } | null>(null);
+  // A mensagem de uma ação (ex.: "Leitura do e-mail iniciada…") é da aba onde foi feita: some ao trocar de aba.
+  const setSecao = (s: string) => {
+    if (s !== secao) setMsg(null);
+    setSecaoBruta(s);
+  };
+  const setStatus = (s: string) => {
+    setFiltro(null);
+    setStatusBruto(s);
+  };
+  const irPara = (s: string, alvo?: string) => {
+    setSecao(s);
+    setAncora(alvo ?? null);
+  };
+  /** Abre uma conta em Contas a pagar (vinda de uma lista da Visão geral ou dos Relatórios). */
+  const abrirConta = (id: string, paga: boolean) => {
+    setFiltro(null);
+    setStatusBruto(paga ? "pagas" : "abertas");
+    setAberta(id);
+    irPara("contas", `conta-${id}`);
+  };
+  /** "Ver na lista" do menu de um cartão de Contas a pagar: filtra a lista de baixo e leva a lista para o topo. */
+  const filtrarPor = (f: FiltroCartao) => {
+    setFiltro(f);
+    setAberta(null);
+    setAncora("lista-contas");
+  };
+  const menuCartao = useMenu<FiltroCartao>();
+  useEffect(() => {
+    if (!ancora) return;
+    let tentativas = 0;
+    const t = setInterval(() => {
+      const el = document.getElementById(ancora);
+      if (el || ++tentativas > 40) {
+        clearInterval(t);
+        el?.scrollIntoView({ behavior: "smooth", block: "start" });
+        setAncora(null);
+      }
+    }, 100);
+    return () => clearInterval(t);
+  }, [ancora, secao]);
   const pdfRef = useRef<HTMLInputElement>(null);
   const csvRef = useRef<HTMLInputElement>(null);
 
   const q = useQuery({
-    queryKey: ["financeiro", status, centro],
-    queryFn: () => api<Painel>(`/api/financeiro?status=${status}${centro ? `&centro=${centro}` : ""}`),
+    queryKey: ["financeiro", status, centro, filtro],
+    queryFn: () => api<Painel>(`/api/financeiro?status=${status}${centro ? `&centro=${centro}` : ""}${filtro ? `&filtro=${filtro}` : ""}`),
+    placeholderData: (anterior) => anterior,
     refetchInterval: 30_000,
   });
   // Conta aberta além do limite (ex.: vinda da Caixa de cobranças ou recém-criada): aumenta a lista uma vez até ela
@@ -167,7 +229,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
   const mostrarContas = Math.min(limite, d.contas.length);
 
   const cartaoConciliacao = (
-    <div className="cartao escuro">
+    <div className="cartao escuro" id="conciliacao">
       <h2>Conciliação Mercado Pago <small className="mudo" style={{ fontWeight: 500 }}>este mês</small> <Ajuda id="financeiro.conciliacao" claro /></h2>
       {d.conciliacao.length === 0 ? (
         <div className="mudo">Nenhum relatório importado neste mês. {d.conectores.mercadoPago ? "A importação roda 3 vezes por dia." : "Importe o CSV do relatório de liberações."}</div>
@@ -192,7 +254,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
       )}
       {d.divergencias.length > 0 && (
         <>
-          <div className="rotulo-pequeno" style={{ marginTop: 10 }}>Divergências para conferir <Ajuda id="financeiro.divergencias" claro /></div>
+          <div className="rotulo-pequeno" id="divergencias" style={{ marginTop: 10 }}>Divergências para conferir <Ajuda id="financeiro.divergencias" claro /></div>
           {d.divergencias.map((v) => (
             <div className="linha-kv" key={v.id}>
               <span>
@@ -233,6 +295,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
             </button>
           )}
           {d.conectores.email && <Ajuda id="financeiro.lerEmail" />}
+          {d.conectores.email && d.sincronizacao.email && <EmailLido em={d.sincronizacao.email.em} resumo={d.sincronizacao.email.resumo} />}
           <button className="botao" onClick={() => csvRef.current?.click()}>
             Importar relatório do Mercado Pago
           </button>
@@ -278,7 +341,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
           <Ajuda id="financeiro.filtroCentro" />
         </span>
       </div>
-      {secao === "visao" && <VisaoGeral centro={centroTela} />}
+      {secao === "visao" && <VisaoGeral centro={centroTela} irPara={irPara} abrirConta={abrirConta} />}
       {secao === "receber" && <AReceber />}
       {secao === "caixa" && (
         <div style={{ display: "grid", gap: 16 }}>
@@ -288,7 +351,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
       )}
       {secao === "relatorios" && (
         <div style={{ display: "grid", gap: 16 }}>
-          <GastosPorCategoria />
+          <GastosPorCategoria abrirConta={abrirConta} />
           <FechamentoEResumo pode={pode} />
         </div>
       )}
@@ -307,47 +370,67 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
       )}
 
       <div className="kpis">
-        <div className={`kpi ${k.vencem7 ? "destaque" : ""}`}>
+        <div className={`kpi ${k.vencem7 ? "destaque" : ""} ${filtro === "vencem7" ? "kpi-ativo" : ""}`} {...clicavel((el) => menuCartao.abrir(el, "vencem7"), "Mostrar as contas que vencem em 7 dias", filtro === "vencem7")}>
           <b>{k.vencem7}</b>
           <span>vencem em 7 dias · {reais(k.valor7)} <Ajuda id="financeiro.kpi.vencem7" /></span>
         </div>
-        <div className={`kpi ${k.vencidas ? "destaque" : ""}`}>
+        <div className={`kpi ${k.vencidas ? "destaque" : ""} ${filtro === "vencidas" ? "kpi-ativo" : ""}`} {...clicavel((el) => menuCartao.abrir(el, "vencidas"), "Mostrar as contas vencidas", filtro === "vencidas")}>
           <b>{k.vencidas}</b>
           <span>vencidas <Ajuda id="financeiro.kpi.vencidas" /></span>
         </div>
-        <div className="kpi">
+        <div className={`kpi ${filtro === "revisar" ? "kpi-ativo" : ""}`} {...clicavel((el) => menuCartao.abrir(el, "revisar"), "Mostrar as contas para revisar a leitura", filtro === "revisar")}>
           <b>{k.revisar}</b>
           <span>para revisar a leitura <Ajuda id="financeiro.kpi.revisar" /></span>
         </div>
-        <div className="kpi">
+        <div className={`kpi ${filtro === "semMedx" ? "kpi-ativo" : ""}`} {...clicavel((el) => menuCartao.abrir(el, "semMedx"), "Mostrar as contas pagas sem lançamento no MedX", filtro === "semMedx")}>
           <b>{k.pagasSemBaixa}</b>
           <span>pagas sem lançamento no MedX <Ajuda id="financeiro.kpi.semMedx" /></span>
         </div>
-        <div className="kpi">
+        <div className="kpi" {...clicavel(() => irPara("caixa", "conciliacao"), "Ver a conciliação na aba Caixa", false, false)}>
           <b>{k.conciliadoMesPct != null ? `${k.conciliadoMesPct}%` : "—"}</b>
           <span>do mês conciliado <Ajuda id="financeiro.kpi.conciliado" /></span>
         </div>
-        <div className={`kpi ${k.divergencias ? "destaque" : ""}`}>
+        <div className={`kpi ${k.divergencias ? "destaque" : ""}`} {...clicavel(() => irPara("caixa", k.divergencias ? "divergencias" : "conciliacao"), "Ver as divergências na aba Caixa", false, false)}>
           <b>{k.divergencias}</b>
           <span>{k.divergencias === 1 ? "divergência" : "divergências"} na conciliação <Ajuda id="financeiro.kpi.divergencias" /></span>
         </div>
       </div>
 
+      {menuCartao.aberto && (
+        <MenuContasFiltro
+          ancora={menuCartao.aberto.ancora}
+          filtro={menuCartao.aberto.item}
+          centro={centro}
+          fechar={menuCartao.fechar}
+          verNaLista={() => filtrarPor(menuCartao.aberto!.item)}
+          abrirConta={abrirConta}
+        />
+      )}
+
       {nova && <NovaConta fechar={() => setNova(false)} criada={(id) => { setNova(false); setAberta(id); recarregar(); }} />}
 
       <div className="grade g-objecoes">
-        <div className="cartao">
+        <div className="cartao" id="lista-contas">
           <h2 style={{ flexWrap: "wrap" }}>
             Contas a pagar <Ajuda id="financeiro.contas" />
           </h2>
           <div className="abas" role="tablist" style={{ marginTop: 0 }}>
             {[["abertas", "Abertas"], ["pagas", "Pagas"], ["todas", "Todas"]].map(([s, r]) => (
-              <button key={s} role="tab" aria-selected={status === s} className={`aba ${status === s ? "ativa" : ""}`} onClick={() => setStatus(s!)}>
+              <button key={s} role="tab" aria-selected={!filtro && status === s} className={`aba ${!filtro && status === s ? "ativa" : ""}`} onClick={() => setStatus(s!)}>
                 {r}
               </button>
             ))}
             <Ajuda id="financeiro.filtroStatus" />
           </div>
+          {filtro && (
+            <div className="aviso info filtro-cartao" style={{ marginBottom: 8 }}>
+              Filtrando: <b>{NOME_FILTRO[filtro]}</b> · {d.filtro === filtro ? `${d.contas.length} conta(s)` : "carregando…"} ·{" "}
+              <button type="button" className="link-botao" onClick={() => setFiltro(null)}>
+                Limpar
+              </button>{" "}
+              <Ajuda id="financeiro.contas.filtroCartao" />
+            </div>
+          )}
           {d.contas.length === 0 ? (
             <div className="vazio">Nenhuma conta aqui.</div>
           ) : (
@@ -367,7 +450,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
                     const vencida = c.vencimento && c.vencimento < d.hoje && ["a_pagar", "aprovada"].includes(c.status);
                     return (
                       <Fragment key={c.id}>
-                        <tr className={`clicavel ${aberta === c.id ? "sel" : ""}`} onClick={() => setAberta(aberta === c.id ? null : c.id)}>
+                        <tr id={`conta-${c.id}`} className={`clicavel ${aberta === c.id ? "sel" : ""}`} onClick={() => setAberta(aberta === c.id ? null : c.id)}>
                           <td>
                             <b>{c.fornecedor}</b> {c.centro === "socia" && <span className="pilula p-roxo">sócia</span>}{" "}
                             {c.origem === "fixa" && <span className="pilula p-azul">fixa</span>}{" "}

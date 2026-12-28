@@ -744,16 +744,65 @@ export async function sincronizarRelatorioMp(db: Db, mp: MercadoPagoCliente, aoP
 
 // ───────────── painel (S10) ─────────────
 
-export async function painelFinanceiro(db: Db, f: { status?: string; centro?: string }, agora = new Date()) {
+/** Filtros dos cartões de Contas a pagar: a lista filtrada mostra exatamente as contas que o cartão conta. */
+export const FILTROS_CONTAS = ["vencem7", "vencidas", "revisar", "semMedx"] as const;
+export type FiltroContas = (typeof FILTROS_CONTAS)[number];
+export interface ContaParaKpi {
+  status: string;
+  vencimento: string | null;
+  leitura: string;
+  centro: string;
+  medxStatus: string | null;
+  valor: number | null;
+}
+const ABERTA = (s: string) => s === "a_pagar" || s === "aprovada";
+/** A conta entra no cartão/filtro? (pura; a mesma regra para o número do cartão e para a lista). */
+export function contaNoFiltro(c: ContaParaKpi, filtro: FiltroContas, hoje: string, em7: string) {
+  switch (filtro) {
+    case "vencem7":
+      return ABERTA(c.status) && !!c.vencimento && c.vencimento >= hoje && c.vencimento <= em7;
+    case "vencidas":
+      return ABERTA(c.status) && !!c.vencimento && c.vencimento < hoje;
+    case "revisar":
+      return (ABERTA(c.status) || c.status === "duplicada") && (c.leitura === "revisar" || c.status === "duplicada");
+    case "semMedx":
+      return c.status === "paga" && c.centro === "clinica" && (c.medxStatus ?? "pendente") !== "lancada";
+  }
+}
+/** Números dos cartões de Contas a pagar (pura), já com o filtro Clínica/Sócia/Tudo aplicado às contas. */
+export function kpisDasContas(contas: ContaParaKpi[], hoje: string, em7: string) {
+  const conta = (f: FiltroContas) => contas.filter((c) => contaNoFiltro(c, f, hoje, em7));
+  const v7 = conta("vencem7");
+  return {
+    vencem7: v7.length,
+    valor7: Math.round(v7.reduce((s, c) => s + (c.valor ?? 0), 0) * 100) / 100,
+    vencidas: conta("vencidas").length,
+    revisar: conta("revisar").length,
+    pagasSemBaixa: conta("semMedx").length,
+    aprovar: contas.filter((c) => c.status === "a_pagar").length,
+  };
+}
+
+export async function painelFinanceiro(db: Db, f: { status?: string; centro?: string; filtro?: string }, agora = new Date()) {
   const hoje = diaNaClinica(agora);
   const em7 = diaNaClinica(new Date(agora.getTime() + 7 * DIA));
   const em30 = diaNaClinica(new Date(agora.getTime() + 30 * DIA));
   const inicioMes = new Date(`${hoje.slice(0, 8)}01T00:00:00-03:00`);
+  const filtroCentro = f.centro === "clinica" || f.centro === "socia" ? eq(contasPagar.centro, f.centro) : undefined;
+  const filtroCartao = (FILTROS_CONTAS as readonly string[]).includes(f.filtro ?? "") ? (f.filtro as FiltroContas) : null;
+  // Os cartões contam as contas do centro escolhido; com um cartão clicado, a lista traz só as contas dele.
+  const leves = await db
+    .select({ id: contasPagar.id, status: contasPagar.status, vencimento: contasPagar.vencimento, leitura: contasPagar.leitura, centro: contasPagar.centro, medxStatus: contasPagar.medxStatus, valor: contasPagar.valor })
+    .from(contasPagar)
+    .where(and(inArray(contasPagar.status, ["a_pagar", "aprovada", "duplicada", "paga"]), filtroCentro));
+  const levesN = leves.map((c) => ({ ...c, vencimento: c.vencimento ? String(c.vencimento) : null, valor: c.valor != null ? Number(c.valor) : null }));
+  const idsDoCartao = filtroCartao ? levesN.filter((c) => contaNoFiltro(c, filtroCartao, hoje, em7)).map((c) => c.id) : null;
   const filtroStatus =
-    f.status === "pagas" ? eq(contasPagar.status, "paga") : f.status === "todas" ? undefined : inArray(contasPagar.status, ["a_pagar", "aprovada", "duplicada"]);
-  const filtros = [filtroStatus, f.centro === "clinica" || f.centro === "socia" ? eq(contasPagar.centro, f.centro) : undefined].filter(Boolean);
+    filtroCartao ? undefined : f.status === "pagas" ? eq(contasPagar.status, "paga") : f.status === "todas" ? undefined : inArray(contasPagar.status, ["a_pagar", "aprovada", "duplicada"]);
+  const filtros = [filtroStatus, filtroCentro, idsDoCartao ? (idsDoCartao.length ? inArray(contasPagar.id, idsDoCartao) : sql`false`) : undefined].filter(Boolean);
+  const ordem = filtroCartao === "semMedx" || (!filtroCartao && f.status === "pagas") ? desc(contasPagar.pagaEm) : asc(contasPagar.vencimento);
 
-  const [contas, kpi, calendario, conc, sincEmail, sincMp] = await Promise.all([
+  const [contas, calendario, conc, sincEmail, sincMp] = await Promise.all([
     db
       .select({
         id: contasPagar.id,
@@ -792,18 +841,8 @@ export async function painelFinanceiro(db: Db, f: { status?: string; centro?: st
       })
       .from(contasPagar)
       .where(filtros.length ? and(...filtros) : undefined)
-      .orderBy(f.status === "pagas" ? desc(contasPagar.pagaEm) : asc(contasPagar.vencimento))
+      .orderBy(ordem)
       .limit(300),
-    db
-      .select({
-        vencem7: sql<number>`(count(*) filter (where ${contasPagar.status} in ('a_pagar','aprovada') and ${contasPagar.vencimento} between ${hoje}::date and ${em7}::date))::int`,
-        valor7: sql<string>`coalesce(sum(${contasPagar.valor}) filter (where ${contasPagar.status} in ('a_pagar','aprovada') and ${contasPagar.vencimento} between ${hoje}::date and ${em7}::date), 0)`,
-        vencidas: sql<number>`(count(*) filter (where ${contasPagar.status} in ('a_pagar','aprovada') and ${contasPagar.vencimento} < ${hoje}::date))::int`,
-        revisar: sql<number>`(count(*) filter (where ${contasPagar.status} in ('a_pagar','aprovada','duplicada') and (${contasPagar.leitura} = 'revisar' or ${contasPagar.status} = 'duplicada')))::int`,
-        pagasSemBaixa: sql<number>`(count(*) filter (where ${contasPagar.status} = 'paga' and ${contasPagar.centro} = 'clinica' and coalesce(${contasPagar.medxStatus}, 'pendente') <> 'lancada'))::int`,
-        aprovar: sql<number>`(count(*) filter (where ${contasPagar.status} = 'a_pagar'))::int`,
-      })
-      .from(contasPagar),
     db
       .select({ dia: contasPagar.vencimento, centro: contasPagar.centro, total: sql<string>`sum(${contasPagar.valor})`, n: sql<number>`count(*)::int` })
       .from(contasPagar)
@@ -826,10 +865,11 @@ export async function painelFinanceiro(db: Db, f: { status?: string; centro?: st
     .limit(30);
   const totalMes = conc.filter((c) => c.situacao !== "ignorado").reduce((a, c) => a + c.n, 0);
   const conciliadosMes = conc.filter((c) => c.situacao === "conciliado").reduce((a, c) => a + c.n, 0);
-  const k = kpi[0]!;
+  const k = kpisDasContas(levesN, hoje, em7);
   return {
     hoje,
-    kpis: { ...k, valor7: Number(k.valor7), divergencias: divergencias.length, conciliadoMesPct: totalMes ? Math.round((conciliadosMes / totalMes) * 100) : null },
+    filtro: filtroCartao,
+    kpis: { ...k, divergencias: divergencias.length, conciliadoMesPct: totalMes ? Math.round((conciliadosMes / totalMes) * 100) : null },
     contas: contas.map((c) => ({ ...c, valor: c.valor != null ? Number(c.valor) : null })),
     calendario: calendario.map((c) => ({ ...c, total: Number(c.total) })),
     conciliacao: conc.map((c) => ({ ...c, total: Number(c.total) })),
@@ -876,6 +916,53 @@ export async function gastosPorCategoria(db: Db, mes: string) {
     itens: itens.map((x) => ({ ...x, pago: r2(x.pago), aberto: r2(x.aberto), socia: r2(x.socia) })),
     total: { pago: r2(itens.reduce((s, x) => s + x.pago, 0)), aberto: r2(itens.reduce((s, x) => s + x.aberto, 0)), socia: r2(itens.reduce((s, x) => s + x.socia, 0)) },
   };
+}
+
+/** Em que coluna de "Para onde vai o dinheiro" a conta entra no mês (pura; a mesma regra de gastosPorCategoria). */
+export function colunaDoMes(c: { status: string; centro: string; pagaEm: string | null; vencimento: string | null }, ini: string, fim: string): "pago" | "aberto" | "socia" | null {
+  const pagoNoMes = c.status === "paga" && !!c.pagaEm && c.pagaEm >= ini && c.pagaEm <= fim;
+  const abertoNoMes = (c.status === "a_pagar" || c.status === "aprovada") && !!c.vencimento && c.vencimento >= ini && c.vencimento <= fim;
+  if (!pagoNoMes && !abertoNoMes) return null;
+  if (c.centro === "socia") return "socia";
+  return pagoNoMes ? "pago" : "aberto";
+}
+
+/** As contas por trás de um número de "Para onde vai o dinheiro" (categoria e/ou coluna; sem os dois, todas do mês). */
+export async function contasDaCategoria(db: Db, mes: string, categoria: string | null, coluna: "pago" | "aberto" | "socia" | null, agora = new Date()) {
+  const hoje = diaNaClinica(agora);
+  const ini = `${mes}-01`;
+  const [a, m] = mes.split("-").map(Number) as [number, number];
+  const fim = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
+  const linhas = await db
+    .select({
+      id: contasPagar.id,
+      fornecedor: contasPagar.fornecedor,
+      descricao: contasPagar.descricao,
+      numeroDocumento: contasPagar.numeroDocumento,
+      categoria: contasPagar.categoria,
+      centro: contasPagar.centro,
+      status: contasPagar.status,
+      vencimento: contasPagar.vencimento,
+      pagaEm: contasPagar.pagaEm,
+      valor: contasPagar.valor,
+    })
+    .from(contasPagar)
+    .where(
+      and(
+        inArray(contasPagar.status, ["paga", "a_pagar", "aprovada"]),
+        sql`(${contasPagar.pagaEm} between ${ini}::date and ${fim}::date or ${contasPagar.vencimento} between ${ini}::date and ${fim}::date)`,
+      ),
+    );
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  const itens = linhas
+    .map((l) => {
+      const c = { ...l, vencimento: l.vencimento ? String(l.vencimento) : null, pagaEm: l.pagaEm ? String(l.pagaEm) : null, valor: Number(l.valor ?? 0) };
+      return { ...c, categoria: ehCategoria(c.categoria) ? c.categoria : "outros", coluna: colunaDoMes(c, ini, fim), vencida: c.status !== "paga" && !!c.vencimento && c.vencimento < hoje };
+    })
+    .filter((c) => c.coluna && (!categoria || c.categoria === categoria) && (!coluna || c.coluna === coluna))
+    .sort((x, y) => (y.pagaEm ?? y.vencimento ?? "").localeCompare(x.pagaEm ?? x.vencimento ?? ""));
+  const soma = (k: string) => r2(itens.filter((i) => i.coluna === k).reduce((s, i) => s + i.valor, 0));
+  return { mes, categoria, coluna, itens, total: { pago: soma("pago"), aberto: soma("aberto"), socia: soma("socia"), geral: r2(itens.reduce((s, i) => s + i.valor, 0)) } };
 }
 
 /** Comprovante do pagamento anexado à conta (vai no fechamento do contador). */
