@@ -61,7 +61,16 @@ const conversasSrc = fs.readFileSync(path.join(raiz, "web/src/pages/Conversas.ts
 confere("a tela exige cobranca:criar e agenda:gravar para mostrar o botão", /pode\("cobranca:criar"\) && pode\("agenda:gravar"\)/.test(conversasSrc));
 confere("recepção e direção veem o botão", veBotao("recepcao") && veBotao("direcao"));
 confere("comercial e enfermagem não veem o botão", !veBotao("comercial") && !veBotao("enfermagem"));
-confere("todo perfil que vê o botão abre a tela Agenda", ORDEM_PERFIS.filter(veBotao).every((p) => p === "admin" || telasDoPerfil(p).includes("agenda")));
+// O botão fica em Conversas: quem abre Conversas e vê o botão precisa abrir a Agenda (com a trava de 28/12, só o admin).
+confere("todo perfil que vê o botão (e abre Conversas) abre a tela Agenda", ORDEM_PERFIS.filter((p) => veBotao(p) && telasDoPerfil(p).includes("conversas")).every((p) => p === "admin" || telasDoPerfil(p).includes("agenda")));
+
+// Trava de 28/12 (pedido do usuário): fora do admin BMS, só Financeiro, Aplicações e Estoque.
+etapa("Trava de telas fora do admin BMS (28/12)");
+const LIBERADAS = ["financeiro", "aplicacoes", "estoque"];
+for (const p of ORDEM_PERFIS.filter((x) => x !== "admin"))
+  confere(`${p}: só telas entre Financeiro, Aplicações e Estoque (${telasDoPerfil(p).join(", ") || "nenhuma"})`, telasDoPerfil(p).every((t) => LIBERADAS.includes(t)));
+confere("direção vê Financeiro, Aplicações e Estoque", LIBERADAS.every((t) => telasDoPerfil("direcao").includes(t)));
+confere("admin continua vendo todas as telas", telasDoPerfil("admin").length >= 12);
 
 /**
  * Enfermagem (HE-01/02/04, reunião de 25/11): só Aplicações e Estoque. Confere as telas do /api/auth/eu e que
