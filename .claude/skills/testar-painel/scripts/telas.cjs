@@ -149,6 +149,25 @@ const VIEWPORTS = [
           if (!k.offsetParent) continue;
           if (d.display === "none" || d.content === "none" || parseFloat(d.width) < 4) out.push("cartão em destaque sem a bolinha de atenção");
         }
+        // Cores de aviso que um CSS de design já anulou sem querer (28/12): faixa vermelha do atrasado,
+        // texto vermelho de negativo/vencido e laranja de urgência diferente do amarelo.
+        const rgb = (c) => (c.match(/\d+(\.\d+)?/g) || []).map(Number);
+        for (const li of document.querySelectorAll("main .fila li.atrasado")) {
+          if (!li.offsetParent) continue;
+          const s = getComputedStyle(li);
+          const [r, g] = rgb(s.borderTopColor);
+          const [sr, sg] = rgb(s.boxShadow || "");
+          if (!(s.boxShadow && s.boxShadow !== "none" && sr > sg + 40) && !(r > g + 40)) out.push("linha atrasada da fila sem a faixa/borda vermelha");
+        }
+        for (const e of document.querySelectorAll("main .texto-vermelho")) {
+          if (!e.offsetParent || !(e.textContent || "").trim() || e.closest(".escuro")) continue;
+          const [r, g] = rgb(getComputedStyle(e).color);
+          if (!(r > g + 40)) out.push(`texto vermelho sem cor vermelha ("${(e.textContent || "").trim().slice(0, 30)}")`);
+        }
+        const laranja = [...document.querySelectorAll("main .pilula.p-laranja")].find((e) => e.offsetParent);
+        const amarelo = [...document.querySelectorAll("main .pilula.p-amarelo")].find((e) => e.offsetParent);
+        if (laranja && amarelo && !laranja.closest(".escuro") && !amarelo.closest(".escuro") && getComputedStyle(laranja).color === getComputedStyle(amarelo).color)
+          out.push("etiqueta laranja (urgente) com a mesma cor da amarela");
         return [...new Set(out)];
       });
       for (const v of visual) anota(vp.nome, r, v);

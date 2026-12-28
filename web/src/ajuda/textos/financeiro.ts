@@ -178,8 +178,8 @@ export const financeiro = {
     titulo: "Entradas × saídas, mês a mês",
     paraQue: "Mostra os últimos 12 meses lado a lado: se a clínica está ganhando mais ou menos e se o lucro está subindo ou caindo.",
     comoUsar: [
-      "A barra dourada é o que entrou; a roxa, o que saiu.",
-      "A linha rosa é o resultado (entradas menos saídas). Abaixo da linha do zero, o mês deu prejuízo.",
+      "A barra verde é o que entrou; a azul, o que saiu.",
+      "A linha dourada, com pontos brancos, é o resultado (entradas menos saídas). Abaixo da linha do zero, o mês deu prejuízo.",
       "Passe o mouse (ou toque) num mês para ver os valores.",
       'Clique em "Ver em tabela" para ver os números de todos os meses, com a margem.',
     ],
@@ -200,7 +200,7 @@ export const financeiro = {
     titulo: "Para onde foi o dinheiro",
     paraQue: "Mostra em que tipo de despesa o dinheiro está indo neste mês e se algum gasto está acima do normal.",
     comoUsar: [
-      "A barra dourada é o gasto do mês (o que já foi pago e o que ainda vence no mês).",
+      "Cada barra é o gasto do mês numa categoria (o que já foi pago e o que ainda vence no mês). As cores só separam uma categoria da outra.",
       "A marca escura sobre a barra é a média dos 3 meses anteriores.",
       'Quando a barra passa muito da marca, aparece "acima do normal" em vermelho.',
     ],

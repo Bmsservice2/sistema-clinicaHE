@@ -5,7 +5,7 @@ import { modulos, usuarios } from "../db/schema.js";
 
 /**
  * Módulos do painel que o admin BMS liga e desliga (tela Módulos).
- * Desligado: some do menu de todos os outros perfis, a API dele recusa (403) quem não é admin,
+ * Desligado: continua no menu dos outros perfis, marcado "Em atualização" (a tela mostra esse aviso), a API dele recusa (403) quem não é admin,
  * as rotinas automáticas dele param e os itens dele saem da fila do Início.
  * A base (Início, Integrações, sincronização do MedX, webhooks, usuários e regras) fica sempre ligada.
  * Sem linha na tabela = ligado (assim o painel continua como estava).

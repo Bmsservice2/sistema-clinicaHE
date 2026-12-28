@@ -1032,3 +1032,79 @@ h3 {
 .kpis > .kpi:not(:has(> b)) > :not(:first-child) {
   order: 2;
 }
+
+/* 16.4 Cores que o design anulou sem querer (pedido do usuário, 28/12: "devolver o que o CSS escondeu").
+   A regra geral ".conteudo td, .conteudo b…" pinta todo texto de preto e passava por cima destas. */
+/* 16.4.1 linha atrasada da fila do Início: borda e faixa vermelhas (a ajuda do Início cita a borda vermelha). */
+.fila li.atrasado,
+.fila li.atrasado:has(.p-laranja), .fila li.atrasado:has(.p-amarelo) {
+  border-color: var(--pd-critico-borda);
+  box-shadow: inset 4px 0 0 var(--pd-critico);
+}
+/* 16.4.2 texto vermelho de valor negativo, conta vencida, atraso e "não quer" (também em <b>, <td>, <p>). */
+.conteudo .texto-vermelho, .conteudo b.texto-vermelho, .conteudo td.texto-vermelho, .conteudo p.texto-vermelho,
+.conteudo strong.texto-vermelho, .conteudo label.texto-vermelho {
+  color: var(--pd-critico);
+}
+/* 16.4.3 aviso de nova versão: título em branco e "?" claro sobre o fundo escuro. */
+.aviso-versao b, .conteudo .aviso-versao b {
+  color: #fff;
+}
+.aviso-versao .ajuda-botao:not(:hover):not(.aberta) {
+  background: transparent;
+  border-color: rgba(226, 191, 124, 0.55);
+  color: var(--pd-ouro-claro);
+}
+/* 16.4.4 caixa de aprovação das objeções (fundo escuro): botões transparentes com letra clara e texto de apoio claro. */
+.aprovacao .botao:not(.primario) {
+  background: transparent;
+  border-color: rgba(226, 191, 124, 0.55);
+  color: #f3e8d4;
+}
+.aprovacao .botao:not(.primario):hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(226, 191, 124, 0.8);
+}
+.conteudo .aprovacao .mudo, .conteudo .aprovacao small {
+  color: #d6c3a2;
+}
+/* 16.4.5 "Próximos 30 dias" do Financeiro: clínica escura e sócia dourada, como na legenda. */
+.calendario-barras div > i {
+  background: var(--cafe);
+}
+.calendario-barras div > i.socia {
+  background: var(--ouro);
+}
+/* 16.4.6 laranja de urgência separado do amarelo/dourado (janela de 24 h acabando, objeção, revisar…). */
+:root {
+  --laranja: #b4540f;
+  --laranja-claro: #fff1e3;
+}
+.p-laranja {
+  background: #fff1e3;
+  color: #b4540f;
+  border-color: #f6cfa6;
+}
+/* 16.4.7 parágrafos e negritos dentro de um aviso ficam na cor do aviso. */
+.conteudo .aviso p, .conteudo .aviso b, .conteudo .aviso strong,
+.aviso p, .aviso b, .aviso strong {
+  color: inherit;
+}
+/* 16.4.8 contraste: link de texto em dourado escuro; número de não lidas com letra escura sobre o dourado. */
+button.link {
+  color: var(--pd-ouro-escuro);
+}
+.bolinha {
+  color: #2b1d00;
+}
+/* 16.4.9 nos fundos escuros: vermelho claro legível, vermelho dentro de aviso e link em dourado claro. */
+.conteudo .escuro .texto-vermelho, .conteudo .escuro b.texto-vermelho, .conteudo .escuro td.texto-vermelho,
+.conteudo .escuro p.texto-vermelho {
+  color: #ff8fa6;
+}
+.conteudo .aviso .texto-vermelho, .conteudo .aviso b.texto-vermelho {
+  color: var(--pd-critico);
+}
+.escuro button.link, .aprovacao button.link, .aviso-versao button.link {
+  color: var(--pd-ouro-claro);
+}

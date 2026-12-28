@@ -17,7 +17,7 @@ export const geral = {
     titulo: "Conversas aguardando resposta",
     paraQue: "Quantos pacientes mandaram mensagem no WhatsApp e ainda não receberam resposta da clínica.",
     comoUsar: ["Abra a tela Conversas e responda começando pelas mais antigas."],
-    dica: "Quando o quadrado fica com uma bolinha laranja, tem conversa atrasada.",
+    dica: "Quando o quadrado fica com uma bolinha dourada, tem conversa atrasada.",
   },
   "geral.inicio.rascunhos": {
     titulo: "Rascunhos da IA prontos",

@@ -14,6 +14,15 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-28-cores-de-volta",
+    data: "2026-12-28",
+    titulo: "Cores de aviso de volta",
+    tela: "/inicio",
+    paraQue: "Ver de novo, no visual preto e dourado, o que está atrasado, negativo ou urgente.",
+    comoFunciona:
+      "Voltaram: a faixa vermelha nas linhas atrasadas do Início; o vermelho dos valores negativos, das contas vencidas e dos atrasos; o laranja das etiquetas urgentes (como a janela de 24 h acabando e \"revisar\"), agora diferente do dourado; o aviso de nova versão com o título legível; no calendário \"Próximos 30 dias\" do Financeiro, a barra escura da clínica e a dourada da sócia; e, em Objeções, a caixa de aprovação com os botões e textos legíveis no fundo escuro.",
+  },
+  {
     id: "2026-12-28-design-devolve-destaques",
     data: "2026-12-28",
     titulo: "Bolinha de atenção e linhas dos cartões de volta",
@@ -253,7 +262,7 @@ export const NOVIDADES: Novidade[] = [
     tela: "/integracoes",
     paraQue: "Acompanhar quanto a IA já gastou no mês e quanto falta para o limite, como a barra de uso do ChatGPT.",
     comoFunciona:
-      "Em Integrações, a barra mostra o gasto real do mês (a soma de cada chamada, pelo preço oficial dos tokens), o limite mensal e, listrada, a estimativa até o fim do mês no ritmo atual. Mostra também o gasto de hoje, os tokens usados e para que a IA foi usada. Ao chegar no limite, a IA pausa sozinha até o dia 1º e o painel segue funcionando. O limite mensal fica na Base de regras (ia.limite_mensal_usd), começando em US$ 100.",
+      "Em Integrações, a barra mostra o gasto real do mês (a soma de cada chamada, pelo preço oficial dos tokens), o limite mensal e, listrada, a estimativa até o fim do mês no ritmo atual. Mostra também o gasto de hoje, os tokens usados e para que a IA foi usada. Ao chegar no limite, a IA pausa sozinha até o dia 1º e o painel segue funcionando. O limite mensal fica na Base de regras (ia.limite_mensal_usd). O padrão é US$ 27,10, o custo previsto da IA na proposta (R$ 145 por mês).",
   },
   {
     id: "2026-12-11-contas-admin",
@@ -374,7 +383,7 @@ export const NOVIDADES: Novidade[] = [
     tela: "/financeiro",
     paraQue: "Não esquecer aluguel, internet, contabilidade e outras contas que vêm todo mês.",
     comoFunciona:
-      "Em Financeiro › Contas fixas, cadastre a conta uma vez (fornecedor, valor e dia do vencimento). Dez dias antes, o sistema cria sozinho a conta do mês em Contas a pagar. Quando o boleto chega por e-mail, ele completa essa mesma conta em vez de criar outra.",
+      "Em Financeiro › Ajustes, no bloco Contas fixas do mês, cadastre a conta uma vez (fornecedor, valor e dia do vencimento). Dez dias antes, o sistema cria sozinho a conta do mês em Contas a pagar. Quando o boleto chega por e-mail, ele completa essa mesma conta em vez de criar outra.",
   },
   {
     id: "2026-12-11-categorias",
@@ -383,7 +392,7 @@ export const NOVIDADES: Novidade[] = [
     tela: "/financeiro",
     paraQue: "Saber para onde vai o dinheiro do mês (pessoal, aluguel, insumos, marketing, impostos…).",
     comoFunciona:
-      "Cada conta recebe uma categoria automática pelo fornecedor e pelo texto; dá para trocar na própria conta. Financeiro › Categorias do mês mostra o total de cada uma. Em Lançamento no MedX, cada categoria aponta para o subgrupo do plano de contas do MedX.",
+      "Cada conta recebe uma categoria automática pelo fornecedor e pelo texto; dá para trocar na própria conta. Financeiro › Relatórios mostra o total de cada uma. Em Financeiro › Ajustes, no bloco Lançamento das contas pagas no MedX, cada categoria aponta para o subgrupo do plano de contas do MedX.",
   },
   {
     id: "2026-12-11-previsao",
@@ -392,7 +401,7 @@ export const NOVIDADES: Novidade[] = [
     tela: "/financeiro",
     paraQue: "Ver com antecedência se o dinheiro em conta cobre as contas das próximas semanas.",
     comoFunciona:
-      "Em Financeiro › Previsão de caixa, informe o saldo de hoje. O sistema soma o que vai entrar (a receber no MedX e consultas agendadas) e tira o que vai sair (contas a pagar e fixas), semana a semana, e avisa o dia de menor saldo.",
+      "Em Financeiro › Caixa, na Previsão de caixa, informe o saldo de hoje. O sistema soma o que vai entrar (a receber no MedX e consultas agendadas) e tira o que vai sair (contas a pagar e fixas), semana a semana, e avisa o dia de menor saldo.",
   },
   {
     id: "2026-12-11-fechamento",
@@ -401,7 +410,7 @@ export const NOVIDADES: Novidade[] = [
     tela: "/financeiro",
     paraQue: "Mandar ao contador tudo do mês num arquivo só e manter a direção informada.",
     comoFunciona:
-      "Financeiro › Fechamento e resumo baixa um ZIP com a planilha (contas pagas, resumo por categoria, em aberto) e os boletos e comprovantes. O resumo financeiro (prévia na mesma aba) vai por e-mail para a direção todo dia de manhã ou toda semana, conforme Regras, assim que o envio de e-mail estiver conectado.",
+      "Em Financeiro › Relatórios, o bloco Fechamento do mês para o contador baixa um ZIP com a planilha (contas pagas, resumo por categoria, em aberto) e os boletos e comprovantes. O bloco Resumo por e-mail para a direção mostra a prévia; o resumo vai por e-mail para a direção todo dia de manhã ou toda semana, conforme Regras, assim que o envio de e-mail estiver conectado.",
   },
   {
     id: "2026-12-11-login",
@@ -423,11 +432,11 @@ export const NOVIDADES: Novidade[] = [
   {
     id: "2026-12-09-aplicacoes",
     data: "2026-12-09",
-    titulo: "Aplicações: remarcar sessão e faltas",
+    titulo: "Aplicações: sessões de hoje e faltas",
     tela: "/aplicacoes",
     paraQue: "Acompanhar as sessões dos protocolos sem perder nenhuma.",
     comoFunciona:
-      "A enfermagem vê as sessões de hoje, marca aplicada, falta ou remarca. O sistema sugere o próximo horário livre em dia útil e lembra de dar a baixa da sessão no MedX.",
+      "A enfermagem vê as sessões de hoje com a situação que vem do MedX (agendada, chegou, em aplicação, aplicada ou faltou) e o painel lembra de dar a baixa da sessão no MedX. Remarcar a sessão e mandar a mensagem de falta ficam com a recepção e a direção, não com a enfermagem (a direção tem os botões na própria tela de Aplicações).",
   },
   {
     id: "2026-12-09-lgpd",
