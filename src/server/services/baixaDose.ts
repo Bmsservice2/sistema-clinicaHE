@@ -83,6 +83,30 @@ export async function rotinaBaixas(db: Db) {
 }
 
 /** Itens sugeridos para a baixa da sessão: insumos do protocolo com o lote FEFO. */
+/**
+ * A conta do MedX da clínica tem mais de uma unidade (Geral e Parceria Clínica HE - Ellos) e a saída precisa
+ * dizer de qual sai (28/12). Escolhe pelo saldo por unidade da última leitura: a unidade que tem saldo de todos
+ * os itens (a que tiver mais, se houver mais de uma); sem saldo em nenhuma, a que tiver qualquer saldo; sem
+ * informação, deixa o MedX decidir (conta com uma unidade só).
+ */
+export function escolherUnidade(itens: { quantidade: number; saldos: { unidadeId?: number | null; saldo: number }[] }[]): number | null {
+  const ids = [...new Set(itens.flatMap((i) => i.saldos.map((s) => s.unidadeId).filter((u): u is number => u != null)))];
+  if (!ids.length) return null;
+  const saldo = (u: number, i: (typeof itens)[number]) => i.saldos.filter((s) => s.unidadeId === u).reduce((a, s) => a + Number(s.saldo || 0), 0);
+  const total = (u: number) => itens.reduce((a, i) => a + saldo(u, i), 0);
+  const cobre = ids.filter((u) => itens.every((i) => saldo(u, i) >= i.quantidade));
+  const candidatas = cobre.length ? cobre : ids.filter((u) => total(u) > 0);
+  const lista = candidatas.length ? candidatas : ids;
+  return lista.sort((a, b) => total(b) - total(a))[0] ?? null;
+}
+
+async function unidadeDaSaida(db: Db, itens: ItemBaixa[]): Promise<number | null> {
+  const rows = await db.select({ itemId: estoqueItens.itemId, saldos: estoqueItens.saldos }).from(estoqueItens).where(inArray(estoqueItens.itemId, itens.map((i) => i.itemId)));
+  return escolherUnidade(
+    itens.map((i) => ({ quantidade: i.quantidade, saldos: ((rows.find((r) => r.itemId === i.itemId)?.saldos as { unidadeId?: number | null; saldo: number }[] | null) ?? []) })),
+  );
+}
+
 async function sugestao(db: Db, procedimentoId: number): Promise<ItemBaixa[]> {
   const ins = await db.select().from(protocoloInsumos).where(eq(protocoloInsumos.procedimentoId, procedimentoId));
   const lotes = ins.length ? await db.select().from(estoqueLotes).where(inArray(estoqueLotes.itemId, ins.map((i) => i.itemId))) : [];
@@ -124,6 +148,7 @@ export async function registrarBaixa(
   if (b.pacienteMedxId == null) throw new ErroAplicacao(409, "Sessão sem paciente no MedX.");
   const validos = lista.filter((i) => i.quantidade > 0);
   if (!validos.length) throw new ErroAplicacao(400, "Nenhum insumo para baixar.");
+  const unidadeId = await unidadeDaSaida(db, validos);
   try {
     const { operacao } = await ctx.escrita.preparar({
       area: "estoque/saidas",
@@ -133,6 +158,7 @@ export async function registrarBaixa(
       motivo: "baixa por dose da sessão aplicada",
       pedido: {
         contatoId: b.pacienteMedxId,
+        ...(unidadeId != null ? { unidadeId } : {}),
         itens: validos.map((i) => ({ itemId: i.itemId, quantidade: i.quantidade, ...(i.lote ? { lote: i.lote } : {}), ...(i.validade ? { validade: i.validade } : {}) })),
         observacao: `Sessão de ${b.inicio.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })} · agendamento ${b.agendamentoMedxId} (painel)`,
         numeroDocumento: `AG${b.agendamentoMedxId}`,
