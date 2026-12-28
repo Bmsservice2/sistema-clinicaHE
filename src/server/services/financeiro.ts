@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql } from "drizzle-orm";
 import { auditar, type Ator } from "../auditoria.js";
 import type { Db } from "../db/client.js";
 import { cobrancas, contasPagar, emailsLidos, iaChamadas, mpMovimentos, sincronizacoes } from "../db/schema.js";
@@ -783,23 +783,47 @@ export function kpisDasContas(contas: ContaParaKpi[], hoje: string, em7: string)
   };
 }
 
-export async function painelFinanceiro(db: Db, f: { status?: string; centro?: string; filtro?: string }, agora = new Date()) {
+/** Contas abertas que vencem num dia (a mesma regra do calendário "Próximos 30 dias": clínica e sócia juntas) (pura). */
+export function contaVenceNoDia(c: { status: string; vencimento: string | null }, dia: string) {
+  return ABERTA(c.status) && c.vencimento === dia;
+}
+
+export async function painelFinanceiro(db: Db, f: { status?: string; centro?: string; filtro?: string; dia?: string }, agora = new Date()) {
   const hoje = diaNaClinica(agora);
   const em7 = diaNaClinica(new Date(agora.getTime() + 7 * DIA));
   const em30 = diaNaClinica(new Date(agora.getTime() + 30 * DIA));
   const inicioMes = new Date(`${hoje.slice(0, 8)}01T00:00:00-03:00`);
+  // Um dia do calendário: as contas abertas que vencem nele, de todos os centros (como as barras do calendário).
+  const dia = f.dia && /^\d{4}-\d{2}-\d{2}$/.test(f.dia) ? f.dia : null;
   const filtroCentro = f.centro === "clinica" || f.centro === "socia" ? eq(contasPagar.centro, f.centro) : undefined;
   const filtroCartao = (FILTROS_CONTAS as readonly string[]).includes(f.filtro ?? "") ? (f.filtro as FiltroContas) : null;
   // Os cartões contam as contas do centro escolhido; com um cartão clicado, a lista traz só as contas dele.
   const leves = await db
     .select({ id: contasPagar.id, status: contasPagar.status, vencimento: contasPagar.vencimento, leitura: contasPagar.leitura, centro: contasPagar.centro, medxStatus: contasPagar.medxStatus, valor: contasPagar.valor })
     .from(contasPagar)
-    .where(and(inArray(contasPagar.status, ["a_pagar", "aprovada", "duplicada", "paga"]), filtroCentro));
+    // Pagas só entram no cartão "pagas sem lançamento no MedX": as já lançadas (a maioria) ficam no banco.
+    .where(
+      and(
+        inArray(contasPagar.status, ["a_pagar", "aprovada", "duplicada", "paga"]),
+        or(ne(contasPagar.status, "paga"), and(eq(contasPagar.centro, "clinica"), sql`coalesce(${contasPagar.medxStatus}, 'pendente') <> 'lancada'`)),
+        filtroCentro,
+      ),
+    );
   const levesN = leves.map((c) => ({ ...c, vencimento: c.vencimento ? String(c.vencimento) : null, valor: c.valor != null ? Number(c.valor) : null }));
-  const idsDoCartao = filtroCartao ? levesN.filter((c) => contaNoFiltro(c, filtroCartao, hoje, em7)).map((c) => c.id) : null;
+  const doDia = dia
+    ? (await db.select({ id: contasPagar.id, status: contasPagar.status, vencimento: contasPagar.vencimento }).from(contasPagar).where(eq(contasPagar.vencimento, dia)))
+        .filter((c) => contaVenceNoDia({ status: c.status, vencimento: c.vencimento ? String(c.vencimento) : null }, dia))
+        .map((c) => c.id)
+    : null;
+  const idsDoCartao = doDia
+    ? doDia
+    : filtroCartao
+      ? levesN.filter((c) => contaNoFiltro(c, filtroCartao, hoje, em7)).map((c) => c.id)
+      : null;
   const filtroStatus =
-    filtroCartao ? undefined : f.status === "pagas" ? eq(contasPagar.status, "paga") : f.status === "todas" ? undefined : inArray(contasPagar.status, ["a_pagar", "aprovada", "duplicada"]);
-  const filtros = [filtroStatus, filtroCentro, idsDoCartao ? (idsDoCartao.length ? inArray(contasPagar.id, idsDoCartao) : sql`false`) : undefined].filter(Boolean);
+    filtroCartao || dia ? undefined : f.status === "pagas" ? eq(contasPagar.status, "paga") : f.status === "todas" ? undefined : inArray(contasPagar.status, ["a_pagar", "aprovada", "duplicada"]);
+  // O calendário soma clínica e sócia: com um dia escolhido, a lista também traz as duas (os cartões continuam no centro escolhido).
+  const filtros = [filtroStatus, dia ? undefined : filtroCentro, idsDoCartao ? (idsDoCartao.length ? inArray(contasPagar.id, idsDoCartao) : sql`false`) : undefined].filter(Boolean);
   const ordem = filtroCartao === "semMedx" || (!filtroCartao && f.status === "pagas") ? desc(contasPagar.pagaEm) : asc(contasPagar.vencimento);
 
   const [contas, calendario, conc, sincEmail, sincMp] = await Promise.all([
@@ -868,7 +892,8 @@ export async function painelFinanceiro(db: Db, f: { status?: string; centro?: st
   const k = kpisDasContas(levesN, hoje, em7);
   return {
     hoje,
-    filtro: filtroCartao,
+    filtro: dia ? null : filtroCartao,
+    dia,
     kpis: { ...k, divergencias: divergencias.length, conciliadoMesPct: totalMes ? Math.round((conciliadosMes / totalMes) * 100) : null },
     contas: contas.map((c) => ({ ...c, valor: c.valor != null ? Number(c.valor) : null })),
     calendario: calendario.map((c) => ({ ...c, total: Number(c.total) })),
@@ -989,3 +1014,22 @@ export async function ignorarMovimento(db: Db, ator: Ator, id: string) {
   await auditar(db, ator, "financeiro.movimento_ignorado", { entidade: "movimento", entidadeId: id });
 }
 
+
+/** Tipos de movimento do Mercado Pago (os mesmos da Conciliação). */
+export const TIPOS_MOVIMENTO = ["pix_recebido", "point", "conta_paga", "tarifa", "saque", "outro"] as const;
+
+/**
+ * Os movimentos do Mercado Pago do mês de um tipo (a lista por trás da linha da Conciliação). Mesma regra do número:
+ * desde o dia 1 do mês, todas as situações (conciliado, divergente e ignorado).
+ */
+export async function movimentosDoMes(db: Db, tipo: string, agora = new Date()) {
+  const hoje = diaNaClinica(agora);
+  const inicioMes = new Date(`${hoje.slice(0, 8)}01T00:00:00-03:00`);
+  const linhas = await db
+    .select({ id: mpMovimentos.id, data: mpMovimentos.data, descricao: mpMovimentos.descricao, referencia: mpMovimentos.referencia, meio: mpMovimentos.meio, valor: mpMovimentos.valor, situacao: mpMovimentos.situacao, contaId: mpMovimentos.contaId })
+    .from(mpMovimentos)
+    .where(and(gte(mpMovimentos.data, inicioMes), eq(mpMovimentos.tipo, tipo)))
+    .orderBy(desc(mpMovimentos.data));
+  const movimentos = linhas.map((m) => ({ ...m, valor: Number(m.valor) }));
+  return { tipo, mes: hoje.slice(0, 7), movimentos, total: Math.round(movimentos.reduce((s, m) => s + m.valor, 0) * 100) / 100 };
+}

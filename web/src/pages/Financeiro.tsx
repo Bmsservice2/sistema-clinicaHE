@@ -4,7 +4,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
 import { AReceber, VisaoGeral, type Centro } from "./FinanceiroVisao";
-import { clicavel, MenuContasFiltro, NOME_FILTRO, useMenu, type FiltroCartao } from "./FinanceiroDetalhe";
+import { clicavel, MenuContasFiltro, MenuMovimentos, NOME_FILTRO, useMenu, type FiltroCartao, type FiltroDia } from "./FinanceiroDetalhe";
 import { CATEGORIAS, ContasFixas, FechamentoEResumo, GastosPorCategoria, LancamentoMedx, PrevisaoCaixa, SeletorCategoria } from "./FinanceiroGestao";
 
 interface Conta {
@@ -44,6 +44,7 @@ interface Conta {
 interface Painel {
   hoje: string;
   filtro: FiltroCartao | null;
+  dia?: string | null;
   kpis: { vencem7: number; valor7: number; vencidas: number; revisar: number; pagasSemBaixa: number; aprovar: number; divergencias: number; conciliadoMesPct: number | null };
   contas: Conta[];
   calendario: { dia: string; centro: string; total: number; n: number }[];
@@ -126,7 +127,14 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
   const qc = useQueryClient();
   const [secao, setSecaoBruta] = useState("visao");
   const [status, setStatusBruto] = useState("abertas");
-  const [filtro, setFiltro] = useState<FiltroCartao | null>(null);
+  const [filtroCartao, setFiltroCartao] = useState<FiltroCartao | null>(null);
+  // Um dia do calendário "Próximos 30 dias" escolhido em "Ver na lista" (filtra a lista como um cartão).
+  const [filtroDia, setFiltroDia] = useState<string | null>(null);
+  const filtro = filtroCartao;
+  const setFiltro = (f: FiltroCartao | null) => {
+    setFiltroDia(null);
+    setFiltroCartao(f);
+  };
   // Depois de trocar de aba, rola até este bloco (id do elemento) quando ele aparecer na tela.
   const [ancora, setAncora] = useState<string | null>(null);
   const [centroTela, setCentroTela] = useState<Centro>("clinica");
@@ -134,7 +142,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
   const [aberta, setAberta] = useState<string | null>(null);
   const [nova, setNova] = useState(false);
   const [limite, setLimite] = useState(POR_VEZ);
-  useEffect(() => setLimite(POR_VEZ), [status, centro, filtro]);
+  useEffect(() => setLimite(POR_VEZ), [status, centro, filtro, filtroDia]);
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro" | "info"; texto: string } | null>(null);
   // A mensagem de uma ação (ex.: "Leitura do e-mail iniciada…") é da aba onde foi feita: some ao trocar de aba.
   const setSecao = (s: string) => {
@@ -150,19 +158,25 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
     setAncora(alvo ?? null);
   };
   /** Abre uma conta em Contas a pagar (vinda de uma lista da Visão geral ou dos Relatórios). */
-  const abrirConta = (id: string, paga: boolean) => {
+  const abrirConta = (id: string, paga: boolean, centroConta?: string) => {
+    // A lista de Contas a pagar respeita Clínica/Sócia: troca para o centro da conta (ou Tudo, se não se sabe) para achá-la.
+    if (centroTela !== "tudo" && centroConta !== centroTela) setCentroTela(centroConta === "clinica" || centroConta === "socia" ? centroConta : "tudo");
     setFiltro(null);
     setStatusBruto(paga ? "pagas" : "abertas");
     setAberta(id);
     irPara("contas", `conta-${id}`);
   };
   /** "Ver na lista" do menu de um cartão de Contas a pagar: filtra a lista de baixo e leva a lista para o topo. */
-  const filtrarPor = (f: FiltroCartao) => {
-    setFiltro(f);
+  const filtrarPor = (f: FiltroCartao | FiltroDia) => {
+    if (typeof f === "object") {
+      setFiltroCartao(null);
+      setFiltroDia(f.dia);
+    } else setFiltro(f);
     setAberta(null);
     setAncora("lista-contas");
   };
-  const menuCartao = useMenu<FiltroCartao>();
+  const menuCartao = useMenu<FiltroCartao | FiltroDia>();
+  const menuMovimentos = useMenu<{ tipo: string; nome: string }>();
   useEffect(() => {
     if (!ancora) return;
     let tentativas = 0;
@@ -180,8 +194,8 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
   const csvRef = useRef<HTMLInputElement>(null);
 
   const q = useQuery({
-    queryKey: ["financeiro", status, centro, filtro],
-    queryFn: () => api<Painel>(`/api/financeiro?status=${status}${centro ? `&centro=${centro}` : ""}${filtro ? `&filtro=${filtro}` : ""}`),
+    queryKey: ["financeiro", status, centro, filtro, filtroDia],
+    queryFn: () => api<Painel>(`/api/financeiro?status=${status}${centro ? `&centro=${centro}` : ""}${filtro ? `&filtro=${filtro}` : ""}${filtroDia ? `&dia=${filtroDia}` : ""}`),
     placeholderData: (anterior) => anterior,
     refetchInterval: 30_000,
   });
@@ -243,7 +257,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
             return a;
           }, {}),
         ).map(([tipo, x]) => (
-          <div className="linha-kv" key={tipo}>
+          <div className="linha-kv" key={tipo} {...clicavel((el) => menuMovimentos.abrir(el, { tipo, nome: TIPOS_MP[tipo] ?? tipo }), `Ver os movimentos de ${TIPOS_MP[tipo] ?? tipo}`)}>
             <span>
               {TIPOS_MP[tipo] ?? tipo} · {x.n}
               {x.conc ? <span className="mudo"> ({x.conc} conciliados)</span> : null}
@@ -251,6 +265,9 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
             <b>{reais(x.total)}</b>
           </div>
         ))
+      )}
+      {menuMovimentos.aberto && (
+        <MenuMovimentos ancora={menuMovimentos.aberto.ancora} tipo={menuMovimentos.aberto.item.tipo} nome={menuMovimentos.aberto.item.nome} fechar={menuMovimentos.fechar} abrirConta={abrirConta} />
       )}
       {d.divergencias.length > 0 && (
         <>
@@ -345,7 +362,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
       {secao === "receber" && <AReceber />}
       {secao === "caixa" && (
         <div style={{ display: "grid", gap: 16 }}>
-          <PrevisaoCaixa pode={pode} />
+          <PrevisaoCaixa pode={pode} abrirConta={abrirConta} />
           {cartaoConciliacao}
         </div>
       )}
@@ -357,7 +374,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
       )}
       {secao === "ajustes" && (
         <div style={{ display: "grid", gap: 16 }}>
-          <ContasFixas pode={pode} recarregarContas={recarregar} />
+          <ContasFixas pode={pode} recarregarContas={recarregar} abrirConta={abrirConta} />
           <LancamentoMedx pode={pode} />
         </div>
       )}
@@ -416,12 +433,21 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
           </h2>
           <div className="abas" role="tablist" style={{ marginTop: 0 }}>
             {[["abertas", "Abertas"], ["pagas", "Pagas"], ["todas", "Todas"]].map(([s, r]) => (
-              <button key={s} role="tab" aria-selected={!filtro && status === s} className={`aba ${!filtro && status === s ? "ativa" : ""}`} onClick={() => setStatus(s!)}>
+              <button key={s} role="tab" aria-selected={!filtro && !filtroDia && status === s} className={`aba ${!filtro && !filtroDia && status === s ? "ativa" : ""}`} onClick={() => setStatus(s!)}>
                 {r}
               </button>
             ))}
             <Ajuda id="financeiro.filtroStatus" />
           </div>
+          {filtroDia && (
+            <div className="aviso info filtro-cartao" style={{ marginBottom: 8 }}>
+              Filtrando: <b>vencem em {dataBr(filtroDia)}</b> (clínica e sócia) · {d.dia === filtroDia ? `${d.contas.length} conta(s)` : "carregando…"} ·{" "}
+              <button type="button" className="link-botao" onClick={() => setFiltroDia(null)}>
+                Limpar
+              </button>{" "}
+              <Ajuda id="financeiro.detalhe.contasDia" />
+            </div>
+          )}
           {filtro && (
             <div className="aviso info filtro-cartao" style={{ marginBottom: 8 }}>
               Filtrando: <b>{NOME_FILTRO[filtro]}</b> · {d.filtro === filtro ? `${d.contas.length} conta(s)` : "carregando…"} ·{" "}
@@ -499,7 +525,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
         </div>
 
         <div style={{ display: "grid", gap: 14 }}>
-          <Calendario painel={d} />
+          <Calendario painel={d} abrir={(el, dia) => menuCartao.abrir(el, { dia })} />
         </div>
       </div>
       <CaixaCobrancas abrirConta={(id) => { setStatus("todas"); setAberta(id); window.scrollTo({ top: 0, behavior: "smooth" }); }} recarregarContas={recarregar} />
@@ -655,7 +681,7 @@ function CaixaCobrancas({ abrirConta, recarregarContas }: { abrirConta: (id: str
   );
 }
 
-function Calendario({ painel: d }: { painel: Painel }) {
+function Calendario({ painel: d, abrir }: { painel: Painel; abrir: (el: HTMLElement, dia: string) => void }) {
   const dias = Array.from({ length: 30 }, (_, i) => {
     const dt = new Date(`${d.hoje}T12:00:00-03:00`);
     dt.setDate(dt.getDate() + i);
@@ -667,12 +693,13 @@ function Calendario({ painel: d }: { painel: Painel }) {
   return (
     <div className="cartao">
       <h2>Próximos 30 dias <Ajuda id="financeiro.calendario" /></h2>
-      <div className="calendario-barras" aria-hidden="true">
+      <div className="calendario-barras">
         {dias.map((x) => {
           const cl = por(x, "clinica");
           const so = por(x, "socia");
+          // Só os dias com vencimento abrem o menu (os outros não têm conta para listar).
           return (
-            <div key={x} title={`${dataBr(x)} · clínica ${reais(cl)} · sócia ${reais(so)}`}>
+            <div key={x} title={`${dataBr(x)} · clínica ${reais(cl)} · sócia ${reais(so)}`} {...(cl + so > 0 ? clicavel((el) => abrir(el, x), `Ver as contas que vencem em ${dataBr(x)}`) : { "aria-hidden": true })}>
               <i className="socia" style={{ height: `${(so / max) * 100}%` }} />
               <i style={{ height: `${(cl / max) * 100}%` }} />
             </div>
@@ -687,7 +714,7 @@ function Calendario({ painel: d }: { painel: Painel }) {
         <div className="mudo">Nenhum vencimento nos próximos 30 dias.</div>
       ) : (
         comConta.slice(0, 8).map((x) => (
-          <div className="linha-kv" key={x}>
+          <div className="linha-kv" key={x} {...clicavel((el) => abrir(el, x), `Ver as contas que vencem em ${dataBr(x)}`)}>
             <span>{dataBr(x)}</span>
             <b>{reais(por(x, "clinica") + por(x, "socia"))}</b>
           </div>

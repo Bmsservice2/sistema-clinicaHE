@@ -744,6 +744,228 @@ try {
       }
     }
   }
+  // ───── Financeiro (segunda leva): gráficos e tabelas abrem o menu, e o total bate ─────
+  {
+    etapa("Financeiro: gráficos e tabelas clicáveis (segunda leva)");
+    const igual = (a, b) => Math.abs((a ?? 0) - (b ?? 0)) < 0.011;
+    const soma = (xs, f) => Math.round(xs.reduce((s, x) => s + (f(x) ?? 0), 0) * 100) / 100;
+    const [, v] = await A("GET", "/api/financeiro/visao?centro=clinica");
+    // 10 · mês a mês: o menu do mês (mês inteiro) soma as barras.
+    let semLista = false;
+    for (const m of v.mesAMes) {
+      const [, ent] = await A("GET", `/api/financeiro/detalhe?tipo=entradas&mes=${m.mes}&centro=clinica`);
+      const [, sai] = await A("GET", `/api/financeiro/detalhe?tipo=saidas&mes=${m.mes}&centro=clinica`);
+      if (ent?.semLista || sai?.semLista) {
+        semLista = true;
+        continue;
+      }
+      confere(`mês a mês ${m.rotulo}: entradas da lista = barra`, igual(ent.total, m.entradas), { lista: ent?.total, barra: m.entradas });
+      confere(`mês a mês ${m.rotulo}: saídas da lista = barra`, igual(sai.total, m.saidas), { lista: sai?.total, barra: m.saidas });
+    }
+    if (semLista) aviso('foto do MedX sem as listas: clique em "Atualizar agora" e rode de novo');
+    // 12 · De onde veio o dinheiro: cada barra (e "Outros") soma o valor.
+    if (v.origem) {
+      const grupos = [["tipo", v.origem.porTipo, 8], ["conta", v.origem.porConta, 8], ["profissional", v.origem.porProfissional ?? [], 8], ["procedimento", v.origem.porProcedimento ?? [], 10]];
+      for (const [g, itens, max] of grupos) {
+        for (const i of itens.slice(0, max)) {
+          const [, d] = await A("GET", `/api/financeiro/detalhe?tipo=origem&centro=clinica&chave=${encodeURIComponent(`${g}|${i.nome}`)}`);
+          if (d?.semLista) {
+            aviso(`origem › ${g}: lista aparece depois da próxima leitura do MedX`);
+            break;
+          }
+          confere(`de onde veio › ${g} › ${i.nome}: lista = barra`, igual(d?.total, i.total), { lista: d?.total, barra: i.total });
+        }
+        if (itens.length > max) {
+          const [, d] = await A("GET", `/api/financeiro/detalhe?tipo=origem&centro=clinica&chave=${encodeURIComponent(`${g}|*outros*`)}`);
+          if (!d?.semLista) confere(`de onde veio › ${g} › Outros: lista = barra`, igual(d?.total, soma(itens.slice(max), (x) => x.total)), d?.total);
+        }
+      }
+    }
+    // 11 e 14 · previsão: cada semana, os quadrados de 30/60 dias e um dia da curva.
+    const [, prev] = await A("GET", "/api/financeiro/previsao");
+    for (let i = 0; i < prev.serie.length; i += 7) {
+      const s = prev.serie.slice(i, i + 7);
+      const [, d] = await A("GET", `/api/financeiro/previsao/detalhe?de=${s[0].dia}&ate=${s[s.length - 1].dia}`);
+      const ok = ["medx", "consultas", "contas", "fixas"].every((k) => igual(d?.totais?.[k], soma(s, (x) => x[k]))) && igual(d?.saldoFim, s[s.length - 1].saldo);
+      confere(`previsão: semana de ${s[0].dia.slice(5)} soma a linha da tabela`, ok, { menu: d?.totais, saldo: d?.saldoFim });
+    }
+    {
+      const [, d30] = await A("GET", `/api/financeiro/previsao/detalhe?de=${prev.hoje}&ate=${prev.serie[29].dia}`);
+      confere("previsão: 30 dias = quadros (entradas, saídas, saldo)", igual(d30?.entradas, prev.em30.entradas) && igual(d30?.saidas, prev.em30.saidas) && igual(d30?.saldoFim, prev.em30.saldoFinal), d30 && { e: d30.entradas, s: d30.saidas, f: d30.saldoFim });
+      const dia = prev.serie.find((x) => x.dia === prev.menorSaldo.dia);
+      const [, d1] = await A("GET", `/api/financeiro/previsao/detalhe?de=${dia.dia}&ate=${dia.dia}`);
+      confere("curva/menor saldo: o dia soma entradas, saídas e saldo", igual(d1?.entradas, dia.entradas) && igual(d1?.saidas, dia.saidas) && igual(d1?.saldoFim, dia.saldo), d1 && { e: d1.entradas, s: d1.saidas });
+    }
+    // 13 · calendário: as contas do dia somam o dia.
+    const [, painel] = await A("GET", "/api/financeiro?status=abertas");
+    const dias = [...new Set(painel.calendario.map((c) => c.dia))];
+    for (const dia of dias.slice(0, 6)) {
+      const [, l] = await A("GET", `/api/financeiro?status=abertas&dia=${dia}`);
+      const total = soma(painel.calendario.filter((c) => c.dia === dia), (c) => c.total);
+      confere(`calendário ${dia}: contas do dia = barra`, l?.dia === dia && igual(soma(l.contas, (c) => c.valor), total), { lista: l && soma(l.contas, (c) => c.valor), barra: total });
+    }
+    if (!dias.length) aviso("nenhum vencimento nos próximos 30 dias: calendário sem dia para conferir");
+    // 15 · conciliação: cada tipo soma a linha.
+    const tipos = [...new Set(painel.conciliacao.map((c) => c.tipo))];
+    for (const t of tipos) {
+      const [, m] = await A("GET", `/api/financeiro/movimentos?tipo=${t}`);
+      const linha = soma(painel.conciliacao.filter((c) => c.tipo === t), (c) => c.total);
+      confere(`conciliação ${t}: movimentos = linha`, igual(m?.total, linha) && m.movimentos.length === painel.conciliacao.filter((c) => c.tipo === t).reduce((s, c) => s + c.n, 0), { lista: m?.total, linha });
+    }
+    if (!tipos.length) aviso("nenhum movimento do Mercado Pago no mês: conciliação sem tipo para conferir");
+    // 16 · contas fixas: a conta do mês existe em Contas a pagar.
+    const [, fixas] = await A("GET", "/api/financeiro/fixas");
+    const [, todas] = await A("GET", "/api/financeiro?status=todas");
+    const comConta = fixas.fixas.filter((f) => f.ativa && f.contaDoMes);
+    for (const f of comConta.slice(0, 3)) confere(`conta fixa ${f.fornecedor}: a conta do mês está em Contas a pagar`, todas.contas.some((c) => c.id === f.contaDoMes.id));
+
+    let chromium = null;
+    try {
+      const { createRequire } = await import("node:module");
+      const { execSync } = await import("node:child_process");
+      const req = createRequire(import.meta.url);
+      let pw;
+      try {
+        pw = req("playwright");
+      } catch {
+        pw = req(`${execSync("npm root -g").toString().trim()}/playwright`);
+      }
+      chromium = pw.chromium;
+    } catch {
+      aviso("playwright não instalado: a parte da tela da segunda leva foi pulada");
+    }
+    if (chromium) {
+      const b = await chromium.launch();
+      const numero = (t) => Number(t.replace(/[^\d,-]/g, "").replace(",", "."));
+      const forte = async (p) => {
+        await p.waitForSelector(".suspenso .suspenso-totais .forte b", { timeout: 20000 }).catch(async (e) => {
+          const onde = `${process.env.TMPDIR || "/tmp"}/funcional-menu-${Date.now()}.png`;
+          await p.screenshot({ path: onde }).catch(() => {});
+          throw new Error(`${e.message} (foto da tela: ${onde}; menu: ${await p.evaluate(() => document.querySelector(".suspenso")?.getAttribute("style") ?? "nenhum")})`);
+        });
+        return numero(await p.locator(".suspenso .suspenso-totais .forte b").last().innerText());
+      };
+      const fechar = async (p) => {
+        await p.keyboard.press("Escape");
+        await p.waitForFunction(() => !document.querySelector(".suspenso"), null, { timeout: 5000 });
+      };
+      try {
+        for (const vp of [{ width: 1440, height: 900 }, { width: 1080, height: 810 }, { width: 810, height: 1080 }]) {
+          const ctx = await b.newContext({ viewport: vp, hasTouch: vp.width <= 1080 });
+          const url = new URL(BASE);
+          await ctx.addCookies(admCookie.split("; ").map((c) => ({ name: c.split("=")[0], value: c.slice(c.indexOf("=") + 1), domain: url.hostname, path: "/" })));
+          const p = await ctx.newPage();
+          await p.goto(BASE + "/financeiro");
+          // 10 · um mês do gráfico abre o menu; o resultado do rodapé é o do mês.
+          const alvos = p.locator(".grafico-alvo[aria-label^='Ver as entradas e saídas']");
+          await alvos.first().waitFor({ timeout: 20000 });
+          const k = v.mesAMes.length - 2;
+          await alvos.nth(k).click();
+          const r = await forte(p);
+          confere(`[${vp.width}] gráfico mês a mês: o menu de ${v.mesAMes[k].rotulo} abre e o resultado (${r}) = ${v.mesAMes[k].resultado}`, igual(r, v.mesAMes[k].resultado), r);
+          const caixa = await p.locator(".suspenso").boundingBox();
+          confere(`[${vp.width}] o menu do mês cabe na tela`, caixa && caixa.x >= 0 && caixa.x + caixa.width <= vp.width + 1, caixa);
+          await fechar(p);
+          // "Ver em tabela": a linha também abre.
+          await p.getByRole("button", { name: "Ver em tabela" }).click();
+          await p.locator(".grafico ~ .rolagem tbody tr[role=button]").nth(k).click();
+          confere(`[${vp.width}] linha de "Ver em tabela" abre o mesmo menu`, igual(await forte(p), v.mesAMes[k].resultado));
+          await fechar(p);
+          // 11 · um dia da curva de caixa.
+          const dias60 = p.locator(".grafico-alvo[aria-label^='Ver o que entra e sai']");
+          const iDia = prev.serie.findIndex((x) => x.dia === prev.menorSaldo.dia);
+          await dias60.nth(iDia).scrollIntoViewIfNeeded();
+          await p.waitForTimeout(500);
+          await dias60.nth(iDia).click();
+          const sd = await forte(p);
+          confere(`[${vp.width}] curva de caixa: o dia ${prev.menorSaldo.dia} abre o menu e o saldo (${sd}) bate`, igual(sd, prev.serie[iDia].saldo), sd);
+          await fechar(p);
+          // 12 · uma barra de "De onde veio o dinheiro".
+          if (v.origem?.porTipo?.length) {
+            const barra = p.locator(".barras-h.compacta .barra-h[role=button]").first();
+            await barra.click();
+            await p.waitForSelector(".suspenso .suspenso-totais", { timeout: 20000 });
+            if (await p.locator(".suspenso .aviso.info").count()) aviso(`[${vp.width}] origem: lista aparece depois da próxima leitura`);
+            else confere(`[${vp.width}] de onde veio: a barra abre o menu e o total bate`, igual(await forte(p), v.origem.porTipo[0].total));
+            await fechar(p);
+          }
+          // Ressalva 1 · os últimos indicadores da Saúde financeira (pé da tela): o menu abre em cima e o Total aparece.
+          const verNumeros = p.getByRole("button", { name: "ver os números" });
+          if (await verNumeros.count()) {
+            await verNumeros.last().scrollIntoViewIfNeeded();
+            await verNumeros.last().click();
+            await forte(p);
+            await p.waitForTimeout(800);
+            const cx = await p.locator(".suspenso").boundingBox();
+            const tot = await p.locator(".suspenso .suspenso-totais .forte").last().boundingBox();
+            confere(`[${vp.width}] saúde › pacientes: o menu cabe na tela e o Total aparece`, cx && tot && cx.y >= 0 && cx.y + cx.height <= vp.height + 1 && tot.y + tot.height <= vp.height + 1, { cx, tot });
+            confere(`[${vp.width}] o foco está no Fechar do menu`, await p.evaluate(() => document.activeElement?.classList.contains("suspenso-fechar")));
+            await fechar(p);
+          }
+          // Ressalva 5 · foto antiga (sem a lista): o menu avisa e não mostra "Total R$ 0,00".
+          if (vp.width === 1440) {
+            await p.route("**/api/financeiro/detalhe?tipo=entradas*", (rota) =>
+              rota.fulfill({ contentType: "application/json", body: JSON.stringify({ tipo: "entradas", chave: null, mes: v.blocos.periodo.mes, fonteEntradas: "recebimentos", semLista: true, linhas: [], total: 0, subtotais: [] }) }),
+            );
+            await p.evaluate(() => window.scrollTo(0, 0));
+            await p.locator(".kpis-dinheiro .kpi[role=button]").first().click();
+            await p.waitForSelector(".suspenso .aviso.info", { timeout: 15000 });
+            confere(`[${vp.width}] foto antiga: menu sem rodapé de total`, (await p.locator(".suspenso .suspenso-rodape").count()) === 0);
+            await fechar(p);
+            await p.unroute("**/api/financeiro/detalhe?tipo=entradas*");
+          }
+          // Ressalva 2 · A receber › faixa de atraso: abre as parcelas da faixa e o total = barra.
+          {
+            const [, arr] = await A("GET", "/api/financeiro/a-receber");
+            const i = arr?.aReceber?.faixas.findIndex((f) => f.valor > 0) ?? -1;
+            if (i >= 0) {
+              await p.getByRole("tab", { name: "A receber" }).click();
+              const fx = p.locator(".barra-h[role=button]", { hasText: arr.aReceber.faixas[i].faixa }).first();
+              await fx.waitFor({ timeout: 15000 });
+              await fx.click();
+              await p.waitForSelector(".suspenso .suspenso-totais, .suspenso .aviso.info", { timeout: 15000 });
+              if (await p.locator(".suspenso .aviso.info").count()) aviso(`[${vp.width}] faixa: foto sem as parcelas`);
+              else confere(`[${vp.width}] faixa ${arr.aReceber.faixas[i].faixa}: parcelas somam a barra`, igual(await forte(p), arr.aReceber.faixas[i].valor));
+              await fechar(p);
+            }
+          }
+          // 14 · aba Caixa: uma semana da tabela.
+          await p.getByRole("tab", { name: "Caixa" }).click();
+          const semana = p.locator("#previsao-semanas tbody tr[role=button]").nth(1);
+          await semana.waitFor({ timeout: 20000 });
+          const saldoLinha = numero(await semana.locator("td").last().innerText());
+          await semana.click();
+          confere(`[${vp.width}] caixa: a semana abre o menu e o saldo no fim (${saldoLinha}) bate`, igual(await forte(p), saldoLinha));
+          await fechar(p);
+          // 15 · conciliação (se houver movimentos).
+          const tipo = p.locator("#conciliacao .linha-kv[role=button]").first();
+          if (await tipo.count()) {
+            const val = numero(await tipo.locator("b").innerText());
+            await tipo.click();
+            confere(`[${vp.width}] conciliação: o tipo abre os movimentos e o total bate`, igual(await forte(p), val));
+            await fechar(p);
+          }
+          // 13 · Contas a pagar › Próximos 30 dias: um dia abre as contas e "Ver na lista" filtra.
+          await p.getByRole("tab", { name: "Contas a pagar" }).click();
+          const diaKv = p.locator(".cartao:has(h2:has-text('Próximos 30 dias')) .linha-kv[role=button]").first();
+          if (await diaKv.count()) {
+            await diaKv.waitFor({ timeout: 15000 });
+            const val = numero(await diaKv.locator("b").innerText());
+            await diaKv.click();
+            confere(`[${vp.width}] calendário: o dia abre as contas e o total bate`, igual(await forte(p), val));
+            const n = await p.locator(".suspenso tbody tr").count();
+            await p.getByRole("button", { name: "Ver na lista" }).click();
+            await p.waitForFunction(() => /vencem em .*\d+ conta\(s\)/.test(document.querySelector(".filtro-cartao")?.textContent ?? ""), null, { timeout: 15000 });
+            const txt = await p.locator(".filtro-cartao").innerText();
+            confere(`[${vp.width}] calendário: "Ver na lista" filtra a lista pelo dia (${n})`, txt.includes(`${n} conta(s)`), txt);
+          }
+          await ctx.close();
+        }
+      } finally {
+        await b.close();
+      }
+    }
+  }
 } catch (e) {
   confere("o teste rodou até o fim", false, e.stack || String(e));
 } finally {

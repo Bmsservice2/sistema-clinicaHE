@@ -25,7 +25,9 @@ import {
   importarMovimentos,
   lerRelatorioMp,
   marcarPaga,
+  movimentosDoMes,
   painelFinanceiro,
+  TIPOS_MOVIMENTO,
   registrarConta,
 } from "../../services/financeiro.js";
 import { definirChavePix, pagarViaPix } from "../../services/payout.js";
@@ -34,7 +36,7 @@ import { CATEGORIAS, CHAVES_CATEGORIA } from "../../services/categorias.js";
 import { ErroFixa, gerarContasFixas, listarFixas, salvarFixa } from "../../services/contasFixas.js";
 import { fechamentoDoMes } from "../../services/fechamento.js";
 import { configuracaoMedx } from "../../services/medxFinanceiro.js";
-import { previsaoCaixa } from "../../services/previsaoCaixa.js";
+import { detalheCaixa, previsaoCaixa } from "../../services/previsaoCaixa.js";
 import { aReceber, detalheFinanceiro, TIPOS_DETALHE, visaoFinanceira } from "../../services/visaoFinanceira.js";
 import { destinatarios, enviarResumo, montarResumo } from "../../services/resumoFinanceiro.js";
 import { auditar } from "../../auditoria.js";
@@ -84,7 +86,7 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
   };
 
   app.get("/api/financeiro", ler, async (req) => {
-    const q = z.object({ status: z.string().optional(), centro: z.string().optional(), filtro: z.string().optional() }).parse(req.query);
+    const q = z.object({ status: z.string().optional(), centro: z.string().optional(), filtro: z.string().optional(), dia: z.string().optional() }).parse(req.query);
     return {
       ...(await painelFinanceiro(db, q)),
       conectores: { email: !!(conectores.gmail || conectores.microsoft), ia: !!conectores.claude, mercadoPago: !!conectores.mercadopago, medx: !!conectores.medx },
@@ -206,6 +208,13 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
     const movs = lerRelatorioMp(c.data.csv);
     if (!movs.length) return reply.code(422).send({ erro: "Não reconheci movimentos neste arquivo. Use o relatório de liberações (CSV) do Mercado Pago." });
     return importarMovimentos(db, atorDe(req), movs, lancarSeAutomatico);
+  });
+
+  /** Os movimentos do Mercado Pago do mês de um tipo (a lista por trás da linha da Conciliação). */
+  app.get("/api/financeiro/movimentos", ler, async (req, reply) => {
+    const q = z.object({ tipo: z.enum(TIPOS_MOVIMENTO) }).safeParse(req.query);
+    if (!q.success) return reply.code(400).send({ erro: "Pedido inválido." });
+    return movimentosDoMes(db, q.data.tipo);
   });
 
   app.post("/api/financeiro/movimentos/:id/ignorar", ler, async (req) => {
@@ -335,7 +344,7 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
         centro: z.enum(["clinica", "socia", "tudo"]).optional(),
         mes: Mes.optional(),
         ateDia: z.coerce.number().int().min(1).max(31).optional(),
-        chave: z.string().max(120).optional(),
+        chave: z.string().max(300).optional(),
       })
       .safeParse(req.query);
     if (!q.success) return reply.code(400).send({ erro: "Pedido inválido." });
@@ -350,6 +359,14 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
   app.get("/api/financeiro/previsao", ler, async (req) => {
     const { dias } = z.object({ dias: z.coerce.number().int().min(7).max(90).optional() }).parse(req.query);
     return previsaoCaixa(db, conectores.medx, new Date(), dias ?? 60);
+  });
+
+  /** O que entra e sai num dia ou numa semana da previsão (os mesmos lançamentos da curva e da tabela). */
+  app.get("/api/financeiro/previsao/detalhe", ler, async (req, reply) => {
+    const Dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+    const q = z.object({ de: Dia, ate: Dia }).safeParse(req.query);
+    if (!q.success || q.data.de > q.data.ate) return reply.code(400).send({ erro: "Informe o período (de e até, AAAA-MM-DD)." });
+    return detalheCaixa(db, conectores.medx, q.data);
   });
 
   app.put("/api/financeiro/saldo", aprova, async (req, reply) => {

@@ -71,7 +71,8 @@ export function Suspenso({
 }) {
   const caixa = useRef<HTMLDivElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number; width: number; maxH: number; seta: number } | null>(null);
+  // Abre embaixo do quadrado; se não couber embaixo (ex.: últimos indicadores no pé da tela), abre em cima, com a seta para baixo.
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; width: number; maxH: number; seta: number; acima: boolean } | null>(null);
 
   useLayoutEffect(() => {
     // Se o quadrado está perto do pé da tela, rola até ele ficar no alto, para o menu caber embaixo.
@@ -95,26 +96,59 @@ export function Suspenso({
         width = Math.max(Math.min(820, vw - 2 * m), Math.min(r.width, vw - 2 * m));
         left = Math.min(Math.max(m, r.left), vw - m - width);
       }
-      const top = r.bottom + 10;
-      const maxH = Math.max(180, Math.min(vh * 0.6, vh - top - m));
       const seta = Math.min(Math.max(r.left + Math.min(r.width / 2, 60) - left, 20), width - 20);
-      setPos({ top, left, width, maxH, seta });
+      // Altura que o menu quer (topo + lista inteira + rodapé), limitada a 60% da tela.
+      const c = caixa.current;
+      const natural = c
+        ? (c.querySelector(".suspenso-topo") as HTMLElement | null)?.offsetHeight! + (c.querySelector(".suspenso-lista") as HTMLElement | null)?.scrollHeight! + ((c.querySelector(".suspenso-rodape") as HTMLElement | null)?.offsetHeight ?? 0) + 2
+        : 300;
+      const quer = Math.min(vh * 0.6, natural || 300);
+      const barra = (document.querySelector(".barra-movel") as HTMLElement | null)?.getBoundingClientRect().bottom ?? 0;
+      const embaixo = vh - r.bottom - 10 - m;
+      const emCima = r.top - 10 - Math.max(m, barra + m);
+      const acima = embaixo < quer && emCima > embaixo;
+      if (acima) setPos({ bottom: vh - r.top + 10, left, width, maxH: Math.min(vh * 0.6, emCima), seta, acima });
+      else setPos({ top: r.bottom + 10, left, width, maxH: Math.max(Math.min(160, embaixo), Math.min(vh * 0.6, embaixo)), seta, acima });
     };
     calcular();
+    // A lista chega depois ("Carregando…"): recalcula quando o conteúdo muda de tamanho.
+    const obs = new MutationObserver(calcular);
+    if (caixa.current) obs.observe(caixa.current, { childList: true, subtree: true });
     window.addEventListener("resize", calcular);
     window.addEventListener("scroll", calcular, true);
     return () => {
+      obs.disconnect();
       window.removeEventListener("resize", calcular);
       window.removeEventListener("scroll", calcular, true);
     };
   }, [ancora]);
 
+  // O foco vai para o Fechar só depois que o menu está posicionado e visível.
+  const posicionado = pos != null;
   useEffect(() => {
-    botao.current?.focus({ preventScroll: true });
+    if (posicionado) botao.current?.focus({ preventScroll: true });
+  }, [posicionado]);
+
+  useEffect(() => {
     const tecla = (e: globalThis.KeyboardEvent) => {
       if (e.key === "Escape" && !document.querySelector(".ajuda-balao")) {
         fechar();
         ancora.focus({ preventScroll: true });
+      }
+      // Tab circula dentro do menu enquanto ele está aberto.
+      if (e.key === "Tab" && caixa.current && !document.querySelector(".ajuda-balao")) {
+        const itens = [...caixa.current.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => !x.hasAttribute("disabled"));
+        if (!itens.length) return;
+        const primeiro = itens[0]!;
+        const ultimo = itens[itens.length - 1]!;
+        const dentro = caixa.current.contains(document.activeElement);
+        if (e.shiftKey && (document.activeElement === primeiro || !dentro)) {
+          e.preventDefault();
+          ultimo.focus();
+        } else if (!e.shiftKey && (document.activeElement === ultimo || !dentro)) {
+          e.preventDefault();
+          primeiro.focus();
+        }
       }
     };
     const fora = (e: PointerEvent) => {
@@ -136,9 +170,10 @@ export function Suspenso({
       className="suspenso"
       role="dialog"
       aria-label={titulo}
-      style={pos ? { top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxH } : { visibility: "hidden" }}
+      style={pos ? { top: pos.top, bottom: pos.bottom, left: pos.left, width: pos.width, maxHeight: pos.maxH } : { visibility: "hidden" }}
+      data-acima={pos?.acima ? "" : undefined}
     >
-      <i className="suspenso-seta" aria-hidden="true" style={{ left: pos?.seta ?? 20 }} />
+      <i className={`suspenso-seta ${pos?.acima ? "embaixo" : ""}`} aria-hidden="true" style={{ left: pos?.seta ?? 20 }} />
       <div className="suspenso-topo">
         <div>
           <h3>
@@ -169,6 +204,7 @@ export interface LinhaDetalhe {
   situacao?: string;
   origem?: "MedX" | "Painel";
   contaId?: string;
+  centro?: string;
   grupo?: string;
   valor: number;
 }
@@ -186,8 +222,14 @@ export type PedidoDetalhe =
   | { tipo: "entradas"; mes: string; ateDia: number }
   | { tipo: "saidas"; mes: string; ateDia: number }
   | { tipo: "resultado"; mes: string; ateDia: number }
+  /** Um mês do gráfico "Entradas × saídas, mês a mês" (o mês inteiro, como a barra). */
+  | { tipo: "mes"; mes: string; parcial: boolean; ateDia: number }
+  /** Uma barra de "De onde veio o dinheiro": chave "grupo|nome" (ou "grupo|*outros*"). */
+  | { tipo: "origem"; chave: string; nome: string; grupo: "tipo" | "conta" | "profissional" | "procedimento" }
   | { tipo: "categoria"; mes: string; chave: string; nome: string }
   | { tipo: "parcelas"; chave: "vencidas" | "avencer" }
+  /** Uma faixa de "Há quanto tempo está vencido" (faixa1 = 1 a 30 dias … faixa4 = mais de 90), pela idade de cada parcela. */
+  | { tipo: "parcelas"; chave: "faixa1" | "faixa2" | "faixa3" | "faixa4"; faixa: string }
   | { tipo: "paciente"; chave: string; nome: string }
   | { tipo: "saude"; chave: "fixos" | "variaveis" | "insumos" | "ticket" | "pacientes" | "todas"; titulo: string };
 
@@ -202,7 +244,7 @@ function useDetalhe(tipo: string, centro: string, p: Record<string, string | num
 const SEM_LISTA = "A lista aparece depois da próxima leitura do MedX (clique em \"Atualizar agora\" no fim da tela e espere de 1 a 3 minutos).";
 
 /** Tabela do menu: as colunas mudam com o tipo do número clicado. */
-function Tabela({ d, tipo, abrirConta }: { d: Detalhe; tipo: string; abrirConta?: (id: string, paga: boolean) => void }) {
+function Tabela({ d, tipo, abrirConta }: { d: Detalhe; tipo: string; abrirConta?: (id: string, paga: boolean, centro?: string) => void }) {
   if (!d.linhas.length) return <div className="vazio">Nada neste período.</div>;
   const faturas = d.fonteEntradas === "faturas";
   type Col = { t: string; v: (l: LinhaDetalhe) => ReactNode; num?: boolean };
@@ -210,7 +252,7 @@ function Tabela({ d, tipo, abrirConta }: { d: Detalhe; tipo: string; abrirConta?
     t: "Origem",
     v: (l) =>
       l.contaId && abrirConta ? (
-        <button type="button" className="link-botao" onClick={() => abrirConta(l.contaId!, l.situacao === "Paga")}>
+        <button type="button" className="link-botao" onClick={() => abrirConta(l.contaId!, l.situacao === "Paga", l.centro)}>
           Painel · abrir conta
         </button>
       ) : (
@@ -235,6 +277,14 @@ function Tabela({ d, tipo, abrirConta }: { d: Detalhe; tipo: string; abrirConta?
                 valor,
                 { t: "Descrição", v: (l) => l.descricao ?? "—" },
               ]
+            : tipo === "origem"
+              ? [
+                  { t: "Data", v: (l) => dataBr(l.data) },
+                  { t: "Paciente", v: (l) => l.nome },
+                  { t: "Detalhe", v: (l) => <Nome l={{ ...l, nome: l.descricao ?? "—" }} /> },
+                  valor,
+                  ...(faturas || d.linhas.some((l) => l.situacao) ? [{ t: "Situação da fatura", v: (l: LinhaDetalhe) => l.situacao ?? "—" }] : []),
+                ]
             : tipo === "saude-pacientes"
               ? [{ t: "Mês", v: (l) => nomeMesLongo(l.data ?? "") }, { t: "Paciente", v: (l) => l.nome }, { t: "Lançamentos", v: (l) => l.extra ?? "—" }, valor]
               : [{ t: "Data pgto", v: (l) => dataBr(l.data) }, { t: "Fornecedor / descrição", v: (l) => <Nome l={l} /> }, { t: "Categoria", v: (l) => l.descricao ?? "—" }, { t: "Custo", v: (l) => l.grupo ?? "—" }, valor, origem];
@@ -296,11 +346,12 @@ function Rodape({ itens }: { itens: { rotulo: string; valor: string; forte?: boo
 const qtd = (n: number) => `${n} ${n === 1 ? "item" : "itens"}`;
 
 /** O menu suspenso de um número da Visão geral ou da aba A receber. */
-export function MenuDetalhe({ pedido, ancora, centro, fechar, abrirConta }: { pedido: PedidoDetalhe; ancora: HTMLElement; centro: string; fechar: () => void; abrirConta?: (id: string, paga: boolean) => void }) {
-  const resultado = pedido.tipo === "resultado";
+export function MenuDetalhe({ pedido, ancora, centro, fechar, abrirConta }: { pedido: PedidoDetalhe; ancora: HTMLElement; centro: string; fechar: () => void; abrirConta?: (id: string, paga: boolean, centro?: string) => void }) {
+  const resultado = pedido.tipo === "resultado" || pedido.tipo === "mes";
   const base: Record<string, string | number | undefined> = {
     mes: "mes" in pedido ? pedido.mes : undefined,
-    ateDia: "ateDia" in pedido ? pedido.ateDia : undefined,
+    // O mês do gráfico é o mês inteiro (como a barra); os quadrados vão até hoje.
+    ateDia: pedido.tipo === "mes" ? undefined : "ateDia" in pedido ? pedido.ateDia : undefined,
     chave: "chave" in pedido ? pedido.chave : undefined,
   };
   const tipoA = resultado ? "entradas" : pedido.tipo;
@@ -311,7 +362,22 @@ export function MenuDetalhe({ pedido, ancora, centro, fechar, abrirConta }: { pe
   let sub: ReactNode = null;
   let ajuda: ChaveAjuda = "financeiro.detalhe.entradas";
   const periodo = "mes" in pedido && "ateDia" in pedido ? `${nomeMesLongo(pedido.mes)} até o dia ${pedido.ateDia}` : "";
-  if (pedido.tipo === "entradas") {
+  if (pedido.tipo === "mes") {
+    titulo = `Entradas e saídas de ${nomeMesLongo(pedido.mes)} de ${pedido.mes.slice(0, 4)}${pedido.parcial ? ` (até o dia ${pedido.ateDia})` : ""}`;
+    sub = "As entradas e as saídas do mês, com o resultado. O total de cada lista é o valor da barra no gráfico.";
+    ajuda = "financeiro.detalhe.mes";
+  } else if (pedido.tipo === "origem") {
+    titulo = pedido.nome;
+    sub =
+      pedido.grupo === "profissional"
+        ? "Faturas dos últimos 90 dias deste profissional no MedX."
+        : pedido.grupo === "procedimento"
+          ? "Itens das faturas dos últimos 30 dias no MedX."
+          : a.data?.fonteEntradas === "faturas"
+            ? "Faturas dos 3 últimos meses e do mês atual no MedX."
+            : "Pagamentos recebidos nos 3 últimos meses e no mês atual no MedX.";
+    ajuda = "financeiro.detalhe.origem";
+  } else if (pedido.tipo === "entradas") {
     titulo = `Entradas de ${periodo}`;
     sub = a.data?.fonteEntradas === "faturas" ? "Faturas da clínica no MedX (faturado), pela data da fatura." : "Pagamentos recebidos no MedX, pela data do pagamento.";
   } else if (pedido.tipo === "saidas") {
@@ -327,8 +393,8 @@ export function MenuDetalhe({ pedido, ancora, centro, fechar, abrirConta }: { pe
     sub = "O que já foi pago no mês (MedX e painel) e as contas do painel em aberto que vencem no mês.";
     ajuda = "financeiro.detalhe.categoria";
   } else if (pedido.tipo === "parcelas") {
-    titulo = pedido.chave === "vencidas" ? "Parcelas vencidas e não recebidas" : "A receber nos próximos 30 dias";
-    sub = "Parcelas de pacientes em aberto no MedX, pelo dia da última leitura.";
+    titulo = "faixa" in pedido ? `Parcelas vencidas há ${pedido.faixa}` : pedido.chave === "vencidas" ? "Parcelas vencidas e não recebidas" : "A receber nos próximos 30 dias";
+    sub = "faixa" in pedido ? "Cada parcela vencida nesta faixa de atraso (pela idade da parcela), no MedX, pelo dia da última leitura." : "Parcelas de pacientes em aberto no MedX, pelo dia da última leitura.";
     ajuda = "financeiro.detalhe.parcelas";
   } else if (pedido.tipo === "paciente") {
     titulo = pedido.nome;
@@ -336,16 +402,19 @@ export function MenuDetalhe({ pedido, ancora, centro, fechar, abrirConta }: { pe
     ajuda = "financeiro.detalhe.paciente";
   } else {
     titulo = pedido.titulo;
-    sub = "Base: os 3 últimos meses completos, como nos indicadores.";
+    sub = pedido.chave === "pacientes" ? "Cada paciente que pagou neste mês, até hoje, com o valor do mês." : "Base: os 3 últimos meses completos, como nos indicadores.";
     ajuda = "financeiro.detalhe.saude";
   }
 
   const carregando = a.isLoading || (resultado && b.isLoading);
   const erro = (a.error ?? b.error) as Error | null;
   const tipoTabela = pedido.tipo === "saude" && (pedido.chave === "pacientes" || pedido.chave === "ticket") ? "saude-pacientes" : pedido.tipo === "saude" ? "saude" : tipoA;
+  const quantidades = pedido.tipo === "origem" && pedido.grupo === "procedimento" && a.data ? a.data.linhas.reduce((s, l) => s + (Number(/^\d+/.exec(l.extra ?? "")?.[0]) || 0), 0) : null;
 
   let rodape: ReactNode = null;
-  if (a.data && !carregando) {
+  // Foto antiga (sem a lista): sem rodapé, para não mostrar um "Total R$ 0,00" que não é o número do quadrado.
+  const semLista = !!(a.data?.semLista || b.data?.semLista);
+  if (a.data && !carregando && !semLista) {
     if (resultado && b.data) {
       const r = Math.round((a.data.total - b.data.total) * 100) / 100;
       rodape = (
@@ -363,7 +432,7 @@ export function MenuDetalhe({ pedido, ancora, centro, fechar, abrirConta }: { pe
       const receita = s["Receita (3 meses)"] ?? 0;
       const itens: { rotulo: string; valor: string; forte?: boolean }[] = [];
       if (pedido.chave === "pacientes") {
-        itens.push({ rotulo: "Recebido no mês", valor: reais(a.data.total) }, { rotulo: "Pacientes diferentes", valor: String(s.Pacientes ?? 0), forte: true });
+        itens.push({ rotulo: a.data.fonteEntradas === "faturas" ? "Faturado no mês" : "Recebido no mês", valor: reais(a.data.total) }, { rotulo: "Pacientes diferentes", valor: String(s.Pacientes ?? 0), forte: true });
       } else if (pedido.chave === "ticket") {
         itens.push(
           { rotulo: "Receita dos 3 meses", valor: reais(a.data.total) },
@@ -381,14 +450,22 @@ export function MenuDetalhe({ pedido, ancora, centro, fechar, abrirConta }: { pe
       }
       rodape = <Rodape itens={itens} />;
     } else {
-      rodape = <Rodape itens={[...a.data.subtotais.map((x) => ({ rotulo: x.rotulo, valor: reais(x.valor) })), { rotulo: `Total (${qtd(a.data.linhas.length)})`, valor: reais(a.data.total), forte: true }]} />;
+      rodape = (
+        <Rodape
+          itens={[
+            ...a.data.subtotais.map((x) => ({ rotulo: x.rotulo, valor: reais(x.valor) })),
+            ...(quantidades != null ? [{ rotulo: "Quantidade vendida", valor: String(quantidades) }] : []),
+            { rotulo: `Total (${qtd(a.data.linhas.length)})`, valor: reais(a.data.total), forte: true },
+          ]}
+        />
+      );
     }
   }
 
   const fecharEAbrir = abrirConta
-    ? (id: string, paga: boolean) => {
+    ? (id: string, paga: boolean, centro?: string) => {
         fechar();
-        abrirConta(id, paga);
+        abrirConta(id, paga, centro);
       }
     : undefined;
 
@@ -440,7 +517,7 @@ export function MenuContasCategoria({
   nome: string | null;
   coluna: "pago" | "aberto" | "socia" | null;
   fechar: () => void;
-  abrirConta: (id: string, paga: boolean) => void;
+  abrirConta: (id: string, paga: boolean, centro?: string) => void;
 }) {
   const p = new URLSearchParams({ mes });
   if (categoria) p.set("categoria", categoria);
@@ -497,7 +574,7 @@ export function MenuContasCategoria({
                       className="link-botao"
                       onClick={() => {
                         fechar();
-                        abrirConta(c.id, c.status === "paga");
+                        abrirConta(c.id, c.status === "paga", c.centro);
                       }}
                     >
                       Abrir conta
@@ -516,6 +593,8 @@ export function MenuContasCategoria({
 // ───────────── Contas a pagar › cartões ─────────────
 
 export type FiltroCartao = "vencem7" | "vencidas" | "revisar" | "semMedx";
+/** Um dia do calendário "Próximos 30 dias" (as contas abertas que vencem nele, clínica e sócia). */
+export type FiltroDia = { dia: string };
 export const NOME_FILTRO: Record<FiltroCartao, string> = { vencem7: "vencem em 7 dias", vencidas: "vencidas", revisar: "para revisar a leitura", semMedx: "pagas sem lançamento no MedX" };
 interface ContasDoCartao {
   hoje: string;
@@ -532,17 +611,19 @@ export function MenuContasFiltro({
   abrirConta,
 }: {
   ancora: HTMLElement;
-  filtro: FiltroCartao;
+  filtro: FiltroCartao | FiltroDia;
   centro: string;
   fechar: () => void;
   verNaLista: () => void;
-  abrirConta: (id: string, paga: boolean) => void;
+  abrirConta: (id: string, paga: boolean, centro?: string) => void;
 }) {
-  const url = `/api/financeiro?status=abertas&filtro=${filtro}${centro ? `&centro=${centro}` : ""}`;
+  const dia = typeof filtro === "object" ? filtro.dia : null;
+  const url = dia ? `/api/financeiro?status=abertas&dia=${dia}` : `/api/financeiro?status=abertas&filtro=${filtro}${centro ? `&centro=${centro}` : ""}`;
   const q = useQuery({ queryKey: ["financeiro-cartao", url], queryFn: () => api<ContasDoCartao>(url) });
   const contas = q.data?.contas ?? [];
   const total = Math.round(contas.reduce((s, c) => s + (c.valor ?? 0), 0) * 100) / 100;
   const pagas = filtro === "semMedx";
+  const titulo = dia ? `Contas que vencem em ${dataBr(dia)}` : `Contas ${NOME_FILTRO[filtro as FiltroCartao]}`;
   const rodape = q.data ? (
     <div className="suspenso-rodape-linha">
       <Rodape itens={[{ rotulo: `Total (${contas.length} ${contas.length === 1 ? "conta" : "contas"})`, valor: reais(total), forte: true }]} />
@@ -559,7 +640,14 @@ export function MenuContasFiltro({
     </div>
   ) : null;
   return (
-    <Suspenso ancora={ancora} titulo={`Contas ${NOME_FILTRO[filtro]}`} sub="Clique numa conta para abrir. Em “Ver na lista”, a lista de baixo mostra só estas contas." ajuda="financeiro.contas.filtroCartao" fechar={fechar} rodape={rodape}>
+    <Suspenso
+      ancora={ancora}
+      titulo={titulo}
+      sub={dia ? "Contas da clínica e da sócia ainda não pagas. Clique numa conta para abrir. Em “Ver na lista”, a lista de baixo mostra só estas contas." : "Clique numa conta para abrir. Em “Ver na lista”, a lista de baixo mostra só estas contas."}
+      ajuda={dia ? "financeiro.detalhe.contasDia" : "financeiro.contas.filtroCartao"}
+      fechar={fechar}
+      rodape={rodape}
+    >
       {q.isLoading ? (
         <div className="vazio">Carregando a lista…</div>
       ) : q.error ? (
@@ -587,7 +675,7 @@ export function MenuContasFiltro({
                     {...clicavel(
                       () => {
                         fechar();
-                        abrirConta(c.id, c.status === "paga");
+                        abrirConta(c.id, c.status === "paga", c.centro);
                       },
                       `Abrir a conta de ${c.fornecedor}`,
                       false,
@@ -606,6 +694,211 @@ export function MenuContasFiltro({
                   </tr>
                 );
               })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Suspenso>
+  );
+}
+
+// ───────────── Caixa › previsão: o que entra e o que sai num dia ou numa semana ─────────────
+
+interface LinhaCaixa {
+  id: string;
+  data: string;
+  vencimento?: string;
+  nome: string;
+  descricao?: string;
+  contaId?: string;
+  valor: number;
+}
+type GrupoCaixa = "medx" | "consultas" | "contas" | "fixas";
+interface DetalheCaixa {
+  hoje: string;
+  saldoInformado: boolean;
+  de: string;
+  ate: string;
+  semLista: boolean;
+  grupos: Record<GrupoCaixa, LinhaCaixa[]>;
+  totais: Record<GrupoCaixa, number>;
+  entradas: number;
+  saidas: number;
+  saldoAntes: number;
+  saldoFim: number;
+}
+const GRUPOS_CAIXA: { k: GrupoCaixa; nome: string; entra: boolean }[] = [
+  { k: "medx", nome: "A receber no MedX", entra: true },
+  { k: "consultas", nome: "Consultas agendadas", entra: true },
+  { k: "contas", nome: "Contas a pagar", entra: false },
+  { k: "fixas", nome: "Contas fixas", entra: false },
+];
+/** O que o menu destaca: as entradas, as saídas, o saldo (tudo) ou uma semana / um dia (tudo, como a linha da tabela). */
+export type FocoCaixa = "entradas" | "saidas" | "saldo" | "periodo";
+
+/**
+ * Menu suspenso da previsão de caixa (aba Caixa e curva da Visão geral): os mesmos lançamentos da curva e da tabela,
+ * separados em a receber no MedX, consultas agendadas, contas a pagar e contas fixas. Os totais batem com o número clicado.
+ */
+export function MenuCaixa({
+  ancora,
+  de,
+  ate,
+  titulo,
+  foco,
+  fechar,
+  abrirConta,
+}: {
+  ancora: HTMLElement;
+  de: string;
+  ate: string;
+  titulo: string;
+  foco: FocoCaixa;
+  fechar: () => void;
+  abrirConta?: (id: string, paga: boolean, centro?: string) => void;
+}) {
+  const url = `/api/financeiro/previsao/detalhe?de=${de}&ate=${ate}`;
+  const q = useQuery({ queryKey: ["fin-previsao-detalhe", url], queryFn: () => api<DetalheCaixa>(url) });
+  const d = q.data;
+  const grupos = GRUPOS_CAIXA.filter((g) => (foco === "entradas" ? g.entra : foco === "saidas" ? !g.entra : true));
+  const n = d ? grupos.reduce((s, g) => s + d.grupos[g.k].length, 0) : 0;
+  let rodape: ReactNode = null;
+  if (d) {
+    const itens: { rotulo: string; valor: string; forte?: boolean }[] = grupos.map((g) => ({ rotulo: `${g.nome} (${qtd(d.grupos[g.k].length)})`, valor: g.entra ? reais(d.totais[g.k]) : `− ${reais(d.totais[g.k])}` }));
+    if (foco === "entradas") itens.push({ rotulo: `Entradas previstas (${qtd(n)})`, valor: reais(d.entradas), forte: true });
+    else if (foco === "saidas") itens.push({ rotulo: `Saídas previstas (${qtd(n)})`, valor: reais(d.saidas), forte: true });
+    else if (d.saldoInformado)
+      itens.push({ rotulo: de === d.hoje ? "Saldo em conta hoje (informado)" : "Saldo no começo", valor: reais(d.saldoAntes) }, { rotulo: "Saldo no fim", valor: reais(d.saldoFim), forte: true });
+    else itens.push({ rotulo: "Entradas − saídas", valor: reais(Math.round((d.entradas - d.saidas) * 100) / 100), forte: foco === "saldo" }, ...(foco === "periodo" ? [{ rotulo: "Acumulado no fim", valor: reais(d.saldoFim), forte: true }] : []));
+    rodape = <Rodape itens={itens} />;
+  }
+  const fecharEAbrir = (id: string) => {
+    fechar();
+    abrirConta?.(id, false, "clinica");
+  };
+  return (
+    <Suspenso ancora={ancora} titulo={titulo} sub="Os mesmos lançamentos da curva e da tabela por semana. Contas vencidas e não pagas contam no dia de hoje." ajuda="financeiro.detalhe.caixa" fechar={fechar} rodape={rodape}>
+      {q.isLoading ? (
+        <div className="vazio">Carregando a lista…</div>
+      ) : q.error ? (
+        <div className="aviso erro">{(q.error as Error).message}</div>
+      ) : (
+        <>
+          {d!.semLista && <div className="aviso info">A lista de cada parcela do MedX aparece depois da próxima leitura do MedX (clique em "Atualizar agora" no fim da Visão geral e espere de 1 a 3 minutos). Até lá, aparece o total de cada dia.</div>}
+          {grupos.map((g) => (
+            <div key={g.k}>
+              <div className="rotulo-pequeno">
+                {g.nome} · {g.entra ? reais(d!.totais[g.k]) : `− ${reais(d!.totais[g.k])}`}
+              </div>
+              {!d!.grupos[g.k].length ? (
+                <div className="vazio">Nada neste período.</div>
+              ) : (
+                <div className="rolagem suspenso-tabela">
+                  <table className="tabela">
+                    <thead>
+                      <tr>
+                        <th>Dia</th>
+                        <th>{g.k === "contas" || g.k === "fixas" ? "Fornecedor" : "Paciente"}</th>
+                        <th className="num">Valor</th>
+                        {g.k === "contas" && <th />}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {d!.grupos[g.k].map((l) => (
+                        <tr key={l.id}>
+                          <td>
+                            {dataBr(l.data)}
+                            {l.vencimento && <div className="mudo texto-vermelho" style={{ fontSize: 12 }}>venceu em {dataBr(l.vencimento)}</div>}
+                          </td>
+                          <td>
+                            {l.nome}
+                            {l.descricao && <div className="mudo" style={{ fontSize: 12 }}>{l.descricao}</div>}
+                          </td>
+                          <td className="num">{reais(l.valor)}</td>
+                          {g.k === "contas" && (
+                            <td>
+                              {l.contaId && abrirConta && (
+                                <button type="button" className="link-botao" onClick={() => fecharEAbrir(l.contaId!)}>
+                                  Abrir conta
+                                </button>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          ))}
+        </>
+      )}
+    </Suspenso>
+  );
+}
+
+// ───────────── Caixa › Conciliação Mercado Pago: os movimentos de um tipo ─────────────
+
+interface Movimentos {
+  tipo: string;
+  mes: string;
+  movimentos: { id: string; data: string; descricao: string | null; referencia: string | null; meio: string | null; valor: number; situacao: string; contaId: string | null }[];
+  total: number;
+}
+const SITUACAO_MP: Record<string, string> = { conciliado: "Conciliado", divergente: "Divergente", ignorado: "Ignorado" };
+
+export function MenuMovimentos({ ancora, tipo, nome, fechar, abrirConta }: { ancora: HTMLElement; tipo: string; nome: string; fechar: () => void; abrirConta: (id: string, paga: boolean, centro?: string) => void }) {
+  const q = useQuery({ queryKey: ["fin-movimentos", tipo], queryFn: () => api<Movimentos>(`/api/financeiro/movimentos?tipo=${tipo}`) });
+  const d = q.data;
+  const rodape = d ? <Rodape itens={[{ rotulo: `Total (${d.movimentos.length} ${d.movimentos.length === 1 ? "movimento" : "movimentos"})`, valor: reais(d.total), forte: true }]} /> : null;
+  return (
+    <Suspenso ancora={ancora} titulo={`${nome} · ${nomeMesLongo(d?.mes ?? new Date().toISOString().slice(0, 7))}`} sub="Movimentos do Mercado Pago deste mês, do relatório importado. Valor com sinal de menos é saída." ajuda="financeiro.detalhe.movimentos" fechar={fechar} rodape={rodape}>
+      {q.isLoading ? (
+        <div className="vazio">Carregando a lista…</div>
+      ) : q.error ? (
+        <div className="aviso erro">{(q.error as Error).message}</div>
+      ) : !d!.movimentos.length ? (
+        <div className="vazio">Nenhum movimento deste tipo no mês.</div>
+      ) : (
+        <div className="rolagem suspenso-tabela">
+          <table className="tabela">
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Descrição</th>
+                <th className="num">Valor</th>
+                <th>Situação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d!.movimentos.map((m) => (
+                <tr key={m.id}>
+                  <td>{new Date(m.data).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td>
+                  <td>
+                    {m.descricao ?? "—"}
+                    {(m.meio || m.referencia) && <div className="mudo" style={{ fontSize: 12 }}>{[m.meio, m.referencia].filter(Boolean).join(" · ")}</div>}
+                  </td>
+                  <td className={`num ${m.valor < 0 ? "texto-vermelho" : ""}`}>{reais(m.valor)}</td>
+                  <td>
+                    <span className={`pilula ${m.situacao === "conciliado" ? "p-verde" : m.situacao === "divergente" ? "p-laranja" : "p-cinza"}`}>{SITUACAO_MP[m.situacao] ?? m.situacao}</span>
+                    {m.contaId && (
+                      <div>
+                        <button
+                          type="button"
+                          className="link-botao"
+                          onClick={() => {
+                            fechar();
+                            abrirConta(m.contaId!, true);
+                          }}
+                        >
+                          Abrir conta
+                        </button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

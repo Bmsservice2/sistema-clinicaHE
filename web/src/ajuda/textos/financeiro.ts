@@ -194,8 +194,9 @@ export const financeiro = {
     comoUsar: [
       "A barra verde é o que entrou; a azul, o que saiu.",
       "A linha dourada, com pontos brancos, é o resultado (entradas menos saídas). Abaixo da linha do zero, o mês deu prejuízo.",
-      "Passe o mouse (ou toque) num mês para ver os valores.",
-      'Clique em "Ver em tabela" para ver os números de todos os meses, com a margem.',
+      "Passe o mouse num mês para ver os valores.",
+      "Clique (ou toque) num mês para abrir o menu com a lista: as entradas e as saídas daquele mês, uma por uma. O total de cada lista é o valor da barra.",
+      'Clique em "Ver em tabela" para ver os números de todos os meses, com a margem. Clique numa linha da tabela para abrir o mesmo menu.',
     ],
     dica: "O mês atual aparece mais claro porque ainda não terminou.",
   },
@@ -206,6 +207,7 @@ export const financeiro = {
       "A linha é o saldo previsto. A faixa vermelha, abaixo do zero, é quando falta dinheiro.",
       "O ponto marcado é o dia de menor saldo.",
       "Passe o mouse pela linha para ver as entradas, as saídas e o saldo de cada dia.",
+      "Clique (ou toque) num dia para abrir o menu com a lista do que entra e do que sai nele. Os totais são os mesmos da linha.",
       "Para a linha partir do valor certo, informe o saldo em conta na aba Caixa.",
     ],
     dica: "Se a linha entra no vermelho, antecipe recebimentos ou combine novo prazo com fornecedores antes do dia.",
@@ -229,6 +231,7 @@ export const financeiro = {
       "Por onde entrou: a conta onde o dinheiro caiu (Mercado Pago, banco, caixa).",
       "Profissional: quanto cada profissional faturou nos últimos 90 dias.",
       "Procedimento: os procedimentos que mais faturaram nos últimos 30 dias.",
+      'Clique numa barra para abrir o menu com a lista das entradas que formam o valor. A barra "Outros" mostra as que não couberam no gráfico.',
     ],
     dica: "Os números vêm do MedX: se algo estiver faltando aqui, confira se foi lançado lá.",
   },
@@ -269,7 +272,8 @@ export const financeiro = {
     paraQue: "Separa o valor vencido pelo tempo de atraso.",
     comoUsar: [
       "Cada barra é uma faixa de atraso, com o valor e quantos pacientes estão nela.",
-      "Clique numa faixa: a lista Quem deve passa a mostrar só os pacientes com esse atraso.",
+      "Clique numa faixa para abrir o menu com a lista das parcelas vencidas há esse tempo (pela data de cada parcela). O total é o valor da faixa.",
+      "Para ver os pacientes pela parcela mais antiga, use o filtro Atraso em Quem deve.",
       "Priorize a cobrança das faixas mais antigas.",
     ],
   },
@@ -497,6 +501,8 @@ export const financeiro = {
       "Cada barrinha é um dia: quanto mais alta, mais dinheiro vence nele.",
       "A cor escura é da clínica e a dourada é da sócia.",
       "Embaixo aparecem os primeiros dias com vencimento e o total de cada um.",
+      "Clique numa barra ou num dia da lista para abrir o menu com as contas que vencem nele. Clique numa conta para abri-la.",
+      'No menu, clique em "Ver na lista" para a lista de contas mostrar só as daquele dia.',
     ],
     dica: "Passe o mouse em cima de uma barra para ver a data e os valores.",
   },
@@ -508,6 +514,7 @@ export const financeiro = {
       "Importe o relatório do Mercado Pago (ou espere a importação automática).",
       "O painel liga cada movimento ao sinal de consulta ou à conta paga do mesmo valor.",
       'O que não bateu aparece em "Divergências para conferir".',
+      "Clique num tipo (Pix recebidos, Point, Contas pagas…) para abrir o menu com a lista dos movimentos dele neste mês: data, descrição, valor e situação.",
     ],
     dica: "Quando uma saída bate com uma conta aberta (mesmo valor e data perto do vencimento), a conta é dada como paga sozinha.",
   },
@@ -600,6 +607,7 @@ export const financeiro = {
       "paga: a deste mês já foi paga.",
       "entra perto de…: ainda vai entrar, alguns dias antes do vencimento.",
       "pausada: não está sendo gerada.",
+      'Clique em "na fila" ou "paga" para ir até a conta deste mês em Contas a pagar.',
     ],
   },
   "financeiro.fixas.acoes": {
@@ -640,13 +648,14 @@ export const financeiro = {
       "Quanto deve entrar nos próximos 30 dias: o que o MedX tem para receber (parcelas e faturas em aberto) mais as consultas já agendadas, descontado o sinal já pago.",
     comoUsar: [
       "É uma estimativa. Paciente que falta ou desmarca diminui esse valor.",
+      "Clique no quadrado para abrir o menu com a lista: cada parcela a receber no MedX e cada consulta agendada.",
     ],
   },
   "financeiro.previsao.saidas": {
     titulo: "Saídas previstas em 30 dias",
     paraQue:
       "Quanto deve sair nos próximos 30 dias: as contas a pagar da clínica em aberto e as contas fixas que ainda vão entrar.",
-    comoUsar: ["Contas já vencidas e não pagas contam como saída de hoje."],
+    comoUsar: ["Contas já vencidas e não pagas contam como saída de hoje.", "Clique no quadrado para abrir o menu com a lista das contas a pagar e das contas fixas. Clique em \"Abrir conta\" para ir até a conta."],
   },
   "financeiro.previsao.saldoFuturo": {
     titulo: "Saldo previsto",
@@ -654,6 +663,7 @@ export const financeiro = {
       "Quanto a clínica deve ter em conta no fim do período, somando as entradas e tirando as saídas do saldo de hoje.",
     comoUsar: [
       "Se o saldo de hoje não foi informado, aparece só o resultado do período (entradas menos saídas).",
+      "Clique no quadrado para abrir o menu com tudo o que entra e sai no período e a conta do saldo no rodapé.",
     ],
   },
   "financeiro.previsao.menor": {
@@ -662,6 +672,7 @@ export const financeiro = {
       "O dia, nos próximos 60 dias, em que o dinheiro em conta deve ficar mais baixo, e quanto.",
     comoUsar: [
       "Se estiver negativo (fica destacado), planeje antes dessa data: antecipe recebimentos ou adie pagamentos.",
+      "Clique no quadrado para abrir o menu da semana desse dia, com o que entra e o que sai.",
     ],
   },
   "financeiro.previsao.tabela": {
@@ -672,6 +683,7 @@ export const financeiro = {
       "A receber no MedX e Consultas agendadas: o que deve entrar.",
       "Contas a pagar e Contas fixas: o que deve sair (com sinal de menos).",
       "Última coluna: como fica o saldo no fim da semana. Em vermelho, negativo.",
+      "Clique numa semana para abrir o menu com a lista: contas a pagar, contas fixas, consultas agendadas e o que há a receber no MedX. Os totais são os da linha.",
     ],
   },
 
@@ -865,6 +877,56 @@ export const financeiro = {
       "Cada linha é uma conta: fornecedor, descrição ou nota fiscal, vencimento, data do pagamento, valor e situação.",
       "Clique em \"Abrir conta\" para ir até a conta em Contas a pagar.",
       "O total no rodapé é o mesmo valor da tabela.",
+    ],
+  },
+  "financeiro.detalhe.mes": {
+    titulo: "Entradas e saídas do mês",
+    paraQue: "Menu que abre ao clicar num mês do gráfico \"Entradas × saídas, mês a mês\": mostra o que formou as barras daquele mês.",
+    comoUsar: [
+      "Em cima, a lista das entradas. Embaixo, a lista das saídas (MedX e contas pagas aqui no painel).",
+      "No rodapé: o total das entradas e das saídas é o valor de cada barra; entradas menos saídas é o resultado (a linha do gráfico).",
+      "Nas contas do Painel, clique em \"abrir conta\" para ver a conta em Contas a pagar.",
+    ],
+    dica: "O mês atual ainda não terminou: a lista mostra o que já aconteceu até agora.",
+  },
+  "financeiro.detalhe.origem": {
+    titulo: "Entradas da barra",
+    paraQue: "Menu que abre ao clicar numa barra de \"De onde veio o dinheiro\": mostra as entradas que formam o valor.",
+    comoUsar: [
+      "Tipo de receita e Por onde entrou: cada pagamento (ou fatura) dos 3 últimos meses e do mês atual.",
+      "Profissional: cada fatura dos últimos 90 dias. Procedimento: cada item vendido nas faturas dos últimos 30 dias.",
+      "O total no rodapé é o mesmo valor da barra.",
+    ],
+    dica: "Se aparecer o aviso da próxima leitura do MedX, clique em \"Atualizar agora\" no fim da tela e espere de 1 a 3 minutos.",
+  },
+  "financeiro.detalhe.caixa": {
+    titulo: "O que entra e o que sai",
+    paraQue: "Menu da previsão de caixa: mostra, para o dia, a semana ou o período clicado, cada valor que deve entrar e sair.",
+    comoUsar: [
+      "A receber no MedX: as parcelas em aberto de cada dia. Consultas agendadas: o valor da consulta menos o sinal já pago.",
+      "Contas a pagar: as contas da clínica em aberto (as vencidas contam hoje). Clique em \"Abrir conta\" para ir até a conta.",
+      "Contas fixas: as dos meses que ainda não entraram em Contas a pagar.",
+      "No rodapé, o total de cada grupo é o da tabela, e o saldo no fim é o da linha.",
+    ],
+    dica: "Quando a lista de parcelas do MedX ainda não bate com o MedX de agora, aparece o total do dia, somado pelo MedX.",
+  },
+  "financeiro.detalhe.contasDia": {
+    titulo: "Contas do dia",
+    paraQue: "Mostra as contas ainda não pagas que vencem no dia clicado em \"Próximos 30 dias\", da clínica e da sócia.",
+    comoUsar: [
+      "Clique numa conta para abri-la.",
+      'Clique em "Ver na lista" para a lista de contas mostrar só as desse dia. Clique em "Limpar" para voltar a ver todas.',
+      "O total no rodapé é o mesmo valor do dia no calendário.",
+    ],
+  },
+  "financeiro.detalhe.movimentos": {
+    titulo: "Movimentos do Mercado Pago",
+    paraQue: "Mostra os movimentos deste mês do tipo clicado na Conciliação (Pix recebidos, Point, Contas pagas…).",
+    comoUsar: [
+      "Cada linha é um movimento do relatório do Mercado Pago: data, descrição, valor e situação.",
+      "Conciliado: já foi ligado ao painel. Divergente: ainda não bateu com nada. Ignorado: alguém marcou para não conferir.",
+      "Quando o movimento pagou uma conta, clique em \"Abrir conta\" para ir até ela.",
+      "O total no rodapé é o mesmo valor da linha da Conciliação.",
     ],
   },
   "financeiro.contas.filtroCartao": {

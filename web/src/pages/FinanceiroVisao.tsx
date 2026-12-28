@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
-import { clicavel, MenuDetalhe, useMenu, type PedidoDetalhe } from "./FinanceiroDetalhe";
+import { clicavel, MenuCaixa, MenuDetalhe, useMenu, type PedidoDetalhe } from "./FinanceiroDetalhe";
 
 /** Visão geral do Financeiro (para o dono da clínica) e a aba "A receber". */
 
@@ -118,8 +118,9 @@ function Rodape({ medx, children }: { medx: InfoMedx | null; children?: ReactNod
 /** Leva para outra aba do Financeiro e rola até um bloco (id do elemento). */
 export type IrPara = (secao: string, ancora?: string) => void;
 
-export function VisaoGeral({ centro, irPara, abrirConta }: { centro: Centro; irPara: IrPara; abrirConta: (id: string, paga: boolean) => void }) {
+export function VisaoGeral({ centro, irPara, abrirConta }: { centro: Centro; irPara: IrPara; abrirConta: (id: string, paga: boolean, centro?: string) => void }) {
   const menu = useMenu<PedidoDetalhe>();
+  const menuCaixa = useMenu<string>();
   const q = useQuery({ queryKey: ["fin-visao", centro], queryFn: () => api<Visao>(`/api/financeiro/visao?centro=${centro}`), refetchInterval: 5 * 60_000 });
   const p = useQuery({ queryKey: ["fin-previsao"], queryFn: () => api<Previsao>("/api/financeiro/previsao") });
   if (q.isLoading) return <div className="cartao"><div className="vazio">Montando a visão geral…</div></div>;
@@ -131,6 +132,9 @@ export function VisaoGeral({ centro, irPara, abrirConta }: { centro: Centro; irP
   return (
     <>
       {menu.aberto && <MenuDetalhe pedido={menu.aberto.item} ancora={menu.aberto.ancora} centro={centro} fechar={menu.fechar} abrirConta={abrirConta} />}
+      {menuCaixa.aberto && (
+        <MenuCaixa ancora={menuCaixa.aberto.ancora} de={menuCaixa.aberto.item} ate={menuCaixa.aberto.item} titulo={`O que entra e sai em ${dataBr(menuCaixa.aberto.item)}`} foco="periodo" fechar={menuCaixa.fechar} abrirConta={abrirConta} />
+      )}
       {!v.medx && centro !== "socia" && (
         <div className="aviso info" style={{ marginBottom: 12 }}>
           As entradas vêm do MedX e ainda não foram lidas. Clique em "Atualizar agora" no fim da tela (leva de 1 a 3 minutos). Até lá, só as contas pagas aqui no painel aparecem nas saídas.
@@ -178,7 +182,7 @@ export function VisaoGeral({ centro, irPara, abrirConta }: { centro: Centro; irP
         <h2>
           Entradas × saídas, mês a mês <Ajuda id="financeiro.visao.meses" />
         </h2>
-        <GraficoMeses dados={v.mesAMes} ateDia={b.periodo.ateDia} />
+        <GraficoMeses dados={v.mesAMes} ateDia={b.periodo.ateDia} abrir={(el, d) => menu.abrir(el, { tipo: "mes", mes: d.mes, parcial: d.parcial, ateDia: b.periodo.ateDia })} />
       </div>
 
       <div className="cartao" style={{ marginBottom: 16 }}>
@@ -186,7 +190,7 @@ export function VisaoGeral({ centro, irPara, abrirConta }: { centro: Centro; irP
           Caixa nos próximos 60 dias <Ajuda id="financeiro.visao.caixa" />
         </h2>
         {centro !== "clinica" && <div className="mudo" style={{ fontSize: 13, marginBottom: 6 }}>A curva é sempre da conta da clínica.</div>}
-        {p.isLoading ? <div className="vazio">Calculando…</div> : p.data ? <CurvaCaixa p={p.data} /> : <div className="vazio">Previsão indisponível agora.</div>}
+        {p.isLoading ? <div className="vazio">Calculando…</div> : p.data ? <CurvaCaixa p={p.data} abrir={(el, dia) => menuCaixa.abrir(el, dia)} /> : <div className="vazio">Previsão indisponível agora.</div>}
       </div>
 
       <div className="grade g-2" style={{ marginBottom: 16 }}>
@@ -206,7 +210,7 @@ export function VisaoGeral({ centro, irPara, abrirConta }: { centro: Centro; irP
           {!v.origem ? (
             <div className="vazio">{centro === "socia" ? "A sócia não tem entradas de pacientes." : "Aparece depois da primeira leitura do MedX."}</div>
           ) : (
-            <Origem o={v.origem} periodos={v.medx?.periodos} />
+            <Origem o={v.origem} periodos={v.medx?.periodos} abrir={(el, grupo, nome, rotulo) => menu.abrir(el, { tipo: "origem", grupo, chave: `${grupo}|${nome}`, nome: rotulo })} />
           )}
         </div>
       </div>
@@ -267,8 +271,10 @@ function Legenda({ itens }: { itens: { cor: string; nome: string; linha?: boolea
   );
 }
 
-function GraficoMeses({ dados, ateDia }: { dados: Visao["mesAMes"]; ateDia: number }) {
+function GraficoMeses({ dados, ateDia, abrir }: { dados: Visao["mesAMes"]; ateDia: number; abrir: (el: HTMLElement, d: Visao["mesAMes"][number]) => void }) {
   const [foco, setFoco] = useState<number | null>(null);
+  // A dica aparece só ao passar o mouse; clicar (ou tocar, no tablet) abre o menu com a lista do mês.
+  const [dica, setDica] = useState(false);
   const [tabela, setTabela] = useState(false);
   const L = 960;
   const A = 300;
@@ -324,11 +330,30 @@ function GraficoMeses({ dados, ateDia }: { dados: Visao["mesAMes"]; ateDia: numb
           {dados.map((d, i) => (
             <circle key={d.mes} cx={cx(i)} cy={y(d.resultado)} r={foco === i ? 5.5 : 4} fill={COR.resultado} stroke="#fffdf9" strokeWidth={2} />
           ))}
-          {dados.map((d, i) => (
-            <rect key={d.mes} x={m.e + passo * i} y={0} width={passo} height={A} fill="transparent" onMouseEnter={() => setFoco(i)} onClick={() => setFoco(i)} />
-          ))}
         </svg>
-        {foco != null && (
+        <div className="grafico-alvos">
+          {dados.map((d, i) => (
+            <button
+              key={d.mes}
+              type="button"
+              className="grafico-alvo"
+              data-clicavel=""
+              aria-haspopup="dialog"
+              aria-label={`Ver as entradas e saídas de ${nomeMes(d.mes)} de ${d.mes.slice(0, 4)}`}
+              style={{ left: `${((m.e + passo * i) / L) * 100}%`, width: `${(passo / L) * 100}%` }}
+              onMouseEnter={() => {
+                setFoco(i);
+                setDica(true);
+              }}
+              onClick={(e) => {
+                setFoco(i);
+                setDica(false);
+                abrir(e.currentTarget, d);
+              }}
+            />
+          ))}
+        </div>
+        {foco != null && dica && (
           <Dica x={cx(foco)} y={20} largura={L}>
             <b>
               {nomeMes(dados[foco]!.mes)} {dados[foco]!.mes.slice(0, 4)}
@@ -341,7 +366,7 @@ function GraficoMeses({ dados, ateDia }: { dados: Visao["mesAMes"]; ateDia: numb
         )}
       </div>
       <div className="mudo" style={{ fontSize: 12, display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-        <span>* mês atual, até o dia {ateDia} (barras mais claras). Passe o mouse (ou toque) num mês para ver os valores.</span>
+        <span>* mês atual, até o dia {ateDia} (barras mais claras). Passe o mouse num mês para ver os valores; clique (ou toque) para abrir a lista do mês.</span>
         <button className="link-botao" onClick={() => setTabela(!tabela)}>{tabela ? "Esconder tabela" : "Ver em tabela"}</button>
       </div>
       {tabela && (
@@ -352,7 +377,7 @@ function GraficoMeses({ dados, ateDia }: { dados: Visao["mesAMes"]; ateDia: numb
             </thead>
             <tbody>
               {dados.map((d) => (
-                <tr key={d.mes}>
+                <tr key={d.mes} {...clicavel((el) => abrir(el, d), `Ver as entradas e saídas de ${nomeMes(d.mes)}`)}>
                   <td>{d.rotulo}{d.parcial ? ` (até o dia ${ateDia})` : ""}</td>
                   <td className="num">{reais(d.entradas)}</td>
                   <td className="num">{reais(d.saidas)}</td>
@@ -368,8 +393,9 @@ function GraficoMeses({ dados, ateDia }: { dados: Visao["mesAMes"]; ateDia: numb
   );
 }
 
-function CurvaCaixa({ p }: { p: Previsao }) {
+function CurvaCaixa({ p, abrir }: { p: Previsao; abrir: (el: HTMLElement, dia: string) => void }) {
   const [foco, setFoco] = useState<number | null>(null);
+  const [dica, setDica] = useState(false);
   const L = 960;
   const A = 240;
   const m = { e: 64, d: 12, t: 14, b: 30 };
@@ -428,20 +454,33 @@ function CurvaCaixa({ p }: { p: Previsao }) {
               <circle cx={x(foco)} cy={y(s[foco]!.saldo)} r={5} fill={COR.entradas} stroke="#fffdf9" strokeWidth={2} />
             </g>
           )}
-          <rect
-            x={m.e}
-            y={0}
-            width={L - m.e - m.d}
-            height={A}
-            fill="transparent"
-            onMouseMove={(e) => {
-              const r = (e.currentTarget.ownerSVGElement ?? e.currentTarget).getBoundingClientRect();
-              const px = ((e.clientX - r.left) / r.width) * L;
-              setFoco(Math.max(0, Math.min(s.length - 1, Math.round(((px - m.e) / (L - m.e - m.d)) * (s.length - 1)))));
-            }}
-          />
         </svg>
-        {foco != null && (
+        <div className="grafico-alvos">
+          {s.map((d, i) => {
+            const passo = (L - m.e - m.d) / Math.max(s.length - 1, 1);
+            return (
+              <button
+                key={d.dia}
+                type="button"
+                className="grafico-alvo"
+                data-clicavel=""
+                aria-haspopup="dialog"
+                aria-label={`Ver o que entra e sai em ${dataBr(d.dia)}`}
+                style={{ left: `${((x(i) - passo / 2) / L) * 100}%`, width: `${(passo / L) * 100}%` }}
+                onMouseEnter={() => {
+                  setFoco(i);
+                  setDica(true);
+                }}
+                onClick={(e) => {
+                  setFoco(i);
+                  setDica(false);
+                  abrir(e.currentTarget, d.dia);
+                }}
+              />
+            );
+          })}
+        </div>
+        {foco != null && dica && (
           <Dica x={x(foco)} y={20} largura={L}>
             <b>{dataBr(s[foco]!.dia)}</b>
             <div>Entradas <b>{reais(s[foco]!.entradas)}</b></div>
@@ -450,7 +489,7 @@ function CurvaCaixa({ p }: { p: Previsao }) {
           </Dica>
         )}
       </div>
-      <div className="mudo" style={{ fontSize: 12 }}>A tabela por semana e o saldo em conta ficam na aba Caixa.</div>
+      <div className="mudo" style={{ fontSize: 12 }}>Clique (ou toque) num dia para ver o que entra e o que sai nele. A tabela por semana e o saldo em conta ficam na aba Caixa.</div>
     </>
   );
 }
@@ -487,21 +526,32 @@ function Categorias({ itens, abrir }: { itens: Visao["categorias"]; abrir: (el: 
   );
 }
 
-function ListaBarras({ itens, max = 8, extra }: { itens: { nome: string; total: number }[]; max?: number; extra?: (i: { nome: string; total: number }) => string }) {
+function ListaBarras({
+  itens,
+  max = 8,
+  extra,
+  abrir,
+}: {
+  itens: { nome: string; total: number }[];
+  max?: number;
+  extra?: (i: { nome: string; total: number }) => string;
+  /** Clicar na barra abre o menu com a lista; a barra "Outros" passa "*outros*" no nome. */
+  abrir?: (el: HTMLElement, nome: string, rotulo: string) => void;
+}) {
   if (!itens.length) return <div className="mudo" style={{ fontSize: 13 }}>Sem dados no período.</div>;
   const mostrar = itens.slice(0, max);
   const resto = itens.slice(max).reduce((s, i) => s + i.total, 0);
-  const lista = resto > 0 ? [...mostrar, { nome: `Outros (${itens.length - max})`, total: resto }] : mostrar;
+  const lista: { nome: string; total: number; outros?: boolean }[] = resto > 0 ? [...mostrar, { nome: `Outros (${itens.length - max})`, total: resto, outros: true }] : mostrar;
   const topo = Math.max(...lista.map((i) => i.total), 1);
   const soma = itens.reduce((s, i) => s + i.total, 0);
   return (
     <div className="barras-h compacta">
       {lista.map((i) => (
-        <div key={i.nome} className="barra-h">
+        <div key={i.nome} className="barra-h" {...(abrir ? clicavel((el) => abrir(el, i.outros ? "*outros*" : i.nome, i.nome), `Ver as entradas de ${i.nome}`) : {})}>
           <div className="barra-h-topo">
             <span>{i.nome}</span>
             <b>
-              {reais(i.total)} <span className="mudo" style={{ fontWeight: 400 }}>· {pct((i.total / (soma || 1)) * 100, 0)}{extra ? ` · ${extra(i)}` : ""}</span>
+              {reais(i.total)} <span className="mudo" style={{ fontWeight: 400 }}>· {pct((i.total / (soma || 1)) * 100, 0)}{extra && extra(i) ? ` · ${extra(i)}` : ""}</span>
             </b>
           </div>
           <div className="barra-h-trilho">
@@ -513,7 +563,8 @@ function ListaBarras({ itens, max = 8, extra }: { itens: { nome: string; total: 
   );
 }
 
-function Origem({ o, periodos }: { o: NonNullable<Visao["origem"]>; periodos?: InfoMedx["periodos"] }) {
+type GrupoOrigem = "tipo" | "conta" | "profissional" | "procedimento";
+function Origem({ o, periodos, abrir }: { o: NonNullable<Visao["origem"]>; periodos?: InfoMedx["periodos"]; abrir: (el: HTMLElement, grupo: GrupoOrigem, nome: string, rotulo: string) => void }) {
   const [aba, setAba] = useState<"tipo" | "conta" | "profissional" | "procedimento">("tipo");
   const abas = [
     ["tipo", "Tipo de receita"],
@@ -533,20 +584,20 @@ function Origem({ o, periodos }: { o: NonNullable<Visao["origem"]>; periodos?: I
       {aba === "tipo" && (
         <>
           <div className="mudo" style={{ fontSize: 12, marginBottom: 6 }}>Recebido nos 3 últimos meses e no mês atual, pelo tipo lançado no MedX.</div>
-          <ListaBarras itens={o.porTipo} />
+          <ListaBarras itens={o.porTipo} abrir={(el, n, r) => abrir(el, "tipo", n, r)} />
         </>
       )}
       {aba === "conta" && (
         <>
           <div className="mudo" style={{ fontSize: 12, marginBottom: 6 }}>Em que conta o dinheiro entrou (Mercado Pago, banco, caixa…), nos 3 últimos meses e no mês atual. A API do MedX não informa a forma de pagamento (Pix, cartão, dinheiro); a conta de entrada é o mais próximo disso.</div>
-          <ListaBarras itens={o.porConta} />
+          <ListaBarras itens={o.porConta} abrir={(el, n, r) => abrir(el, "conta", n, r)} />
         </>
       )}
       {aba === "profissional" &&
         (o.porProfissional ? (
           <>
             <div className="mudo" style={{ fontSize: 12, marginBottom: 6 }}>Valor das {periodos?.profissionais ?? "faturas recentes"}, por profissional.</div>
-            <ListaBarras itens={o.porProfissional} extra={(i) => `${(i as unknown as { faturas: number }).faturas} fatura(s)`} />
+            <ListaBarras itens={o.porProfissional} extra={(i) => { const f = (i as unknown as { faturas?: number }).faturas; return f == null ? "" : `${f} fatura(s)`; }} abrir={(el, n, r) => abrir(el, "profissional", n, r)} />
           </>
         ) : (
           <div className="mudo">As faturas do MedX não foram lidas.</div>
@@ -555,7 +606,7 @@ function Origem({ o, periodos }: { o: NonNullable<Visao["origem"]>; periodos?: I
         (o.porProcedimento ? (
           <>
             <div className="mudo" style={{ fontSize: 12, marginBottom: 6 }}>Os que mais faturaram nos {periodos?.procedimentos ?? "itens das faturas recentes"}.</div>
-            <ListaBarras itens={o.porProcedimento} max={10} extra={(i) => `${(i as unknown as { quantidade: number }).quantidade} vendido(s)`} />
+            <ListaBarras itens={o.porProcedimento} max={10} extra={(i) => `${(i as unknown as { quantidade: number }).quantidade} vendido(s)`} abrir={(el, n, r) => abrir(el, "procedimento", n, r)} />
           </>
         ) : (
           <div className="mudo">As faturas do MedX não foram lidas.</div>
@@ -728,13 +779,9 @@ export function AReceber() {
                     className={`barra-h ${faixa === FAIXAS_ATRASO[i + 1]?.[0] ? "ativa" : ""}`}
                     key={f.faixa}
                     {...clicavel(
-                      () => {
-                        setFaixa(FAIXAS_ATRASO[i + 1]?.[0] ?? "todas");
-                        irParaQuemDeve();
-                      },
-                      `Ver em Quem deve os pacientes com atraso de ${f.faixa}`,
-                      faixa === FAIXAS_ATRASO[i + 1]?.[0],
-                      false,
+                      // Abre o menu com as parcelas da faixa (pela idade de cada parcela): o total é o valor da barra.
+                      (el) => menu.abrir(el, { tipo: "parcelas", chave: `faixa${i + 1}` as "faixa1", faixa: f.faixa }),
+                      `Ver as parcelas vencidas há ${f.faixa}`,
                     )}
                   >
                     <div className="barra-h-topo">

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
-import { clicavel, MenuContasCategoria, useMenu } from "./FinanceiroDetalhe";
+import { clicavel, MenuCaixa, MenuContasCategoria, useMenu, type FocoCaixa } from "./FinanceiroDetalhe";
 
 /** Categorias das despesas (as mesmas chaves do servidor: services/categorias.ts). */
 export const CATEGORIAS: Record<string, string> = {
@@ -61,7 +61,7 @@ interface Gastos {
 }
 
 type Coluna = "pago" | "aberto" | "socia" | null;
-export function GastosPorCategoria({ abrirConta }: { abrirConta: (id: string, paga: boolean) => void }) {
+export function GastosPorCategoria({ abrirConta }: { abrirConta: (id: string, paga: boolean, centro?: string) => void }) {
   const [mes, setMes] = useState(mesesRecentes(1)[0]!);
   const menu = useMenu<{ categoria: string | null; nome: string | null; coluna: Coluna }>();
   // Cada número da tabela abre, logo abaixo dele, o menu com a lista das contas que o compõem.
@@ -197,7 +197,7 @@ function FormularioFixa({ inicial, salvar, cancelar }: { inicial: FormFixa; salv
   );
 }
 
-export function ContasFixas({ pode, recarregarContas }: { pode: (p: string) => boolean; recarregarContas: () => void }) {
+export function ContasFixas({ pode, recarregarContas, abrirConta }: { pode: (p: string) => boolean; recarregarContas: () => void; abrirConta: (id: string, paga: boolean, centro?: string) => void }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["fin-fixas"], queryFn: () => api<{ antecedencia: number; totalMensal: number; fixas: Fixa[] }>("/api/financeiro/fixas") });
   const [editando, setEditando] = useState<string | "nova" | null>(null);
@@ -287,7 +287,13 @@ export function ContasFixas({ pode, recarregarContas }: { pode: (p: string) => b
                       {!x.ativa ? (
                         <span className="pilula p-cinza">pausada</span>
                       ) : x.contaDoMes ? (
-                        <span className={`pilula ${x.contaDoMes.status === "paga" ? "p-verde" : "p-amarelo"}`}>{x.contaDoMes.status === "paga" ? "paga" : "na fila"}</span>
+                        // A conta deste mês já existe: clicar leva até ela em Contas a pagar.
+                        <span
+                          className={`pilula ${x.contaDoMes.status === "paga" ? "p-verde" : "p-amarelo"}`}
+                          {...clicavel(() => abrirConta(x.contaDoMes!.id, x.contaDoMes!.status === "paga", x.centro), `Abrir a conta de ${x.fornecedor} deste mês em Contas a pagar`, false, false)}
+                        >
+                          {x.contaDoMes.status === "paga" ? "paga" : "na fila"} ›
+                        </span>
                       ) : (
                         <span className="mudo" style={{ fontSize: 12 }}>entra perto de {dataBr(x.vencimentoDoMes)}</span>
                       )}
@@ -356,8 +362,9 @@ interface Previsao {
   avisos: string[];
 }
 
-export function PrevisaoCaixa({ pode }: { pode: (p: string) => boolean }) {
+export function PrevisaoCaixa({ pode, abrirConta }: { pode: (p: string) => boolean; abrirConta: (id: string, paga: boolean, centro?: string) => void }) {
   const qc = useQueryClient();
+  const menu = useMenu<{ de: string; ate: string; titulo: string; foco: FocoCaixa }>();
   const q = useQuery({ queryKey: ["fin-previsao"], queryFn: () => api<Previsao>("/api/financeiro/previsao") });
   const [saldo, setSaldo] = useState("");
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro" | "info"; texto: string } | null>(null);
@@ -388,8 +395,14 @@ export function PrevisaoCaixa({ pode }: { pode: (p: string) => boolean }) {
   if (q.error) return <div className="aviso erro">{(q.error as Error).message}</div>;
   if (!d) return null;
   const negativo = d.saldoAtual && d.menorSaldo.saldo < 0;
+  const ultimo = d.serie[d.serie.length - 1]?.dia ?? d.hoje;
+  const dia30 = d.serie[Math.min(29, d.serie.length - 1)]?.dia ?? d.hoje;
+  // O menor saldo abre a semana da tabela em que ele cai (o dia fica dentro dela).
+  const semanaDoMenor = semanas.find((s) => d.menorSaldo.dia >= s.de && d.menorSaldo.dia <= s.ate);
+  const abrir = (el: HTMLElement, de: string, ate: string, titulo: string, foco: FocoCaixa) => menu.abrir(el, { de, ate, titulo, foco });
   return (
     <div className="cartao">
+      {menu.aberto && <MenuCaixa ancora={menu.aberto.ancora} {...menu.aberto.item} fechar={menu.fechar} abrirConta={abrirConta} />}
       <h2>Previsão de caixa · próximos 60 dias <Ajuda id="financeiro.previsao" /></h2>
       <div className="linha-instrucao" style={{ marginBottom: 10, flexWrap: "wrap" }}>
         <label htmlFor="saldo-atual" style={{ fontWeight: 600 }}>Saldo em conta hoje (R$) <Ajuda id="financeiro.previsao.saldo" /></label>
@@ -402,23 +415,32 @@ export function PrevisaoCaixa({ pode }: { pode: (p: string) => boolean }) {
         <span className="mudo" style={{ fontSize: 12 }}>{d.saldoAtual ? `informado para ${dataBr(d.saldoAtual.data)}` : "ainda não informado"}</span>
       </div>
       <div className="kpis kpis-dinheiro">
-        <div className="kpi">
+        <div className="kpi" {...clicavel((el) => abrir(el, d.hoje, dia30, "Entradas previstas em 30 dias", "entradas"), "Ver as entradas previstas em 30 dias")}>
           <Valor texto={reais(d.em30.entradas)} />
           <span>entradas previstas em 30 dias <Ajuda id="financeiro.previsao.entradas" /></span>
         </div>
-        <div className="kpi">
+        <div className="kpi" {...clicavel((el) => abrir(el, d.hoje, dia30, "Saídas previstas em 30 dias", "saidas"), "Ver as saídas previstas em 30 dias")}>
           <Valor texto={reais(d.em30.saidas)} />
           <span>saídas previstas em 30 dias <Ajuda id="financeiro.previsao.saidas" /></span>
         </div>
-        <div className="kpi">
+        <div className="kpi" {...clicavel((el) => abrir(el, d.hoje, dia30, d.saldoAtual ? "Saldo previsto em 30 dias" : "Resultado dos 30 dias", "saldo"), "Ver o que entra e sai em 30 dias")}>
           <Valor texto={d.saldoAtual ? reais(d.em30.saldoFinal) : reais(d.em30.entradas - d.em30.saidas)} />
           <span>{d.saldoAtual ? "saldo previsto em 30 dias" : "resultado dos 30 dias"} <Ajuda id="financeiro.previsao.saldoFuturo" /></span>
         </div>
-        <div className="kpi">
+        <div className="kpi" {...clicavel((el) => abrir(el, d.hoje, ultimo, d.saldoAtual ? "Saldo previsto em 60 dias" : "Resultado dos 60 dias", "saldo"), "Ver o que entra e sai em 60 dias")}>
           <Valor texto={d.saldoAtual ? reais(d.em60.saldoFinal) : reais(d.em60.entradas - d.em60.saidas)} />
           <span>{d.saldoAtual ? "saldo previsto em 60 dias" : "resultado dos 60 dias"} <Ajuda id="financeiro.previsao.saldoFuturo" /></span>
         </div>
-        <div className={`kpi ${negativo ? "destaque" : ""}`}>
+        <div
+          className={`kpi ${negativo ? "destaque" : ""}`}
+          {...clicavel(
+            (el) =>
+              semanaDoMenor
+                ? abrir(el, semanaDoMenor.de, semanaDoMenor.ate, `Semana de ${dataBr(semanaDoMenor.de).slice(0, 5)} a ${dataBr(semanaDoMenor.ate).slice(0, 5)} (menor saldo em ${dataBr(d.menorSaldo.dia).slice(0, 5)})`, "periodo")
+                : abrir(el, d.menorSaldo.dia, d.menorSaldo.dia, `O que entra e sai em ${dataBr(d.menorSaldo.dia)}`, "periodo"),
+            "Ver a semana do menor saldo",
+          )}
+        >
           <Valor texto={d.saldoAtual ? reais(d.menorSaldo.saldo) : "—"} />
           <span>menor saldo · {dataBr(d.menorSaldo.dia)} <Ajuda id="financeiro.previsao.menor" /></span>
         </div>
@@ -438,7 +460,7 @@ export function PrevisaoCaixa({ pode }: { pode: (p: string) => boolean }) {
           </thead>
           <tbody>
             {semanas.map((s) => (
-              <tr key={s.de}>
+              <tr key={s.de} {...clicavel((el) => abrir(el, s.de, s.ate, `Semana de ${dataBr(s.de).slice(0, 5)} a ${dataBr(s.ate).slice(0, 5)}`, "periodo"), `Ver o que entra e sai na semana de ${dataBr(s.de).slice(0, 5)}`)}>
                 <td>
                   {dataBr(s.de).slice(0, 5)} a {dataBr(s.ate).slice(0, 5)}
                 </td>

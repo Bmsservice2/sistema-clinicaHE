@@ -82,6 +82,12 @@ export interface FotoMedx {
   entradasLista?: EntradaItem[];
   despesasLista?: DespesaItem[];
   parcelasAbertas?: ParcelaItem[];
+  /**
+   * Listas por trás de "De onde veio o dinheiro" › Profissional (faturas dos 90 dias) e › Procedimento (itens das
+   * faturas dos 30 dias). Fotos antigas não têm: a tela avisa que a lista aparece depois da próxima leitura.
+   */
+  faturasLista?: FaturaItem[];
+  itensLista?: ItemVendido[];
   /** Janelas usadas na leitura (para o "como foi calculado"). */
   periodos: { receitas: string; aReceber: string; profissionais: string; procedimentos: string };
   avisos: string[];
@@ -110,7 +116,26 @@ export interface DespesaItem {
   conta: string;
   valor: number;
 }
-/** Uma parcela a receber em aberto (vencida ou vencendo nos próximos 30 dias). */
+/** Uma fatura (não cancelada) dos últimos 90 dias, para a lista por profissional. */
+export interface FaturaItem {
+  id: number;
+  dia: string;
+  paciente: string;
+  profissional: string;
+  valor: number;
+  situacao: string;
+}
+/** Um item vendido (procedimento) de uma fatura dos últimos 30 dias, para a lista por procedimento. */
+export interface ItemVendido {
+  id: number;
+  faturaId: number;
+  dia: string;
+  paciente: string;
+  procedimento: string;
+  quantidade: number;
+  valor: number;
+}
+/** Uma parcela a receber em aberto (vencida ou vencendo nos próximos 60 dias: o cartão usa só os 30 primeiros). */
 export interface ParcelaItem {
   id: number;
   /** A mesma chave do devedor (p<id do paciente> ou l<id do lançamento>). */
@@ -211,6 +236,8 @@ export function agregarAReceber(lancs: Lancamento[], hoje: string) {
   const parcelas: ParcelaItem[] = [];
   let aVencer30 = 0;
   const limite30 = somaDias(hoje, 30);
+  // A lista vai até 60 dias (a previsão de caixa mostra as parcelas de cada dia); o cartão soma só até 30.
+  const limiteLista = somaDias(hoje, 60);
   const vistos = new Set<number>();
   for (const l of lancs) {
     if (vistos.has(l.id)) continue;
@@ -221,10 +248,8 @@ export function agregarAReceber(lancs: Lancamento[], hoje: string) {
     const chave = l.paciente?.id != null ? `p${l.paciente.id}` : `l${l.id}`;
     const nome = nomeRef(l.paciente, l.descricao?.trim() || "Sem paciente");
     if (venc >= hoje) {
-      if (venc <= limite30) {
-        aVencer30 += saldo;
-        parcelas.push({ id: l.id, chave, paciente: nome, vencimento: venc, valor: r2(saldo), descricao: l.descricao?.trim() || "" });
-      }
+      if (venc <= limite30) aVencer30 += saldo;
+      if (venc <= limiteLista) parcelas.push({ id: l.id, chave, paciente: nome, vencimento: venc, valor: r2(saldo), descricao: l.descricao?.trim() || "" });
       continue;
     }
     parcelas.push({ id: l.id, chave, paciente: nome, vencimento: venc, valor: r2(saldo), descricao: l.descricao?.trim() || "" });
@@ -333,6 +358,35 @@ export function agregarItens(itens: ItemFatura[]) {
   return [...por.values()].sort((a, b) => b.total - a.total).slice(0, 15);
 }
 
+/** As faturas por trás de "Profissional" (mesma regra de agregarFaturas: canceladas ficam de fora) (pura). */
+export function listarFaturas(faturas: FaturaResumo[]): FaturaItem[] {
+  return faturas
+    .filter((f) => !/cancel/i.test(f.status ?? ""))
+    .map((f) => ({
+      id: f.id,
+      dia: f.data.slice(0, 10),
+      paciente: nomeRef(f.paciente, f.paciente?.id != null ? `Paciente ${f.paciente.id}` : "Sem paciente"),
+      profissional: nomeRef(f.profissional, "Sem profissional"),
+      valor: r2(Math.abs(f.valor ?? 0)),
+      situacao: f.status?.trim() || "—",
+    }));
+}
+
+/** Os itens por trás de "Procedimento" (mesmo nome e valor de agregarItens), com a fatura de cada um (pura). */
+export function listarItens(pares: { fatura: FaturaResumo; itens: ItemFatura[] }[]): ItemVendido[] {
+  return pares.flatMap(({ fatura: f, itens }) =>
+    itens.map((i) => ({
+      id: i.id,
+      faturaId: f.id,
+      dia: f.data.slice(0, 10),
+      paciente: nomeRef(f.paciente, f.paciente?.id != null ? `Paciente ${f.paciente.id}` : "Sem paciente"),
+      procedimento: i.procedimento?.trim() || `Procedimento ${i.procedimentoId}`,
+      quantidade: i.quantidade ?? 1,
+      valor: r2(Math.abs(i.valorTotal ?? 0)),
+    })),
+  );
+}
+
 const erroCurto = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 160);
 
 /** Rotina: lê o MedX e guarda a foto pronta (a tela abre rápido; a leitura leva 1 a 3 minutos). */
@@ -361,7 +415,7 @@ export async function atualizarFotoMedx(db: Db, medx: MedxCliente, agora = new D
 
   const inicioAberto = somaDias(hoje, -364);
   let aReceber: FotoMedx["aReceber"] = null;
-  const abertos = await ler("Contas a receber", { tipo: "receber", status: "aberto" }, "vencimentoInicio", "vencimentoFim", inicioAberto, somaDias(hoje, 30));
+  const abertos = await ler("Contas a receber", { tipo: "receber", status: "aberto" }, "vencimentoInicio", "vencimentoFim", inicioAberto, somaDias(hoje, 60));
   let parcelasAbertas: ParcelaItem[] | undefined;
   if (abertos.length || !avisos.some((a) => a.startsWith("Contas a receber"))) {
     const { parcelas, ...resto } = agregarAReceber(abertos, hoje);
@@ -374,6 +428,8 @@ export async function atualizarFotoMedx(db: Db, medx: MedxCliente, agora = new D
   // cada uma é uma leitura) e para as entradas quando o MedX não tem recebimentos baixados.
   let profissionais: FotoMedx["profissionais"] = null;
   let procedimentos: FotoMedx["procedimentos"] = null;
+  let faturasLista: FaturaItem[] | undefined;
+  let itensLista: ItemVendido[] | undefined;
   const faturas: FaturaResumo[] = [];
   let faturasOk = true;
   for (const [a, b] of janelas(ini, hoje, 89)) {
@@ -387,18 +443,21 @@ export async function atualizarFotoMedx(db: Db, medx: MedxCliente, agora = new D
   }
   if (faturas.length || faturasOk) {
     const ini90 = somaDias(hoje, -89);
-    profissionais = agregarFaturas(faturas.filter((f) => f.data.slice(0, 10) >= ini90));
+    const de90 = faturas.filter((f) => f.data.slice(0, 10) >= ini90);
+    profissionais = agregarFaturas(de90);
+    faturasLista = listarFaturas(de90);
     const ini30 = somaDias(hoje, -29);
     const recentes = faturas.filter((f) => f.data.slice(0, 10) >= ini30 && !/cancel/i.test(f.status ?? "")).slice(0, 150);
-    const itens: ItemFatura[] = [];
+    const pares: { fatura: FaturaResumo; itens: ItemFatura[] }[] = [];
     for (const f of recentes) {
       try {
-        itens.push(...(await medx.itensFatura(f.id)));
+        pares.push({ fatura: f, itens: await medx.itensFatura(f.id) });
       } catch {
         /* uma fatura sem itens legíveis não derruba as outras */
       }
     }
-    procedimentos = agregarItens(itens);
+    procedimentos = agregarItens(pares.flatMap((p) => p.itens));
+    itensLista = listarItens(pares);
   }
   // Recebimentos baixados no MedX somam menos de 20% do faturado (ou nenhum): a clínica não dá baixa lá,
   // então as entradas viram o faturado (avisado na tela). Ex. real (14/12): 14 recebimentos × 1.923 faturas.
@@ -423,9 +482,11 @@ export async function atualizarFotoMedx(db: Db, medx: MedxCliente, agora = new D
     parcelasAbertas,
     profissionais,
     procedimentos,
+    faturasLista,
+    itensLista,
     periodos: {
       receitas: `${fonteEntradas === "faturas" ? "faturas" : "pagamentos"} de ${ini.split("-").reverse().join("/")} a ${hoje.split("-").reverse().join("/")}`,
-      aReceber: `parcelas em aberto com vencimento nos últimos 12 meses e nos próximos 30 dias`,
+      aReceber: `parcelas em aberto com vencimento nos últimos 12 meses e nos próximos 60 dias`,
       profissionais: `faturas dos últimos 90 dias`,
       procedimentos: `itens das faturas dos últimos 30 dias`,
     },
@@ -536,6 +597,22 @@ const fmtMes = (m: string) => {
   return `${nomes[n - 1]}/${String(a).slice(2)}`;
 };
 
+/** "De onde veio o dinheiro" › Tipo e › Por onde entrou: os 3 meses fechados e o mês atual, do maior para o menor. */
+function tresMesesReceita(por: Record<string, Record<string, number>> | undefined, mesAtual: string) {
+  const out: Record<string, number> = {};
+  for (const m of [mesAnterior(mesAtual, 1), mesAnterior(mesAtual, 2), mesAnterior(mesAtual, 3)]) for (const [k, v] of Object.entries(por?.[m] ?? {})) somar(out, k, v);
+  for (const [k, v] of Object.entries(por?.[mesAtual] ?? {})) somar(out, k, v);
+  return Object.entries(out)
+    .map(([nome, total]) => ({ nome, total }))
+    .sort((a, b) => b.total - a.total);
+}
+
+/** Quantas barras cada aba de "De onde veio o dinheiro" mostra antes da barra "Outros" (a mesma conta da tela). */
+export const BARRAS_ORIGEM = { tipo: 8, conta: 8, profissional: 8, procedimento: 10 } as const;
+export type GrupoOrigem = keyof typeof BARRAS_ORIGEM;
+/** A chave do detalhe de uma barra: "grupo|nome" ou, para a barra "Outros", "grupo|*outros*". */
+export const OUTROS_ORIGEM = "*outros*";
+
 /** Todos os números da visão (pura, testada). */
 export function calcularVisao(e: Entrada) {
   const { hoje, centro, foto } = e;
@@ -599,18 +676,10 @@ export function calcularVisao(e: Entrada) {
     .sort((a, b) => b.atual - a.atual || b.media - a.media);
 
   // 4. De onde veio (só a clínica tem receitas).
-  const tresMesesReceita = (por: Record<string, Record<string, number>> | undefined) => {
-    const out: Record<string, number> = {};
-    for (const m of ultimos3) for (const [k, v] of Object.entries(por?.[m] ?? {})) somar(out, k, v);
-    for (const [k, v] of Object.entries(por?.[mesAtual] ?? {})) somar(out, k, v);
-    return Object.entries(out)
-      .map(([nome, total]) => ({ nome, total }))
-      .sort((a, b) => b.total - a.total);
-  };
   const origem = comReceitas
     ? {
-        porTipo: tresMesesReceita(foto!.receitasMesTipo),
-        porConta: tresMesesReceita(foto!.receitasMesConta),
+        porTipo: tresMesesReceita(foto!.receitasMesTipo, mesAtual),
+        porConta: tresMesesReceita(foto!.receitasMesConta, mesAtual),
         porProfissional: foto!.profissionais,
         porProcedimento: foto!.procedimentos,
       }
@@ -662,7 +731,7 @@ export async function aReceber(db: Db) {
 
 // ───────────── detalhe: a lista por trás de cada número ─────────────
 
-export const TIPOS_DETALHE = ["entradas", "saidas", "categoria", "parcelas", "paciente", "saude"] as const;
+export const TIPOS_DETALHE = ["entradas", "saidas", "categoria", "parcelas", "paciente", "saude", "origem"] as const;
 export type TipoDetalhe = (typeof TIPOS_DETALHE)[number];
 
 export interface LinhaDetalhe {
@@ -675,8 +744,9 @@ export interface LinhaDetalhe {
   dias?: number;
   situacao?: string;
   origem?: "MedX" | "Painel";
-  /** Conta do painel (para "Abrir conta"). */
+  /** Conta do painel (para "Abrir conta") e o centro dela (a tela troca Clínica/Sócia para achar a conta). */
   contaId?: string;
+  centro?: string;
   /** Saúde: "fixo" ou "variável". */
   grupo?: string;
   valor: number;
@@ -738,6 +808,7 @@ export function montarDetalhe(e: PedidoDetalhe) {
         situacao: "Paga",
         origem: "Painel" as const,
         contaId: p.id,
+        centro: p.centro,
         valor: p.valor,
         grupo: VARIAVEIS.includes(p.categoria) ? "variável" : "fixo",
       }));
@@ -768,6 +839,7 @@ export function montarDetalhe(e: PedidoDetalhe) {
                 situacao: a.vencimento < e.hoje ? "Vencida" : "A pagar",
                 origem: "Painel" as const,
                 contaId: a.id,
+                centro: a.centro,
                 valor: a.valor,
               }))
           : [];
@@ -785,8 +857,13 @@ export function montarDetalhe(e: PedidoDetalhe) {
       // Pelo dia da leitura do MedX, como os cartões.
       const h = foto.hoje;
       const lim = somaDias(h, 30);
-      const filtro =
-        e.tipo === "paciente"
+      const diasDe = (p: ParcelaItem) => Math.round((Date.parse(`${h}T12:00:00Z`) - Date.parse(`${p.vencimento}T12:00:00Z`)) / DIA);
+      // Faixa de atraso ("faixa1" a "faixa4"): pela idade de cada parcela, a mesma regra de agregarAReceber.
+      const faixa = /^faixa([1-4])$/.exec(e.chave ?? "");
+      const LIMITES = [0, 30, 60, 90, Infinity];
+      const filtro = faixa
+        ? (p: ParcelaItem) => p.vencimento < h && diasDe(p) > LIMITES[Number(faixa[1]) - 1]! && diasDe(p) <= LIMITES[Number(faixa[1])]!
+        : e.tipo === "paciente"
           ? (p: ParcelaItem) => p.chave === e.chave && p.vencimento < h
           : e.chave === "avencer"
             ? (p: ParcelaItem) => p.vencimento >= h && p.vencimento <= lim
@@ -805,6 +882,48 @@ export function montarDetalhe(e: PedidoDetalhe) {
         .sort((a, b) => (e.chave === "avencer" ? (a.data ?? "").localeCompare(b.data ?? "") : b.dias - a.dias || b.valor - a.valor));
       break;
     }
+    case "origem": {
+      // Mesma regra de "De onde veio o dinheiro": a barra (ou "Outros", as que passam do limite de barras) e a sua lista.
+      if (!comMedx) break;
+      const i = (e.chave ?? "").indexOf("|");
+      const grupo = (i > 0 ? (e.chave ?? "").slice(0, i) : "") as GrupoOrigem;
+      const nome = i > 0 ? (e.chave ?? "").slice(i + 1) : "";
+      if (!(grupo in BARRAS_ORIGEM)) break;
+      const mesAtual = mesDe(e.hoje);
+      const ranking =
+        grupo === "tipo"
+          ? tresMesesReceita(foto!.receitasMesTipo, mesAtual)
+          : grupo === "conta"
+            ? tresMesesReceita(foto!.receitasMesConta, mesAtual)
+            : grupo === "profissional"
+              ? (foto!.profissionais ?? [])
+              : (foto!.procedimentos ?? []);
+      const nomes = new Set(nome === OUTROS_ORIGEM ? ranking.slice(BARRAS_ORIGEM[grupo]).map((x) => x.nome) : [nome]);
+      const faturas = (foto!.fonteEntradas ?? "recebimentos") === "faturas";
+      if (grupo === "tipo" || grupo === "conta") {
+        const meses = new Set([mesAtual, mesAnterior(mesAtual, 1), mesAnterior(mesAtual, 2), mesAnterior(mesAtual, 3)]);
+        const campo = (x: EntradaItem) => (grupo === "conta" ? x.conta : faturas ? x.profissional : x.tipo) ?? "";
+        linhas = ordenar(entradas((x) => meses.has(mesDe(x.dia)) && nomes.has(campo(x))));
+      } else if (grupo === "profissional") {
+        // Faturas dos 90 dias até a leitura. Foto antiga sem a lista: usa as entradas quando elas já são as faturas.
+        const ini90 = somaDias(foto!.hoje, -89);
+        if (foto!.faturasLista)
+          linhas = ordenar(
+            foto!.faturasLista
+              .filter((f) => f.dia >= ini90 && nomes.has(f.profissional))
+              .map((f) => ({ id: `m${f.id}`, data: f.dia, nome: f.paciente, descricao: f.profissional, situacao: f.situacao, origem: "MedX" as const, valor: f.valor })),
+          );
+        else if (faturas && foto!.entradasLista) linhas = ordenar(entradas((x) => x.dia >= ini90 && x.dia <= foto!.hoje && nomes.has(x.profissional ?? "")));
+        else semLista = true;
+      } else if (!foto!.itensLista) semLista = true;
+      else
+        linhas = ordenar(
+          foto!.itensLista
+            .filter((x) => nomes.has(x.procedimento))
+            .map((x) => ({ id: `m${x.faturaId}-${x.id}`, data: x.dia, nome: x.paciente, descricao: x.procedimento, extra: `${x.quantidade} vendido(s)`, origem: "MedX" as const, valor: x.valor })),
+        );
+      break;
+    }
     case "saude": {
       // Base dos indicadores: os 3 meses fechados antes do mês atual.
       const mesAtual = mesDe(e.hoje);
@@ -813,9 +932,10 @@ export function montarDetalhe(e: PedidoDetalhe) {
       if (e.chave === "pacientes" || e.chave === "ticket") {
         const meses = e.chave === "pacientes" ? [mesAtual] : ultimos3;
         const brutas = entradas((i) => meses.includes(mesDe(i.dia)));
+        const porId = new Map((foto?.entradasLista ?? []).map((x) => [`m${x.id}`, x]));
         const por = new Map<string, LinhaDetalhe & { n: number }>();
         for (const l of brutas) {
-          const item = foto!.entradasLista!.find((x) => `m${x.id}` === l.id)!;
+          const item = porId.get(l.id)!;
           const k = `${mesDe(item.dia)}|${item.pacienteId ?? "sem"}`;
           const x = por.get(k) ?? { id: k, data: mesDe(item.dia), nome: item.pacienteId == null ? "Sem paciente identificado" : item.paciente, valor: 0, n: 0, origem: "MedX" as const };
           x.valor = r2(x.valor + l.valor);

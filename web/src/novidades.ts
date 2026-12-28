@@ -14,6 +14,15 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-28-financeiro-graficos-clicaveis",
+    data: "2026-12-28",
+    titulo: "Financeiro: gráficos e tabelas também abrem o menu com a lista",
+    tela: "/financeiro",
+    paraQue: "Ver o que forma cada barra, cada dia e cada semana do Financeiro, com o total igual ao número clicado.",
+    comoFunciona:
+      "Clique (ou toque) num mês do gráfico \"Entradas × saídas\" (ou numa linha de \"Ver em tabela\"): abre o menu com as entradas e as saídas do mês. No \"Caixa nos próximos 60 dias\", clique num dia para ver o que entra e o que sai nele. Em \"De onde veio o dinheiro\", cada barra abre as entradas daquele tipo, conta, profissional ou procedimento (procedimento aparece depois da próxima leitura do MedX). Em Contas a pagar › Próximos 30 dias, cada barra e cada dia abrem as contas que vencem nele, com \"Ver na lista\". Na aba Caixa, os quadrados da previsão, cada semana da tabela e o menor saldo abrem o menu com contas a pagar, contas fixas, consultas agendadas e o a receber no MedX; cada tipo da Conciliação Mercado Pago abre os movimentos do mês. Em Ajustes › Contas fixas, \"na fila\" ou \"paga\" leva até a conta do mês. Em A receber, cada faixa de \"Há quanto tempo está vencido\" abre as parcelas daquela faixa, com o total igual ao da barra. O menu agora abre para cima quando não cabe embaixo, e \"Abrir conta\" troca Clínica/Sócia para achar a conta.",
+  },
+  {
     id: "2026-12-28-financeiro-numeros-clicaveis",
     data: "2026-12-28",
     titulo: "Financeiro: clique no quadrado para abrir o menu com a lista",
