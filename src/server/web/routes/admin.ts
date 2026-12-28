@@ -21,7 +21,7 @@ import { FILAS } from "../../queue/fila.js";
 import { acoesPorPalavras, descreverAcao } from "../../auditoria-descricoes.js";
 import { DEFINICOES, gravarRegra, listarRegras } from "../../services/regras.js";
 import { gastoIaHoje, usoIaMes } from "../../services/iaOrcamento.js";
-import { carregarDemo, limparDemo } from "../../services/demo.js";
+import { carregarDemo, limparDemo, limparFornecedoresDemo } from "../../services/demo.js";
 import { anonimizar, dadosDoTitular, ErroTitular, pararContato } from "../../services/titular.js";
 import { atorDe, exigir, type Contexto } from "../contexto.js";
 import { ehModulo, gravarModulo, listarModulos, MODULOS } from "../../services/modulos.js";
@@ -242,6 +242,13 @@ export function rotasAdmin(app: FastifyInstance, ctx: Contexto) {
     const resumo = await carregarDemo(db);
     await auditar(db, atorDe(req), "demo.carregada", { entidade: "demo", entidadeId: "demo", dados: { resumo } });
     return { ok: true, resumo };
+  });
+  /** Só os fornecedores "(demo)" (antes de a clínica cadastrar os reais); o resto da demonstração fica. Só a conta admin BMS. */
+  app.post("/api/demo/limpar-fornecedores", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
+    if (!ehAdmin(req)) return reply.code(403).send({ erro: "Só a conta admin BMS." });
+    const r = await limparFornecedoresDemo(db);
+    await auditar(db, atorDe(req), "demo.fornecedores_removidos", { entidade: "demo", entidadeId: "fornecedores", dados: r });
+    return { ok: true, ...r };
   });
   app.post("/api/demo/limpar", { preHandler: exigir("usuarios:gerir") }, async (req, reply) => {
     if (!ehAdmin(req)) return reply.code(403).send({ erro: "Só a conta admin BMS." });

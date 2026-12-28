@@ -1,0 +1,994 @@
+/* ==========================================================================
+   Clínica HE Performance · Novo design "Preto e dourado"  (dez/2026)
+   --------------------------------------------------------------------------
+   Seguindo a tela de referência do Início enviada pela clínica:
+   · Menu lateral preto com degradê leve para o dourado; letras brancas,
+     números em dourado; item ativo com contorno dourado.
+   · Página em cinza quente; cartões brancos com borda fina.
+   · Indicadores com ícone colorido num quadradinho (dourado, roxo, âmbar,
+     azul, verde e grafite), número grande em preto e "?" no canto.
+   · Botão principal preto; dourado para aprovar; roxo para casos clínicos.
+   · Etiquetas em tons suaves (azul, dourado, roxo, verde, cinza).
+   · Vermelho só para atraso e alerta crítico.
+   · Gráficos: barras em várias cores; linhas douradas com pontos brancos.
+
+   COMO USAR
+   Substitui o novo-design-cafe.css. Em web/src/main.tsx:
+     import "./estilo.css";
+     import "./novo-design-preto-dourado.css";
+   Só cores, fontes e cartões: layout, textos, funções e a logo continuam iguais.
+   ========================================================================== */
+
+
+/* 1. Cores e tokens ------------------------------------------------------ */
+:root {
+  --pd-pagina: #e4e2dc;
+  --pd-pagina-2: #dedad2;
+  --pd-branco: #ffffff;
+  --pd-borda: #e6e4de;
+  --pd-borda-forte: #d6d3cb;
+  --pd-fundo-suave: #f6f5f1;     /* itens de fila, abas inativas */
+  --pd-hover: #f3f1ea;
+  --pd-noite: #0b0a08;           /* menu lateral */
+  --pd-preto: #0f1015;           /* botão principal, aba ativa */
+  --pd-texto: #111114;
+  --pd-texto-2: #55565c;
+  --pd-ouro: #e4bb4f;
+  --pd-ouro-2: #cc9c2d;
+  --pd-ouro-escuro: #8a6a1f;
+  --pd-ouro-claro: #f6d787;
+  --pd-ouro-fundo: #fffaeb;
+  --pd-ouro-borda: #efd99a;
+  --pd-roxo: #6d3fc8;
+  --pd-roxo-fundo: #f5f3ff;
+  --pd-roxo-borda: #d9cdf7;
+  --pd-azul: #1f56c3;
+  --pd-azul-fundo: #eff5ff;
+  --pd-azul-borda: #cfdffb;
+  --pd-verde: #17805c;
+  --pd-verde-fundo: #e9f8f1;
+  --pd-verde-borda: #bfe6d4;
+  --pd-critico: #c01540;
+  --pd-critico-fundo: #fdedf1;
+  --pd-critico-borda: #f3b9c8;
+  --pd-sombra: 0 1px 0 rgba(20, 20, 30, 0.06), 0 2px 3px rgba(20, 20, 30, 0.06), 0 12px 24px -18px rgba(20, 20, 30, 0.3);
+
+  /* nomes usados pelo estilo.css */
+  --cafe: var(--pd-noite);
+  --cafe-2: #1c1c1f;
+  --ouro: var(--pd-ouro-2);
+  --ouro-forte: var(--pd-ouro-escuro);
+  --ouro-claro: var(--pd-ouro-borda);
+  --bege: var(--pd-fundo-suave);
+  --bege-2: #ecebe6;
+  --creme: var(--pd-pagina);
+  --fundo: var(--pd-pagina);
+  --cartao: var(--pd-branco);
+  --linha: var(--pd-borda);
+  --linha-suave: #efeee9;
+  --tinta: var(--pd-texto);
+  --mudo: var(--pd-texto-2);
+  --azul: var(--pd-azul);
+  --azul-claro: var(--pd-azul-fundo);
+  --roxo: var(--pd-roxo);
+  --roxo-claro: var(--pd-roxo-fundo);
+  --verde: var(--pd-verde);
+  --verde-claro: var(--pd-verde-fundo);
+  --vermelho: var(--pd-critico);
+  --vermelho-claro: var(--pd-critico-fundo);
+  --laranja: var(--pd-ouro-escuro);
+  --laranja-claro: var(--pd-ouro-fundo);
+  --amarelo: var(--pd-ouro-escuro);
+  --amarelo-claro: var(--pd-ouro-fundo);
+  --raio: 14px;
+  --sombra: var(--pd-sombra);
+  --fonte-titulo: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+
+/* 2. Página, textos e títulos -------------------------------------------- */
+body {
+  background: var(--pd-pagina);
+  color: var(--pd-texto);
+}
+
+.app, .conteudo {
+  background: linear-gradient(160deg, #e8e7e2 0%, var(--pd-pagina) 45%, var(--pd-pagina-2) 100%) !important;
+}
+
+a {
+  color: var(--pd-ouro-escuro);
+}
+
+h1, h2, h3, .kpi b, .marca-titulo {
+  font-family: var(--fonte-titulo);
+}
+
+h1, h2, h3 {
+  color: var(--pd-texto);
+}
+
+h1 {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+}
+
+h2 {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+h3 {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.kpi span {
+  color: var(--pd-texto-2);
+}
+
+.conteudo, .conteudo h1, .conteudo h2, .conteudo h3, .conteudo td, .conteudo b, .conteudo strong, .conteudo label,
+.kpi b, .fila .texto b, .linha-kv, .linha-kv > :last-child {
+  color: var(--pd-texto);
+}
+
+.conteudo .mudo, .conteudo small, .conteudo p, .fila .texto div, .linha-kv span, .kpi .variacao, .kpi > div, .kpi > span,
+.cartao > h2 .mudo, .cartao > h3 .mudo, .cartao > h2 small, .cartao > h3 small, .topo .sub {
+  color: var(--pd-texto-2);
+}
+
+.cartao > h2, .cartao > h3 {
+  margin-bottom: 16px;
+}
+
+.cartao > h2 .mudo, .cartao > h3 .mudo, .cartao > h2 small, .cartao > h3 small {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.topo {
+  border-bottom: 1px solid #cfcdc6;
+  padding-bottom: 18px;
+  margin-bottom: 22px;
+}
+
+
+/* 3. Menu lateral: preto com degradê leve para o dourado ---------------- */
+.lateral {
+  background: linear-gradient(180deg, #050505 0%, #0b0a08 45%, #1d170c 75%, #3a2d12 100%);
+  color: #ffffff;
+  border-right: 1px solid rgba(214, 170, 70, 0.18);
+}
+
+/* a logo continua com a fonte e o tamanho originais */
+.marca b {
+  font-family: "Playfair Display", Georgia, "Times New Roman", serif !important;
+  letter-spacing: 0.02em !important;
+  font-size: 25px !important;
+  font-weight: 600 !important;
+}
+
+.marca {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.nav-item, .nav-item span, .nav-item svg, .lateral-recolher button, .lateral-cartao, .lateral-cartao b, .lateral-cartao span,
+.lateral-usuario, .lateral-usuario b, .lateral-usuario small, .botao-icone {
+  color: #f2f2f4;
+}
+
+.nav-sep {
+  color: #8d909b;
+  letter-spacing: 0.12em;
+}
+
+.lateral-cartao span, .lateral-usuario small {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* ícones soltos, sem quadradinho */
+.nav-item svg {
+  background: transparent;
+  border-color: transparent;
+}
+
+.nav-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+}
+
+/* item ativo: contorno dourado com brilho leve */
+.nav-item.ativo {
+  background: linear-gradient(90deg, rgba(228, 187, 79, 0.18), rgba(228, 187, 79, 0.06));
+  border-color: rgba(246, 215, 135, 0.55);
+  box-shadow: inset 3px 0 0 var(--pd-ouro);
+  color: #fff;
+  font-weight: 600;
+}
+
+.nav-item.ativo svg, .lateral .nav-item.ativo svg {
+  background: transparent;
+  border-color: transparent;
+  color: var(--pd-ouro-claro);
+}
+
+/* números do menu em dourado */
+.nav-contador {
+  background: rgba(228, 187, 79, 0.12);
+  color: var(--pd-ouro);
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px rgba(228, 187, 79, 0.45);
+}
+
+.nav-item.ativo .nav-contador {
+  background: linear-gradient(180deg, #f2cf6a, #d9a93a);
+  color: #2b1d00;
+  box-shadow: none;
+}
+
+.pop-lista .nav-contador {
+  background: var(--pd-preto);
+  color: var(--pd-ouro-claro);
+}
+
+.lateral-recolher button:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.lateral-cartao {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.lateral-cartao b::before {
+  border-color: var(--pd-ouro);
+  background: radial-gradient(circle, var(--pd-ouro) 0 2.5px, transparent 3px);
+}
+
+.lateral .ajuda-botao, .lateral .ajuda-botao.claro {
+  background: transparent;
+  color: #b9bbc4;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.lateral .ajuda-botao:hover, .lateral .ajuda-botao.aberta {
+  background: var(--pd-ouro);
+  color: var(--pd-preto);
+  border-color: var(--pd-ouro);
+}
+
+.lateral .avatar {
+  background: #23262f;
+  border-color: rgba(228, 187, 79, 0.4);
+  color: var(--pd-ouro-claro);
+}
+
+.barra-movel {
+  background: var(--pd-noite);
+}
+
+
+/* 4. Barra do topo ------------------------------------------------------- */
+.busca-topo, .sino {
+  background: var(--pd-branco);
+  border-color: var(--pd-borda-forte);
+  box-shadow: 0 1px 2px rgba(20, 20, 30, 0.05);
+}
+
+.busca-topo:focus-within {
+  border-color: var(--pd-ouro-2);
+  box-shadow: 0 0 0 3px rgba(228, 187, 79, 0.25);
+}
+
+.busca-topo input, .busca-topo input::placeholder {
+  color: var(--pd-texto-2);
+}
+
+.sino i {
+  background: #7252b5;
+  color: #fff;
+}
+
+.sino:first-of-type i {
+  background: var(--pd-ouro);
+  color: #2b1d00;
+}
+
+.avatar {
+  background: var(--pd-preto);
+  border-color: var(--pd-ouro-2);
+  color: var(--pd-ouro);
+}
+
+.usuario-topo > button {
+  background: var(--pd-branco);
+  border: 1px solid var(--pd-borda-forte);
+  border-radius: 12px;
+  padding: 5px 12px 5px 5px;
+}
+
+.usuario-topo b {
+  color: var(--pd-texto);
+}
+
+.usuario-topo small {
+  color: var(--pd-ouro-escuro);
+}
+
+
+/* 5. Cartões brancos ----------------------------------------------------- */
+.cartao:not(.escuro), .kpi, .quadro-coluna, .lateral-bloco, .regra-sinal, .caixa-itens, .caixa-conversa, .caixa-vazia, .caixa-lateral {
+  background: var(--pd-branco);
+  border: 1px solid var(--pd-borda);
+  box-shadow: var(--pd-sombra);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.kpi:not(.destaque) {
+  background: var(--pd-branco);
+  border-color: var(--pd-borda);
+  box-shadow: var(--pd-sombra);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.cartao {
+  padding: 22px 24px;
+}
+
+.grade, .kpis {
+  gap: 16px;
+}
+
+.cartao-sinal, .horarios-dia {
+  background: var(--pd-branco);
+  border-color: var(--pd-borda);
+  box-shadow: none;
+}
+
+
+/* 6. Indicadores: ícone colorido, "?" no canto, número grande ----------- */
+.kpis {
+  margin-bottom: 22px;
+}
+
+.kpi {
+  position: relative;
+  padding: 72px 20px 18px;
+  gap: 6px;
+  isolation: isolate;
+}
+
+/* quadradinho do ícone */
+.kpi::before {
+  content: "";
+  display: block;
+  position: absolute;
+  left: 20px;
+  top: 18px;
+  right: auto;
+  bottom: auto;
+  margin: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--ic-bg, #f1f1f2);
+  border: 1px solid var(--ic-borda, #e1e1e4);
+  box-sizing: border-box;
+  z-index: 0;
+}
+
+.kpi:not(.destaque)::before {
+  background: var(--ic-bg, #f1f1f2);
+}
+
+.kpi b {
+  order: 0;
+  font-size: 38px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi > span {
+  order: 1;
+  display: block;
+  position: static;
+  padding: 0 0 0 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+/* desenho do ícone */
+.kpi > span::before {
+  content: "";
+  position: absolute;
+  left: 29px;
+  top: 27px;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  background: var(--ic-cor, #2b2c31);
+  -webkit-mask-size: 16px 16px;
+  mask-size: 16px 16px;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+.kpi > span::after {
+  content: none;
+}
+
+/* "?" no canto superior direito */
+.kpi > span .ajuda-botao {
+  position: absolute;
+  top: 24px;
+  right: 18px;
+  margin: 0;
+}
+
+.kpis-dinheiro .kpi b {
+  font-size: min(34px, calc(100cqi / (var(--digitos, 12) * 0.62)));
+}
+
+.kpi > .variacao, .kpi > div {
+  order: 2;
+}
+
+.kpi .variacao.boa {
+  color: var(--pd-verde);
+}
+
+.kpi .variacao.neutra {
+  color: var(--pd-texto-2);
+}
+
+.kpi .variacao.ruim {
+  color: var(--pd-critico);
+}
+
+.kpi .variacao .seta {
+  color: inherit;
+}
+
+/* indicador em destaque: contorno dourado */
+.kpi.destaque {
+  background: linear-gradient(180deg, #fffdf5 0%, #ffffff 60%);
+  border-color: #e2c26b;
+  box-shadow: 0 0 0 1px #f0dc9e inset, var(--pd-sombra);
+}
+
+.kpi.destaque b {
+  color: var(--pd-texto);
+}
+
+.kpi.destaque::after {
+  display: none;
+}
+
+/* cores dos ícones (repetem a cada 6) */
+.kpis > .kpi:nth-child(6n+1) {
+  --ic-bg: #fdf4d8;
+  --ic-borda: #f1dfa4;
+  --ic-cor: #b8913a;
+}
+
+.kpis > .kpi:nth-child(6n+2) {
+  --ic-bg: #f2edfb;
+  --ic-borda: #e0d5f5;
+  --ic-cor: #6b4c9c;
+}
+
+.kpis > .kpi:nth-child(6n+3) {
+  --ic-bg: #fdf2dc;
+  --ic-borda: #f2dcae;
+  --ic-cor: #c0861e;
+}
+
+.kpis > .kpi:nth-child(6n+4) {
+  --ic-bg: #ebf2ff;
+  --ic-borda: #d3e1fa;
+  --ic-cor: #2f5fb3;
+}
+
+.kpis > .kpi:nth-child(6n+5) {
+  --ic-bg: #e7f5ee;
+  --ic-borda: #c9e8d8;
+  --ic-cor: #2f7a5e;
+}
+
+.kpis > .kpi:nth-child(6n+6) {
+  --ic-bg: #f1f1f2;
+  --ic-borda: #e1e1e4;
+  --ic-cor: #2b2c31;
+}
+
+.kpis > .kpi:nth-child(6n+1) > span::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M22%207%2013.5%2015.5%208.5%2010.5%202%2017%22/%3E%3Cpath%20d%3D%22M16%207h6v6%22/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M22%207%2013.5%2015.5%208.5%2010.5%202%2017%22/%3E%3Cpath%20d%3D%22M16%207h6v6%22/%3E%3C/svg%3E");
+}
+
+.kpis > .kpi:nth-child(6n+2) > span::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%203v18h18%22/%3E%3Cpath%20d%3D%22M18%2017V9%22/%3E%3Cpath%20d%3D%22M13%2017V5%22/%3E%3Cpath%20d%3D%22M8%2017v-3%22/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%203v18h18%22/%3E%3Cpath%20d%3D%22M18%2017V9%22/%3E%3Cpath%20d%3D%22M13%2017V5%22/%3E%3Cpath%20d%3D%22M8%2017v-3%22/%3E%3C/svg%3E");
+}
+
+.kpis > .kpi:nth-child(6n+3) > span::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M21.2%2015.9A10%2010%200%201%201%208%202.8%22/%3E%3Cpath%20d%3D%22M22%2012A10%2010%200%200%200%2012%202v10z%22/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M21.2%2015.9A10%2010%200%201%201%208%202.8%22/%3E%3Cpath%20d%3D%22M22%2012A10%2010%200%200%200%2012%202v10z%22/%3E%3C/svg%3E");
+}
+
+.kpis > .kpi:nth-child(6n+4) > span::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%224%22%20width%3D%2218%22%20height%3D%2218%22%20rx%3D%222%22/%3E%3Cpath%20d%3D%22M16%202v4M8%202v4M3%2010h18%22/%3E%3Cpath%20d%3D%22m9%2016%202%202%204-4%22/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%224%22%20width%3D%2218%22%20height%3D%2218%22%20rx%3D%222%22/%3E%3Cpath%20d%3D%22M16%202v4M8%202v4M3%2010h18%22/%3E%3Cpath%20d%3D%22m9%2016%202%202%204-4%22/%3E%3C/svg%3E");
+}
+
+.kpis > .kpi:nth-child(6n+5) > span::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%2210%22/%3E%3Cpath%20d%3D%22M12%208v4M12%2016h.01%22/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%2210%22/%3E%3Cpath%20d%3D%22M12%208v4M12%2016h.01%22/%3E%3C/svg%3E");
+}
+
+.kpis > .kpi:nth-child(6n+6) > span::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%2210%22/%3E%3Cpath%20d%3D%22M12%206v6l4%202%22/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%2210%22/%3E%3Cpath%20d%3D%22M12%206v6l4%202%22/%3E%3C/svg%3E");
+}
+
+
+/* indicadores sem número (ex.: cartões dos conectores em Integrações): sem ícone */
+.kpi:not(:has(> b)) {
+  padding: 18px 20px;
+}
+
+.kpi:not(:has(> b))::before {
+  display: none;
+}
+
+.kpis > .kpi:not(:has(> b)) > * {
+  order: 0;
+}
+
+.kpis > .kpi:not(:has(> b)) > span {
+  display: inline-flex;
+  align-self: flex-start;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.kpis > .kpi:not(:has(> b)) > span::before {
+  position: static;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+  z-index: auto;
+}
+
+/* blocos de destaque do Painel da direção */
+.destaque-direcao {
+  background: linear-gradient(180deg, #fffdf5, #fff7e2);
+  border-color: #ecd593;
+}
+
+
+/* 7. Abas, filtros e segmentos ------------------------------------------- */
+.aba, .chip {
+  background: var(--pd-fundo-suave);
+  border-color: var(--pd-borda-forte);
+  color: var(--pd-texto);
+  font-weight: 600;
+}
+
+.aba:not(.ativa):hover, .chip:not(.ativo):hover {
+  background: #ecebe5;
+  border-color: #c9c6bd;
+}
+
+.aba.ativa, .chip.ativo, .segmentos button.ativo {
+  background: var(--pd-preto);
+  border-color: var(--pd-preto);
+  color: #fff;
+}
+
+.contador {
+  background: #e9e8e2;
+  color: var(--pd-texto);
+  font-weight: 700;
+}
+
+.aba.ativa .contador, .chip.ativo .contador {
+  background: var(--pd-ouro);
+  color: #2b1d00;
+}
+
+.segmentos {
+  background: #ecebe5;
+  border-color: var(--pd-borda-forte);
+}
+
+
+/* 8. Botões -------------------------------------------------------------- */
+.aba:not(.ativa), .chip:not(.ativo) {
+  background: var(--pd-fundo-suave);
+}
+
+.botao:not(.primario), .busca-topo, .sino {
+  background: var(--pd-branco);
+}
+
+.botao {
+  border: 1.5px solid #1b1c22;
+  color: var(--pd-texto);
+  font-weight: 600;
+}
+
+.botao:not(.primario):hover {
+  background: var(--pd-hover);
+}
+
+.botao.primario {
+  background: var(--pd-preto);
+  border-color: var(--pd-preto);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.botao.primario:hover {
+  background: #23252e;
+  border-color: #23252e;
+}
+
+.botao.perigo {
+  color: var(--pd-critico);
+  border-color: var(--pd-critico-borda);
+}
+
+/* na fila: preto por padrão, dourado para aprovar, roxo para clínico */
+.fila .botao {
+  background: var(--pd-preto);
+  border-color: var(--pd-preto);
+  color: #fff;
+}
+
+.fila .botao:hover {
+  background: #23252e;
+}
+
+.fila li:has(.p-laranja) .botao, .fila li:has(.p-amarelo) .botao {
+  background: linear-gradient(180deg, #ebc55f, #cc9c2d);
+  border-color: #b98a22;
+  color: #1c1300;
+}
+
+.fila li:has(.p-roxo) .botao {
+  background: var(--pd-roxo-fundo);
+  border-color: #8b62e0;
+  color: #5a2fb5;
+}
+
+.fila li:has(.p-azul) .botao {
+  background: var(--pd-branco);
+  border-color: #1b1c22;
+  color: var(--pd-texto);
+}
+
+/* botões sobre fundo escuro */
+.lateral-cartao .botao, .lateral-cartao .botao.primario {
+  background: rgba(228, 187, 79, 0.12);
+  border-color: rgba(228, 187, 79, 0.5);
+  color: var(--pd-ouro-claro);
+  box-shadow: none;
+}
+
+.lateral-cartao .botao:hover {
+  background: rgba(228, 187, 79, 0.2);
+}
+
+.escuro .botao {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #fff;
+}
+
+.escuro .botao:not(.primario):hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.escuro .botao.primario, .aviso-versao .botao.primario, .aprovacao .botao.primario {
+  border: 0;
+  background: linear-gradient(180deg, #ebc55f, #cc9c2d);
+  color: #1c1300;
+}
+
+
+/* 9. Ajuda (?) ----------------------------------------------------------- */
+.ajuda-botao {
+  background: transparent;
+  color: #6b6c72;
+  border-color: #c9c8c3;
+}
+
+.ajuda-botao:hover, .ajuda-botao.aberta {
+  background: var(--pd-preto);
+  border-color: var(--pd-preto);
+  color: var(--pd-ouro);
+}
+
+
+/* 10. Filas e tabelas ---------------------------------------------------- */
+.fila {
+  gap: 10px;
+}
+
+.fila li {
+  background: #faf9f6;
+  border: 1px solid #e9e7e0;
+  border-radius: 12px;
+  padding: 16px 18px;
+  box-shadow: none;
+}
+
+.fila li.atrasado {
+  border-color: #e9e7e0;
+  box-shadow: none;
+}
+
+.fila li:has(.p-laranja), .fila li:has(.p-amarelo) {
+  background: #fffcf0;
+  border-color: #f0dc9e;
+}
+
+.fila li:hover {
+  background: #f5f3ec;
+  border-color: #dcd9cf;
+}
+
+.cartao:not(.escuro) .tabela th {
+  background: transparent;
+  border-color: var(--pd-borda);
+  color: #6b6c72;
+  font-weight: 600;
+}
+
+.cartao:not(.escuro) .tabela td {
+  border-bottom-color: #efeee9;
+}
+
+.cartao:not(.escuro) .tabela tr:hover td {
+  background: #faf9f6;
+}
+
+
+/* 11. Etiquetas ---------------------------------------------------------- */
+.pilula {
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.p-azul {
+  background: var(--pd-azul-fundo);
+  color: var(--pd-azul);
+  border-color: var(--pd-azul-borda);
+}
+
+.p-roxo {
+  background: var(--pd-roxo-fundo);
+  color: var(--pd-roxo);
+  border-color: var(--pd-roxo-borda);
+}
+
+.p-verde {
+  background: var(--pd-verde-fundo);
+  color: var(--pd-verde);
+  border-color: var(--pd-verde-borda);
+}
+
+.p-amarelo, .p-laranja {
+  background: var(--pd-ouro-fundo);
+  color: var(--pd-ouro-escuro);
+  border-color: var(--pd-ouro-borda);
+}
+
+.p-cinza {
+  background: #f3f2ee;
+  color: #2b2c31;
+  border-color: #dedcd5;
+}
+
+/* vermelho: atraso e alerta crítico */
+.p-vermelho {
+  background: var(--pd-critico-fundo);
+  color: var(--pd-critico);
+  border-color: var(--pd-critico-borda);
+}
+
+/* na fila do Início, "Conversa" em azul como na referência */
+.fila .p-cinza {
+  background: var(--pd-azul-fundo);
+  color: var(--pd-azul);
+  border-color: var(--pd-azul-borda);
+}
+
+.fila .p-azul {
+  background: #f3f2ee;
+  color: #2b2c31;
+  border-color: #dedcd5;
+}
+
+
+/* 12. Alertas e avisos --------------------------------------------------- */
+.fila .prazo.vermelho, .conteudo .vermelho {
+  color: var(--pd-critico);
+}
+
+.fila .prazo.vermelho::before {
+  content: "• ";
+}
+
+.aviso.info {
+  background: var(--pd-azul-fundo);
+  color: #1d3f86;
+  border-color: var(--pd-azul-borda);
+}
+
+.aviso.atencao {
+  background: var(--pd-ouro-fundo);
+  color: #6b4f10;
+  border-color: var(--pd-ouro-borda);
+}
+
+.aviso.ok {
+  background: var(--pd-verde-fundo);
+  color: #145c43;
+  border-color: var(--pd-verde-borda);
+}
+
+.aviso.erro {
+  background: var(--pd-critico-fundo);
+  color: #9b1034;
+  border-color: var(--pd-critico-borda);
+}
+
+
+/* 13. Cartões escuros: preto azulado com detalhes dourados --------------- */
+.cartao.escuro, .escuro {
+  background:
+    radial-gradient(90% 70% at 100% 0%, rgba(228, 187, 79, 0.14), transparent 60%),
+    linear-gradient(160deg, #1d202a 0%, #0f1015 100%);
+  border-color: #24262f;
+  color: #f2f2f4;
+  box-shadow: 0 12px 28px -14px rgba(0, 0, 0, 0.5);
+}
+
+.escuro > h2 small, .escuro > h3 small, .escuro .mudo, .escuro small {
+  color: #a9abb4;
+}
+
+.escuro > h2, .escuro > h3, .escuro .rotulo-pequeno, .escuro .kpi b, .escuro .numero-destaque {
+  color: var(--pd-ouro-claro);
+}
+
+.conteudo .escuro, .conteudo .escuro h2, .conteudo .escuro h3, .conteudo .escuro td, .conteudo .escuro b, .conteudo .escuro strong,
+.conteudo .escuro label, .conteudo .escuro span, .conteudo .escuro div, .conteudo .escuro li, .conteudo .escuro .pilula {
+  color: #f2f2f4;
+}
+
+.conteudo .escuro .mudo, .conteudo .escuro small, .conteudo .escuro p, .conteudo .escuro .linha-kv span {
+  color: #b4b6bf;
+}
+
+.conteudo .escuro > h2, .conteudo .escuro > h3, .conteudo .escuro .rotulo-pequeno, .conteudo .escuro .numero-destaque {
+  color: var(--pd-ouro-claro);
+}
+
+
+/* 14. Gráficos: barras coloridas, linhas douradas ----------------------- */
+:root {
+  --pd-g1: #d4a93c;   /* dourado */
+  --pd-g2: #7b4fd6;   /* roxo */
+  --pd-g3: #3b6fd4;   /* azul */
+  --pd-g4: #2f9d74;   /* verde */
+  --pd-g5: #e08a2e;   /* âmbar */
+  --pd-g6: #1f9bb0;   /* turquesa */
+  --pd-g7: #3a3c44;   /* grafite */
+}
+
+/* As cores dos gráficos vêm fixas no código (FinanceiroVisao.tsx e FinanceiroGestao.tsx);
+   estas regras trocam: barras de entradas → verde, saídas → azul;
+   gráficos de linha (resultado e caixa dos próximos 60 dias) → dourado com pontos de borda branca.
+   A área abaixo de zero do caixa continua vermelha. */
+[fill="#a87a35" i] { fill: var(--pd-g4); }
+[stroke="#a87a35" i] { stroke: var(--pd-g4); }
+[style*="rgb(168, 122, 53)"] { background: var(--pd-g4) !important; }
+[style*="rgb(138, 109, 59)"] { background: var(--pd-g1) !important; }
+[style*="rgb(217, 194, 154)"] { background: #ecd28a !important; }
+
+[fill="#5b4fa3" i] { fill: var(--pd-g3); }
+[stroke="#5b4fa3" i] { stroke: var(--pd-g3); }
+[style*="rgb(91, 79, 163)"] { background: var(--pd-g3) !important; }
+
+/* linha do resultado: dourada */
+[fill="#d0457a" i] { fill: var(--pd-g1); }
+[stroke="#d0457a" i] { stroke: var(--pd-g1); stroke-width: 2.5px; }
+[style*="rgb(208, 69, 122)"] { background: var(--pd-g1) !important; }
+
+/* caixa dos próximos 60 dias: linha e área douradas */
+.grafico:has(path[fill-opacity], path[opacity="0.12"]) [fill="#a87a35" i] { fill: var(--pd-g1); }
+.grafico:has(path[fill-opacity], path[opacity="0.12"]) [stroke="#a87a35" i] { stroke: var(--pd-g1); stroke-width: 2.5px; }
+
+/* pontos das linhas: dourados com borda branca */
+.grafico circle[fill="#d0457a" i],
+.grafico:has(path[fill-opacity], path[opacity="0.12"]) circle[fill="#a87a35" i] {
+  stroke: #ffffff;
+  stroke-width: 2px;
+}
+
+/* barras horizontais ("Para onde foi o dinheiro" etc.): uma cor por linha */
+.barras-h .barra-h:nth-child(7n+1) .barra-h-valor { background: var(--pd-g1) !important; }
+.barras-h .barra-h:nth-child(7n+2) .barra-h-valor { background: var(--pd-g2) !important; }
+.barras-h .barra-h:nth-child(7n+3) .barra-h-valor { background: var(--pd-g3) !important; }
+.barras-h .barra-h:nth-child(7n+4) .barra-h-valor { background: var(--pd-g4) !important; }
+.barras-h .barra-h:nth-child(7n+5) .barra-h-valor { background: var(--pd-g5) !important; }
+.barras-h .barra-h:nth-child(7n+6) .barra-h-valor { background: var(--pd-g6) !important; }
+.barras-h .barra-h:nth-child(7n+7) .barra-h-valor { background: var(--pd-g7) !important; }
+
+.barra, .barra-pct, .calendario-barras div {
+  background: #ecebe6;
+}
+
+.barra i, .barra-pct i {
+  background: linear-gradient(90deg, #cc9c2d, #ebc55f);
+}
+
+/* funil (Reativação etc.): uma cor por etapa */
+.funil .funil-linha:nth-child(6n+1) .barra i { background: var(--pd-g1); }
+.funil .funil-linha:nth-child(6n+2) .barra i { background: var(--pd-g2); }
+.funil .funil-linha:nth-child(6n+3) .barra i { background: var(--pd-g3); }
+.funil .funil-linha:nth-child(6n+4) .barra i { background: var(--pd-g4); }
+.funil .funil-linha:nth-child(6n+5) .barra i { background: var(--pd-g5); }
+.funil .funil-linha:nth-child(6n+6) .barra i { background: var(--pd-g6); }
+
+.calendario-barras div > * {
+  background: var(--pd-g1);
+}
+
+
+/* 15. Barras de rolagem -------------------------------------------------- */
+::-webkit-scrollbar-thumb {
+  background: #c9c6bd;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #aeaba2;
+  background-clip: padding-box;
+}
+
+.lateral::-webkit-scrollbar-thumb {
+  background: rgba(228, 187, 79, 0.25);
+  background-clip: padding-box;
+}
+
+
+/* 16. Ajustes do painel (BMS, para o design não quebrar) ----------------- */
+/* Complemento ao lado do número (ex.: "0 de 6" em Estoque): o espaço inicial some porque o número é flex
+   e o espaçamento apertado dele passava para o complemento. */
+.kpi b > span {
+  margin-left: 0.3em;
+  letter-spacing: 0;
+  font-weight: 500;
+}

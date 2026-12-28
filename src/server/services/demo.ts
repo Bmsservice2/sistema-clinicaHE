@@ -88,6 +88,22 @@ export async function limparDemo(db: Db) {
   await db.execute(sql`delete from objecoes where origem = 'demo'`);
 }
 
+/**
+ * Remove só os fornecedores "(demo)": os pedidos deles, as ocorrências e a ligação com os itens
+ * (principal e alternativo). O resto da demonstração continua. Devolve quantos fornecedores e pedidos saíram.
+ */
+export async function limparFornecedoresDemo(db: Db) {
+  const forn = sql`(select id from fornecedores where nome like '(demo)%')`;
+  const peds = (await db.execute(sql`select count(*)::int as n from pedidos_compra where fornecedor_id in ${forn}`)) as unknown as { n: number }[];
+  await db.execute(sql`delete from pedido_itens where pedido_id in (select id from pedidos_compra where fornecedor_id in ${forn})`);
+  await db.execute(sql`delete from pedidos_compra where fornecedor_id in ${forn}`);
+  await db.execute(sql`delete from fornecedor_ocorrencias where fornecedor_id in ${forn}`);
+  await db.execute(sql`update estoque_itens set fornecedor_id = null where fornecedor_id in ${forn}`);
+  await db.execute(sql`update estoque_itens set fornecedor_alternativo_id = null where fornecedor_alternativo_id in ${forn}`);
+  const apagados = (await db.execute(sql`delete from fornecedores where nome like '(demo)%' returning id`)) as unknown as unknown[];
+  return { fornecedores: apagados.length, pedidos: peds[0]?.n ?? 0 };
+}
+
 export async function carregarDemo(db: Db) {
   agora = Date.now();
   await limparDemo(db);

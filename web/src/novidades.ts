@@ -14,6 +14,14 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-28-design-preto-dourado",
+    data: "2026-12-28",
+    titulo: "Visual novo: preto e dourado",
+    tela: "/inicio",
+    paraQue: "Deixar o painel com o visual da tela de referência escolhida pela clínica.",
+    comoFunciona: "Menu lateral preto com detalhes dourados, página em cinza claro e cartões brancos. Cada número dos cartões ganhou um ícone colorido e o \"?\" foi para o canto. Botão principal preto, dourado para aprovar e roxo para casos clínicos; etiquetas em cores suaves e vermelho só para atraso e alerta. Os gráficos usam várias cores. Nada mudou de lugar e tudo funciona igual; a logo continua a mesma.",
+  },
+  {
     id: "2026-12-23-design-cafe",
     data: "2026-12-23",
     titulo: "Visual novo do painel",

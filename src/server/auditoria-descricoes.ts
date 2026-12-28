@@ -141,6 +141,7 @@ export const DESCRICOES: Record<string, string> = {
   "manual.ensaio": "Registrou ensaio da volta ao manual",
   "demo.carregada": "Carregou os dados de demonstração",
   "demo.removida": "Removeu os dados de demonstração",
+  "demo.fornecedores_removidos": "Removeu os fornecedores de demonstração",
 };
 
 const AREAS: Record<string, string> = {

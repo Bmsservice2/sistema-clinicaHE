@@ -503,6 +503,27 @@ try {
   const [, aud2] = await A("GET", `/api/auditoria?texto=${encodeURIComponent("trocou a propria senha")}&limite=50`);
   confere("auditoria acha a ação sem acento (“propria” → “própria”)", (aud2.itens ?? aud2).length > 0, aud2);
 
+  // ───── Demonstração: remover só os fornecedores "(demo)" ─────
+  etapa("Demonstração: remover só os fornecedores de demonstração");
+  {
+    const conta = async (q) => Number((await db.query(q)).rows[0].n);
+    const tinhaDemo = (await conta("select count(*)::int as n from pacientes where origem = 'demo'")) > 0;
+    let [st] = await A("POST", "/api/demo/carregar");
+    confere("demonstração carregada", st === 200, st);
+    const fAntes = await conta("select count(*)::int as n from fornecedores where nome like '(demo)%'");
+    confere("há fornecedor de demonstração", fAntes > 0, fAntes);
+    let r;
+    [st, r] = await A("POST", "/api/demo/limpar-fornecedores");
+    confere("remover fornecedores de demonstração → 200", st === 200 && r?.fornecedores === fAntes, r);
+    confere("nenhum fornecedor (demo) sobrou", (await conta("select count(*)::int as n from fornecedores where nome like '(demo)%'")) === 0);
+    confere("nenhum pedido sem fornecedor sobrou", (await conta("select count(*)::int as n from pedidos_compra where fornecedor_id is null")) === 0);
+    confere("o resto da demonstração continua (pacientes e itens)", (await conta("select count(*)::int as n from pacientes where origem = 'demo'")) > 0 && (await conta("select count(*)::int as n from estoque_itens where nome like '%(demo)%'")) > 0);
+    const d = await conta("select count(*)::int as n from auditoria where acao = 'demo.fornecedores_removidos'");
+    confere("ação registrada na auditoria", d > 0, d);
+    [st] = await A("POST", tinhaDemo ? "/api/demo/carregar" : "/api/demo/limpar");
+    confere(tinhaDemo ? "demonstração recarregada como estava" : "demonstração removida como estava", st === 200, st);
+  }
+
   // ───── WhatsApp: webhook da Meta e coexistência (número também no app do celular) ─────
   etapa("WhatsApp: mensagem do paciente e resposta pelo celular (coexistência)");
   {
