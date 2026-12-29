@@ -56,6 +56,10 @@ const LEITURAS: Record<string, string> = {
   "lembretes.lote": "Lembretes · lote do dia",
   "financeiro.email": "Gmail · contas de cobrança",
   "mp.relatorios": "Mercado Pago · relatório de liberações",
+  "financeiro.conferencia_medx": "MedX · conferência do a receber",
+  "financeiro.visao": "MedX · foto do financeiro",
+  "financeiro.fixas": "Financeiro · contas fixas do mês",
+  "financeiro.resumo": "Financeiro · resumo para a direção",
 };
 const ORDEM = ["medx", "whatsapp", "claude", "mercadopago", "email", "backup"];
 const AJUDA_CONECTOR = {
@@ -253,7 +257,7 @@ export function Integracoes({ pode, souAdmin }: { pode: (p: string) => boolean; 
             {d.sincronizacoes.map((x) => (
               <li key={x.chave}>
                 <div style={{ minWidth: 0 }}>
-                  <b style={{ fontSize: 13 }}>{LEITURAS[x.chave] ?? x.chave}</b>
+                  <b style={{ fontSize: 13, overflowWrap: "anywhere" }}>{LEITURAS[x.chave] ?? x.chave}</b>
                   <div className="mudo" style={{ fontSize: 12, overflowWrap: "anywhere" }}>{x.resumo ?? "—"}</div>
                 </div>
                 <span className={`pilula ${x.ok === false ? "p-vermelho" : "p-cinza"}`}>{x.executadaEm ? dataHora(x.executadaEm) : "—"}</span>

@@ -189,7 +189,7 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
   });
 
   /** A pessoa conferiu: a conta marcada como duplicada não é repetida e volta para a fila. */
-  app.post("/api/financeiro/contas/:id/nao-duplicada", ler, async (req, reply) => {
+  app.post("/api/financeiro/contas/:id/nao-duplicada", aprova, async (req, reply) => {
     try {
       await naoEDuplicada(db, atorDe(req), id(req));
       return { ok: true };

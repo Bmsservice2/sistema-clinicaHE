@@ -127,3 +127,34 @@ describe("conferência do a receber com o MedX", () => {
     expect(compararComMedx({ vencido: 0, vencidoQtd: 0, aVencer30: 0, aVencer30Qtd: 0 }, { vencido: null, vencidoQtd: null, aVencer30: 0, aVencer30Qtd: 0 }).situacao).toBe("incompleta");
   });
 });
+
+// Juiz, 29/12: a fatura do mês seguinte de valor fixo não pode sumir como "duplicada".
+describe("duplicadas: mês seguinte e nota fiscal antiga", () => {
+  const hoje = new Date();
+  const iso = (dias: number) => new Date(hoje.getTime() + dias * 86400_000).toISOString().slice(0, 10);
+  it("mesmo número e valor, vencimento no mês seguinte: não casa", () => {
+    const dez = conta("dez", { fornecedor: "Vivo", valor: 134.41, vencimento: "2026-12-25", numeroDocumento: "0464861961", status: "paga" });
+    const jan = conta("jan", { fornecedor: "Vivo", valor: 134.41, vencimento: "2027-01-25", numeroDocumento: "0464861961" });
+    expect(acharDuplicada(jan, [dez])).toBeNull();
+  });
+  it("mesmo número e valor, vencimento a poucos dias: casa", () => {
+    const a = conta("a", { fornecedor: "Vivo", valor: 134.41, vencimento: "2026-12-25", numeroDocumento: "0464861961" });
+    const b = conta("b", { fornecedor: "Vivo", valor: 134.41, vencimento: "2026-12-27", numeroDocumento: "464861961" });
+    expect(acharDuplicada(b, [a])).toEqual({ id: "a", criterio: "numero_valor" });
+  });
+  it("nota fiscal sem boleto não casa com o boleto já pago", () => {
+    const pago = conta("pago", { fornecedor: "SND Distribuição", valor: 103.06, vencimento: iso(-5), linhaDigitavel: "23790000000000000000000000000000000000000000000", status: "paga" });
+    const nota = conta("nota", { fornecedor: "SND Distribuição", valor: 103.06, numeroDocumento: "999", tipoDocumento: "nota_fiscal" });
+    expect(acharDuplicada(nota, [pago])).toBeNull();
+  });
+  it("nota fiscal sem boleto não casa com boleto em aberto de vencimento distante (meses atrás)", () => {
+    const velho = conta("velho", { fornecedor: "SND Distribuição", valor: 103.06, vencimento: iso(-120), linhaDigitavel: "23790000000000000000000000000000000000000000001", status: "a_pagar" });
+    const nota = conta("nota", { fornecedor: "SND Distribuição", valor: 103.06, numeroDocumento: "999", tipoDocumento: "nota_fiscal" });
+    expect(acharDuplicada(nota, [velho])).toBeNull();
+  });
+  it("nota fiscal sem boleto casa com o boleto em aberto desta cobrança", () => {
+    const boleto = conta("boleto", { fornecedor: "SND Distribuição", valor: 103.06, vencimento: iso(6), linhaDigitavel: "23790000000000000000000000000000000000000000002", status: "a_pagar" });
+    const nota = conta("nota", { fornecedor: "SND Distribuição de Produtos de Informática S/A", valor: 103.06, numeroDocumento: "473961", tipoDocumento: "nota_fiscal" });
+    expect(acharDuplicada(nota, [boleto])).toEqual({ id: "boleto", criterio: "nota_fiscal" });
+  });
+});

@@ -24,7 +24,12 @@ interface ConferenciaMedx {
 }
 function ConferidoMedx({ c }: { c: ConferenciaMedx | null | undefined }) {
   if (!c) return null;
-  const hora = new Date(c.em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+  const fuso = { timeZone: "America/Sao_Paulo" } as const;
+  const dia = (d: Date) => d.toLocaleDateString("pt-BR", fuso);
+  // Conferência de outro dia aparece com a data, para não parecer de agora.
+  const hora =
+    (dia(new Date(c.em)) === dia(new Date()) ? "" : `${dia(new Date(c.em)).slice(0, 5)} `) +
+    new Date(c.em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", ...fuso });
   const ruins = c.itens.filter((i) => i.ok === false);
   const texto =
     c.situacao === "ok"
@@ -34,7 +39,7 @@ function ConferidoMedx({ c }: { c: ConferenciaMedx | null | undefined }) {
         : ruins.map((i) => (i.dinheiro ? `diferença de ${reais(Math.abs(i.diferenca ?? 0))} em ${i.nome}` : `diferença de ${Math.abs(i.diferenca ?? 0)} em ${i.nome}`)).join("; ");
   return (
     <span className={c.situacao === "divergente" ? "texto-vermelho" : undefined}>
-      Conferido com o MedX às {hora}: {texto} <Ajuda id="financeiro.conferenciaMedx" />
+      Conferido com o MedX {hora.includes("/") ? "em" : "às"} {hora}: {texto} <Ajuda id="financeiro.conferenciaMedx" />
     </span>
   );
 }

@@ -166,7 +166,14 @@ export interface ContaComparavel {
   numeroDocumento?: string | null;
   parcela?: string | null;
   tipoDocumento?: string | null;
+  /** Situação da conta (só nas candidatas a original): uma paga antiga não serve de original de uma nota nova. */
+  status?: string | null;
 }
+
+/** Datas a até `dias` uma da outra; se faltar uma das duas, não dá para dizer que são de meses diferentes. */
+const perto = (a: string | null | undefined, b: string | null | undefined, dias: number) =>
+  !a || !b || Math.abs(new Date(`${a}T12:00:00Z`).getTime() - new Date(`${b}T12:00:00Z`).getTime()) <= dias * 86400_000;
+const hojeIso = () => new Date().toISOString().slice(0, 10);
 
 const mesmoValor = (a: number | null, b: number | null) => a != null && b != null && Math.abs(a - b) < 0.009;
 /** Só a nota fiscal (sem boleto, sem Pix e sem vencimento): o documento fiscal de uma cobrança que chega por outro e-mail. */
@@ -194,6 +201,8 @@ export function acharDuplicada(nova: ContaComparavel, existentes: ContaComparave
       if (nova.parcela && c.parcela && nova.parcela !== c.parcela) return false;
       const valorOk = nova.valor != null && c.valor != null ? mesmoValor(nova.valor, c.valor) : !!nova.vencimento && nova.vencimento === c.vencimento;
       if (!valorOk) return false;
+      // Mesmo número e valor em meses diferentes = fatura do mês seguinte (o número lido pode ser o da conta/instalação).
+      if (!perto(nova.vencimento, c.vencimento, 15)) return false;
       return fornecedorParecido(c.fornecedor, nova.fornecedor) || (mesmoValor(nova.valor, c.valor) && !!nova.vencimento && nova.vencimento === c.vencimento);
     });
     if (x) return { id: x.id, criterio: "numero_valor" };
@@ -213,7 +222,9 @@ export function acharDuplicada(nova: ContaComparavel, existentes: ContaComparave
   }
   if (soNotaFiscal(nova)) {
     const x = outras
+      // A original tem de ser a cobrança desta nota: em aberto, ou com vencimento perto de hoje (não o boleto pago do mês passado).
       .filter((c) => !soNotaFiscal(c) && mesmoValor(nova.valor, c.valor) && fornecedorParecido(c.fornecedor, nova.fornecedor))
+      .filter((c) => (c.status ? c.status !== "paga" : true) && perto(c.vencimento, hojeIso(), 45))
       .sort((a, b) => Number(!!b.linhaDigitavel) - Number(!!a.linhaDigitavel))[0];
     if (x) return { id: x.id, criterio: "nota_fiscal" };
   }
@@ -245,7 +256,8 @@ async function candidatasOriginais(db: Db) {
     .from(contasPagar)
     .where(and(inArray(contasPagar.status, ["a_pagar", "aprovada", "paga"]), gte(contasPagar.criadaEm, desde)))
     .orderBy(asc(contasPagar.criadaEm));
-  return xs.map(comparavel);
+  // Paga antiga (vencimento a mais de 60 dias) não é original de nada que chega agora.
+  return xs.map(comparavel).filter((c) => c.status !== "paga" || perto(c.vencimento, hojeIso(), 60));
 }
 
 async function duplicada(db: Db, d: Omit<ContaComparavel, "id">) {
