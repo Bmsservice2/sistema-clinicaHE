@@ -317,6 +317,171 @@ const VIEWPORTS = [
       await deve.screenshot({ path: path.join(PASTA, "financeiro-quem-deve.png") });
     } else resumo.push("[computador] /financeiro › Quem deve: sem dados do MedX");
   }
+  // Reunião de 29/12 (só lendo), no computador e no tablet em pé e deitado:
+  // 1) "buracos": em cada grade de blocos, nenhum bloco fica mais de 120 px mais baixo que o vizinho da mesma linha
+  //    e nenhuma linha de quadrados fica pela metade (sobra > 200 px à direita);
+  // 2) listas longas: depois do "Ver mais"/"Ver tudo" (Contas a pagar, Estoque, Início) e na lista de Tratamentos,
+  //    a lista fica numa caixa de no máximo 60% da altura da tela, que rola, com os títulos das colunas parados no alto
+  //    (fundo opaco) e que rola com o dedo (toque simulado);
+  // 3) botão "Excel" com o "?" ao lado do título de Contas a pagar, Quem deve, Estoque, Pedidos e Tratamentos.
+  {
+    const medirBuracos = () =>
+      p.evaluate(() => {
+        const out = [];
+        const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 2 && r.height > 2 && !["absolute", "fixed"].includes(s.position) && s.display !== "none"; };
+        const fundo = (e) => {
+          if (e.matches(".cartao, .kpi, section, table")) return e.getBoundingClientRect().bottom;
+          let bot = e.getBoundingClientRect().top;
+          for (const c of e.children) if (vis(c)) bot = Math.max(bot, c.getBoundingClientRect().bottom);
+          return Math.min(bot, e.getBoundingClientRect().bottom);
+        };
+        const nome = (e) => (e.querySelector("h2, h3, b")?.textContent || e.className || e.tagName).replace(/\s+/g, " ").replace("?", "").trim().slice(0, 40);
+        for (const g of document.querySelectorAll("main *")) {
+          const s = getComputedStyle(g);
+          const grade = s.display === "grid", flex = s.display === "flex" && s.flexWrap === "wrap" && s.flexDirection === "row";
+          if (!grade && !flex) continue;
+          if (g.closest(".suspenso, table, .calendario-barras, .grafico") || g.matches(".calendario-barras")) continue;
+          const filhos = [...g.children].filter(vis);
+          if (filhos.filter((f) => f.matches(".cartao, .kpi, .indicador, section") || f.querySelector(":scope > .cartao")).length < 2) continue;
+          // blocos que ocupam duas linhas de propósito (ex.: Quem deve em A receber) não contam
+          if (filhos.some((f) => getComputedStyle(f).gridRowEnd.includes("span"))) continue;
+          const linhas = [];
+          for (const f of filhos) { const t = f.getBoundingClientRect().top; let l = linhas.find((x) => Math.abs(x.t - t) < 6); if (!l) linhas.push((l = { t, i: [] })); l.i.push(f); }
+          const gr = g.getBoundingClientRect();
+          for (const l of linhas) {
+            const baixo = Math.max(...l.i.map((f) => f.getBoundingClientRect().bottom));
+            if (l.i.length > 1) for (const f of l.i) { const v = Math.round(baixo - fundo(f)); if (v > 120) out.push(`"${nome(f)}" com ${v}px vazios embaixo`); }
+            const sobra = Math.round(gr.right - Math.max(...l.i.map((f) => f.getBoundingClientRect().right)));
+            if (linhas.length > 1 && sobra > 200 && l.i.every((f) => f.matches(".kpi, .indicador"))) out.push(`linha de quadrados pela metade (${sobra}px vazios à direita de "${nome(l.i[0])}")`);
+          }
+        }
+        return out;
+      });
+    const telasBuraco = [
+      ...["Visão geral", "Contas a pagar", "A receber", "Caixa", "Relatórios", "Ajustes"].map((a) => ["financeiro", a]),
+      ["aplicacoes"], ["aplicacoes?aba=tratamentos"], ["aplicacoes?aba=baixas"], ["aplicacoes?aba=protocolos"],
+      ["estoque"], ["estoque?aba=pedidos"], ["estoque?aba=fornecedores"], ["integracoes"], ["inicio"],
+    ];
+    for (const [nomeVp, w, h] of [["computador", 1440, 900], ["tablet-deitado", 1080, 810], ["tablet-em-pe", 810, 1080]]) {
+      vpAtual = nomeVp;
+      await p.setViewportSize({ width: w, height: h });
+      let nBuracos = 0;
+      for (const [tela, aba] of telasBuraco) {
+        rota = tela + (aba ? ` › ${aba}` : "");
+        await p.goto(`${BASE}/${tela}`);
+        if (new URL(p.url()).pathname !== `/${tela.split("?")[0]}`) continue;
+        await p.locator("main .cartao").first().waitFor({ timeout: 10000 }).catch(() => {});
+        if (aba) await p.getByRole("tab", { name: aba, exact: true }).first().click({ timeout: 5000 }).catch(() => anota(nomeVp, rota, "aba não abriu"));
+        await p.waitForTimeout(1200);
+        for (const b of await medirBuracos()) { nBuracos++; anota(nomeVp, rota, `buraco: ${b}`); }
+      }
+      resumo.push(`[${nomeVp}] buracos (vazio > 120 px ao lado de um bloco ou linha de quadrados pela metade): ${nBuracos}`);
+
+      // Listas longas com barra de rolagem e cabeçalho fixo; botão Excel.
+      const conferirCaixa = async (nome, caixa) => {
+        const c = await caixa.evaluate((e) => {
+          const r = e.getBoundingClientRect();
+          e.scrollTop = 0;
+          const max = parseFloat(getComputedStyle(e).maxHeight);
+          const rola = e.scrollHeight > e.clientHeight + 2;
+          e.scrollTop = Math.min(300, e.scrollHeight);
+          const th = e.querySelector("thead th");
+          const colado = th ? Math.abs(th.getBoundingClientRect().top - e.getBoundingClientRect().top) <= 1 : null;
+          const opaco = th ? getComputedStyle(th).backgroundColor !== "rgba(0, 0, 0, 0)" : null;
+          e.scrollTop = 0;
+          return { altura: Math.round(r.height), max, rola, colado, opaco, vh: innerHeight };
+        });
+        if (!(c.max <= c.vh * 0.6 + 1) || c.altura > c.vh * 0.6 + 1) anota(nomeVp, rota, `${nome}: a caixa da lista tem ${c.altura}px (máximo 60% da tela = ${Math.round(c.vh * 0.6)}px)`);
+        if (c.rola && c.colado === false) anota(nomeVp, rota, `${nome}: o título das colunas não ficou parado no alto ao rolar a lista`);
+        if (c.rola && c.opaco === false) anota(nomeVp, rota, `${nome}: o título das colunas fixo está transparente (as linhas aparecem por trás)`);
+        let toque = null;
+        if (c.rola) {
+          await caixa.scrollIntoViewIfNeeded();
+          const bb = await caixa.boundingBox();
+          const cdp = await ctx.newCDPSession(p);
+          const x = bb.x + bb.width / 2, y0 = bb.y + bb.height * 0.8;
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: y0 }] });
+          for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y0 - i * 15 }] });
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          await cdp.detach();
+          await p.waitForTimeout(300);
+          toque = await caixa.evaluate((e) => e.scrollTop);
+          if (!(toque > 0)) anota(nomeVp, rota, `${nome}: a lista não rolou com o dedo (toque)`);
+        }
+        resumo.push(`[${nomeVp}] ${rota} › ${nome}: caixa de ${c.altura}px${c.rola ? `, rola (título fixo: ${c.colado ? "sim" : "não"}, toque rolou ${toque}px)` : ", cabe sem rolar"}`);
+      };
+      const conferirExcel = async (nome, onde) => {
+        const n = await onde.locator(".botao-excel").count();
+        const ajuda = await onde.locator(".botao-excel-grupo .ajuda-botao").count();
+        if (n !== 1 || ajuda !== 1) anota(nomeVp, rota, `${nome}: botão "Excel" com o "?" não apareceu (${n} botão, ${ajuda} "?")`);
+        else {
+          const sai = await onde.locator(".botao-excel-grupo").evaluate((g) => { const c = g.closest(".cartao") ?? g.parentElement; return Math.round(g.getBoundingClientRect().right - c.getBoundingClientRect().right); });
+          if (sai > 0) anota(nomeVp, rota, `${nome}: o botão "Excel" passa ${sai}px da borda do bloco`);
+        }
+      };
+      rota = "financeiro › Contas a pagar";
+      await p.goto(`${BASE}/financeiro`);
+      if (new URL(p.url()).pathname === "/financeiro") {
+        await p.getByRole("tab", { name: "Contas a pagar", exact: true }).click({ timeout: 10000 }).catch(() => {});
+        await p.getByRole("tab", { name: "Todas", exact: true }).first().click({ timeout: 10000 }).catch(() => {});
+        await p.waitForTimeout(800);
+        const contas = p.locator("#lista-contas");
+        await conferirExcel("Contas a pagar", contas.locator("h2"));
+        const mais = contas.getByRole("button", { name: "Ver mais", exact: true });
+        if (await mais.isVisible().catch(() => false)) {
+          if (await contas.locator(".rolagem-lista").count()) anota(nomeVp, rota, "Contas a pagar: a caixa com barra de rolagem já aparece antes do Ver mais");
+          await mais.click();
+          await p.waitForTimeout(300);
+          if (await contas.locator(".rolagem-lista").count()) await conferirCaixa("Contas a pagar depois do Ver mais", contas.locator(".rolagem-lista"));
+          else anota(nomeVp, rota, "Contas a pagar: depois do Ver mais a lista não ficou na caixa com barra de rolagem");
+        } else resumo.push(`[${nomeVp}] ${rota}: sem "Ver mais" (6 contas ou menos)`);
+        rota = "financeiro › A receber";
+        await p.getByRole("tab", { name: "A receber", exact: true }).click({ timeout: 10000 }).catch(() => {});
+        await p.waitForTimeout(800);
+        const deve = p.locator("#quem-deve");
+        if (await deve.locator("table").count()) await conferirExcel("Quem deve", deve.locator("h2"));
+      }
+      rota = "estoque";
+      await p.goto(`${BASE}/estoque`);
+      if (new URL(p.url()).pathname === "/estoque") {
+        await p.locator("#lista-estoque").waitFor({ timeout: 10000 }).catch(() => {});
+        const est = p.locator("#lista-estoque");
+        if (await est.locator("table").count()) await conferirExcel("Estoque", est);
+        const tudo = est.getByRole("button", { name: /^Ver tudo \(/ });
+        if (await tudo.isVisible().catch(() => false)) {
+          await tudo.click();
+          if (await est.locator(".rolagem-lista").count()) await conferirCaixa("Estoque depois do Ver tudo", est.locator(".rolagem-lista"));
+          else anota(nomeVp, rota, "Estoque: depois do Ver tudo a lista não ficou na caixa com barra de rolagem");
+        }
+        rota = "estoque?aba=pedidos";
+        await p.goto(`${BASE}/estoque?aba=pedidos`);
+        await p.locator("main .barra-lote").first().waitFor({ timeout: 10000 }).catch(() => {});
+        await conferirExcel("Pedidos", p.locator("main .barra-lote").first());
+      }
+      rota = "aplicacoes?aba=tratamentos";
+      await p.goto(`${BASE}/aplicacoes?aba=tratamentos`);
+      if (new URL(p.url()).pathname === "/aplicacoes") {
+        await p.locator("main .barra-lote").first().waitFor({ timeout: 10000 }).catch(() => {});
+        await p.getByRole("button", { name: "Todos em andamento", exact: true }).click({ timeout: 5000 }).catch(() => {});
+        await p.waitForTimeout(300);
+        await conferirExcel("Tratamentos", p.locator("main .barra-lote").first());
+        const caixa = p.locator("main .rolagem-lista").first();
+        if (await caixa.count()) await conferirCaixa("Tratamentos", caixa);
+        else if (await p.locator("main table").count()) anota(nomeVp, rota, "Tratamentos: a lista não está na caixa com barra de rolagem");
+      }
+      rota = "inicio";
+      await p.goto(`${BASE}/inicio`);
+      if (new URL(p.url()).pathname === "/inicio") {
+        await p.locator("main .fila, main .vazio").first().waitFor({ timeout: 10000 }).catch(() => {});
+        const tudo = p.getByRole("button", { name: /^Ver tudo \(/ }).first();
+        if (await tudo.isVisible().catch(() => false)) {
+          await tudo.click();
+          if (await p.locator("main .fila.lista-rolavel").count()) await conferirCaixa("Fila depois do Ver tudo", p.locator("main .fila.lista-rolavel"));
+          else anota(nomeVp, rota, "Início: depois do Ver tudo a fila não ficou na caixa com barra de rolagem");
+        }
+      }
+    }
+  }
   // Estoque › Fornecedores (só lendo): colunas do histórico e das ações, painel de Ocorrências (só abre e fecha)
   // e, para quem edita, o cadastro com os campos novos e os dias de entrega fáceis de tocar (abre e cancela, não salva).
   rota = "estoque?aba=fornecedores";
@@ -372,7 +537,7 @@ const VIEWPORTS = [
       await p.waitForTimeout(800);
       const sel = aba === "fornecedores" ? "main .cartao:has(> .barra-lote h3)" : "main .cartao:has(> .barra-lote h3):has(table)";
       const rolam = await p.locator(sel).evaluateAll((els) =>
-        els.filter((e) => e.querySelector("table")).map((e) => ({ titulo: (e.querySelector("h3")?.textContent || "").replace("?", "").trim().slice(0, 50), sobra: e.scrollWidth - e.clientWidth })).filter((x) => x.sobra > 2),
+        els.filter((e) => e.querySelector("table")).map((e) => ({ titulo: (e.querySelector("h3")?.textContent || "").replace("?", "").trim().slice(0, 50), sobra: Math.max(e.scrollWidth - e.clientWidth, ...[...e.querySelectorAll(".rolagem")].map((r) => r.scrollWidth - r.clientWidth)) })).filter((x) => x.sobra > 2),
       );
       for (const x of rolam) anota(nomeVp, rota, `${rotulo} "${x.titulo}" rola ${x.sobra}px para o lado`);
       await p.screenshot({ path: path.join(PASTA, `${nomeVp}-estoque-${aba}-largura.png`), fullPage: true });

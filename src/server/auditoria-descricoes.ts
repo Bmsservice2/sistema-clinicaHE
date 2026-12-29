@@ -129,6 +129,10 @@ export const DESCRICOES: Record<string, string> = {
   "financeiro.saldo_informado": "Informou o saldo do banco",
   "financeiro.fechamento_baixado": "Baixou o fechamento do mês",
   "financeiro.resumo_enviado": "Enviou o resumo financeiro",
+  "financeiro.duplicada_marcada": "Marcou uma conta como duplicada",
+  "financeiro.nao_duplicada": "Disse que uma conta não é duplicada",
+  "financeiro.duplicada_reaberta": "Conta duplicada voltou para a fila (a original foi cancelada)",
+  "financeiro.duplicadas_reconferidas": "Reconferiu as contas duplicadas",
   // MedX, LGPD e sistema
   "medx.previa": "Conferiu uma gravação no MedX (prévia)",
   "medx.executada": "Gravou no MedX",

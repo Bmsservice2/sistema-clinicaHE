@@ -9,6 +9,8 @@ const DATA_BR = /^(\d{2})\/(\d{2})\/(\d{4})$/;
 // "R$ 1.400,00", "-R$ 12,00", "− R$ 12,00" (o espaço do toLocaleString é o \u00a0).
 const REAIS = /^([−-])?\s*R\$\s*([−-])?\s*([\d.]+,\d{2})$/;
 const INTEIRO = /^\d+$/;
+// Número com vírgula decimal e/ou ponto de milhar ("1.234", "12,5", "-3,75"): só em coluna numérica.
+const NUMERO_BR = /^-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?$/;
 const PORCENTO = /^(-?[\d.]+(?:,\d+)?)%$/;
 
 type Celula = string | number | Date | null;
@@ -31,6 +33,7 @@ export function converter(texto: string, numerica = false): Valor {
   const pc = PORCENTO.exec(t);
   if (pc) return { v: Number(pc[1]!.replace(/\./g, "").replace(",", ".")) / 100, fmt: "0.0%" };
   if (numerica && INTEIRO.test(t)) return { v: Number(t) };
+  if (numerica && NUMERO_BR.test(t)) return { v: Number(t.replace(/\./g, "").replace(",", ".")) };
   return { v: t };
 }
 
@@ -115,10 +118,43 @@ export function lerMenu(caixa: HTMLElement) {
   return { linhas, maxCols };
 }
 
+type Linha = ReturnType<typeof lerMenu>["linhas"][number];
+
 /** Gera e baixa o .xlsx do menu aberto. */
 export async function baixarExcel(caixa: HTMLElement, titulo: string, sub?: string) {
-  const { default: ExcelJS } = await import("exceljs");
   const { linhas, maxCols } = lerMenu(caixa);
+  await gerarXlsx(titulo, sub, linhas, maxCols);
+}
+
+/** Coluna de uma tabela da tela para a planilha: o título e se é numérica (alinhada à direita na tela). */
+export interface ColunaPlanilha {
+  t: string;
+  num?: boolean;
+}
+
+/**
+ * Monta as linhas da planilha de uma tabela da própria tela (Contas a pagar, Quem deve, Estoque, Pedidos,
+ * Tratamentos). Recebe TODAS as linhas da lista (não só as que aparecem antes do "Ver mais"), com o texto igual ao
+ * da tela; o texto vira número, data ou porcentagem como no menu suspenso.
+ */
+export function linhasDaTabela(colunas: ColunaPlanilha[], dados: (string | number | null | undefined)[][], totais: [string, string][] = []) {
+  const linhas: Linha[] = [{ tipo: "cabecalho", celulas: colunas.map((c) => ({ v: c.t })) }];
+  for (const d of dados) linhas.push({ tipo: "dado", celulas: d.map((x, i) => (typeof x === "number" ? { v: x } : converter(x ?? "", colunas[i]?.num))) });
+  if (totais.length) {
+    linhas.push({ tipo: "vazio", celulas: [] });
+    for (const [rot, val] of totais) linhas.push({ tipo: "total", celulas: [{ v: rot }, converter(val, true)] });
+  }
+  return { linhas, maxCols: Math.max(2, colunas.length) };
+}
+
+/** Gera e baixa o .xlsx de uma tabela da tela (todas as linhas da lista, não só as visíveis). */
+export async function baixarTabela(titulo: string, colunas: ColunaPlanilha[], dados: (string | number | null | undefined)[][], sub?: string, totais?: [string, string][]) {
+  const { linhas, maxCols } = linhasDaTabela(colunas, dados, totais);
+  await gerarXlsx(titulo, sub, linhas, maxCols);
+}
+
+async function gerarXlsx(titulo: string, sub: string | undefined, linhas: Linha[], maxCols: number) {
+  const { default: ExcelJS } = await import("exceljs");
   const wb = new ExcelJS.Workbook();
   wb.creator = "Painel Clínica HE";
   const ws = wb.addWorksheet(titulo.replace(/[\\/?*[\]:]/g, " ").slice(0, 31).trim() || "Lista");

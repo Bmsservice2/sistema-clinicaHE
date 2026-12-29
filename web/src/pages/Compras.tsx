@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, dataHora } from "../api";
 import { Ajuda } from "../ajuda/Ajuda";
+import { BotaoExcel } from "./BotaoExcel";
 import type { ChaveAjuda } from "../ajuda/textos";
 import { MenuLista, clicavel, rolarAte, useMenu, type Coluna } from "./MenuQuadrado";
 
@@ -277,6 +278,19 @@ export function Pedidos() {
             Todos (45 dias)
           </button>
           <Ajuda id="estoque.pedidos.filtros" />
+          <BotaoExcel
+            titulo={filtro === "todos" ? "Pedidos de compra dos últimos 45 dias" : "Pedidos de compra em andamento"}
+            ajuda="estoque.pedidos.excel"
+            montar={() => ({
+              colunas: [{ t: "Pedido nº", num: true }, { t: "Fornecedor" }, { t: "Situação" }, { t: "Criado em" }, { t: "Previsão de entrega" }, { t: "Item" }, { t: "Apresentação" }, { t: "Controlado" }, { t: "Sugerido", num: true }, { t: "Pedir", num: true }, { t: "Custo un.", num: true }, { t: "Recebido", num: true }, { t: "Total do pedido", num: true }],
+              linhas: lista.flatMap((p) => {
+                const data = (x: string | null) => (x ? new Date(`${x.slice(0, 10)}T12:00:00-03:00`).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "—");
+                const cab = [p.numero, p.fornecedor?.nome ?? "sem fornecedor", STATUS[p.status][0] + (p.atrasado ? " · atrasado" : ""), data(p.criadoEm), data(p.previsaoEntrega)];
+                if (!p.itens.length) return [[...cab, "(sem itens)", "", "", null, null, null, null, p.total]];
+                return p.itens.map((i) => [...cab, i.nome, i.apresentacao ?? "", i.controlado ? "sim" : "não", i.quantidadeSugerida, i.quantidade, i.custoUnitario, ["enviado", "parcial", "entregue"].includes(p.status) ? i.recebido : null, p.total]);
+              }),
+            })}
+          />
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <button className="botao" onClick={() => acao.mutate({ rota: "/api/compras", ok: "Pedido em branco criado." })}>
@@ -886,6 +900,8 @@ export function Fornecedores() {
         {q.data.fornecedores.length === 0 ? (
           <div className="vazio">Nenhum fornecedor cadastrado. A lista com prazos vem da Dra. Renata (09/12).</div>
         ) : (
+          // Lista longa: caixa com altura máxima, barra de rolagem e títulos das colunas fixos (diretor, 29/12).
+          <div className="rolagem rolagem-lista">
           <table className="tabela">
             <thead>
               <tr>
@@ -999,6 +1015,7 @@ export function Fornecedores() {
               })}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </>

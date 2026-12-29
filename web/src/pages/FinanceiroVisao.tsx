@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Ajuda } from "../ajuda/Ajuda";
+import { BotaoExcel } from "./BotaoExcel";
 import { api, dataHora } from "../api";
 import { clicavel, MenuCaixa, MenuDetalhe, useMenu, type PedidoDetalhe } from "./FinanceiroDetalhe";
 
@@ -15,6 +16,28 @@ interface InfoMedx {
   /** "faturas": o MedX não tem recebimentos baixados e as entradas mostram o faturado. */
   fonteEntradas?: "recebimentos" | "faturas";
 }
+/** Conferência do a receber com os totais do próprio MedX (feita a cada leitura). */
+interface ConferenciaMedx {
+  em: string;
+  situacao: "ok" | "divergente" | "incompleta";
+  itens: { chave: string; nome: string; painel: number; medx: number | null; diferenca: number | null; ok: boolean | null; dinheiro: boolean }[];
+}
+function ConferidoMedx({ c }: { c: ConferenciaMedx | null | undefined }) {
+  if (!c) return null;
+  const hora = new Date(c.em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+  const ruins = c.itens.filter((i) => i.ok === false);
+  const texto =
+    c.situacao === "ok"
+      ? "bate"
+      : c.situacao === "incompleta"
+        ? "o MedX não respondeu todos os totais"
+        : ruins.map((i) => (i.dinheiro ? `diferença de ${reais(Math.abs(i.diferenca ?? 0))} em ${i.nome}` : `diferença de ${Math.abs(i.diferenca ?? 0)} em ${i.nome}`)).join("; ");
+  return (
+    <span className={c.situacao === "divergente" ? "texto-vermelho" : undefined}>
+      Conferido com o MedX às {hora}: {texto} <Ajuda id="financeiro.conferenciaMedx" />
+    </span>
+  );
+}
 interface Comparacao {
   valor: number | null;
   anterior: number | null;
@@ -24,6 +47,7 @@ interface Visao {
   hoje: string;
   centro: Centro;
   medx: InfoMedx | null;
+  conferenciaMedx?: ConferenciaMedx | null;
   blocos: {
     periodo: { mes: string; ateDia: number; comparadoCom: string; ateDiaComparado: number };
     entradas: Comparacao;
@@ -193,8 +217,8 @@ export function VisaoGeral({ centro, irPara, abrirConta }: { centro: Centro; irP
         {p.isLoading ? <div className="vazio">Calculando…</div> : p.data ? <CurvaCaixa p={p.data} abrir={(el, dia) => menuCaixa.abrir(el, dia)} /> : <div className="vazio">Previsão indisponível agora.</div>}
       </div>
 
-      <div className="grade g-2" style={{ marginBottom: 16 }}>
-        <div className="cartao">
+      <div className="grade g-2 visao-dinheiro" style={{ marginBottom: 16 }}>
+        <div className="cartao visao-para-onde">
           <h2>
             Para onde foi o dinheiro <Ajuda id="financeiro.visao.categorias" />
           </h2>
@@ -224,7 +248,9 @@ export function VisaoGeral({ centro, irPara, abrirConta }: { centro: Centro; irP
           <Saude s={v.saude} abrir={(el, chave, titulo) => menu.abrir(el, { tipo: "saude", chave, titulo })} />
         </div>
       )}
-      <Rodape medx={v.medx} />
+      <Rodape medx={v.medx}>
+        <ConferidoMedx c={v.conferenciaMedx} />
+      </Rodape>
     </>
   );
 }
@@ -687,6 +713,7 @@ interface DadosReceber {
     totalDevedores?: number;
   } | null;
   ranking: { id: number; nome: string; total: number; pagamentos: number; ultimo: string }[];
+  conferenciaMedx?: ConferenciaMedx | null;
 }
 
 const FAIXAS_ATRASO = [
@@ -832,6 +859,19 @@ export function AReceber() {
             <div className="cartao cq-filtros receber-quem-deve" id="quem-deve">
               <h2>
                 Quem deve <Ajuda id="financeiro.receber.devedores" />
+                {r.devedores.length > 0 && <span style={{ marginLeft: "auto" }} />}
+                {r.devedores.length > 0 && (
+                  <BotaoExcel
+                    titulo="Quem deve"
+                    sub={filtrando ? "Com os filtros da tela" : undefined}
+                    ajuda="financeiro.receber.excel"
+                    montar={() => ({
+                      colunas: [{ t: "Paciente" }, { t: "Valor", num: true }, { t: "Parcelas", num: true }, { t: "Vencido desde" }, { t: "Dias de atraso", num: true }],
+                      linhas: devedores.map((x) => [x.nome, x.valor, x.parcelas, dataBr(x.maisAntigo), x.dias]),
+                      totais: [["Total", reais(devedores.reduce((s, x) => s + x.valor, 0))]],
+                    })}
+                  />
+                )}
               </h2>
               {r.devedores.length === 0 ? (
                 <div className="vazio">Nenhuma parcela vencida. 🎉</div>
@@ -910,7 +950,9 @@ export function AReceber() {
         </>
       )}
       {!r && ranking(true)}
-      <Rodape medx={d.medx} />
+      <Rodape medx={d.medx}>
+        <ConferidoMedx c={d.conferenciaMedx} />
+      </Rodape>
     </>
   );
 }

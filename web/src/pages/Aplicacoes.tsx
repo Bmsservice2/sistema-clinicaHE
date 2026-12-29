@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Remarcar, type AlvoRemarcar } from "./Vagas";
 import { api, dataHora } from "../api";
 import { Ajuda } from "../ajuda/Ajuda";
+import { BotaoExcel } from "./BotaoExcel";
 import { MenuLista, clicavel, rolarAte, useMenu, type Coluna } from "./MenuQuadrado";
 
 /** S8 · Aplicações (T6): fila da enfermagem, tratamentos e protocolos. */
@@ -55,6 +56,8 @@ interface Fila {
 const fuso = { timeZone: "America/Sao_Paulo" } as const;
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { ...fuso, hour: "2-digit", minute: "2-digit" });
 const dia = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { ...fuso, day: "2-digit", month: "2-digit" }) : "—");
+/** dd/mm/aaaa: na planilha do "Excel" vira data. */
+const diaAno = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { ...fuso, day: "2-digit", month: "2-digit", year: "numeric" }) : "—");
 const amanhaIso = () => new Date(Date.now() - 3 * 3600_000 + 86400_000).toISOString().slice(0, 10);
 const STATUS_HOJE: Record<number, [string, string]> = { 2: ["Chegou", "p-azul"], 10: ["Em aplicação", "p-azul"], 11: ["Aplicada", "p-verde"], 3: ["Faltou", "p-vermelho"] };
 
@@ -311,11 +314,43 @@ function Tratamentos({ d, pode, acao }: { d: Fila; pode: (p: string) => boolean;
             ))}
             <Ajuda id="estoque.aplic.tratamentos.filtros" />
           </div>
-          <span className="mudo" style={{ fontSize: 12 }}>{d.resumo.emAndamento} tratamentos em andamento</span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <span className="mudo" style={{ fontSize: 12 }}>{d.resumo.emAndamento} tratamentos em andamento</span>
+            <BotaoExcel
+              titulo={`Tratamentos ${filtro === "acao" ? "que pedem ação" : filtro === "fim" ? "no fim" : "em andamento"}`}
+              ajuda="estoque.aplic.tratamentos.excel"
+              montar={() => ({
+                colunas: [{ t: "Paciente" }, { t: "Vendido em" }, { t: "Última aplicação" }, { t: "Protocolo" }, { t: "Intervalo (dias)", num: true }, { t: "Sessões feitas", num: true }, { t: "Sessões no total", num: true }, { t: "Próxima" }, { t: "Na agenda", num: true }, { t: "Situação" }],
+                linhas: lista.map((t) => [
+                  t.pacienteNome ?? "—",
+                  diaAno(t.data),
+                  diaAno(t.ultimaAplicacao),
+                  t.procedimento,
+                  t.intervaloDias ?? null,
+                  t.feitas,
+                  t.sessoes,
+                  t.proximaAgendada ? `${dia(t.proximaAgendada)} ${hora(t.proximaAgendada)}` : t.proximaEsperada ? `esperada ${dia(t.proximaEsperada)}` : "—",
+                  t.programadas,
+                  [
+                    t.atrasado && "Atrasado",
+                    t.aProgramar > 0 && `${t.aProgramar} a programar`,
+                    t.semBaixa > 0 && `${t.semBaixa} sem baixa`,
+                    t.fim && (t.fimAvisadoEm ? "fim avisado" : "fim do tratamento"),
+                    t.faltouEm && `Faltou ${dia(t.faltouEm)}`,
+                    t.ambiguo && "conferir divisão",
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                ]),
+              })}
+            />
+          </span>
         </div>
         {lista.length === 0 ? (
           <div className="vazio">Nada por aqui.</div>
         ) : (
+          // Lista longa (pedido do diretor, 29/12): caixa com altura máxima, barra de rolagem e títulos das colunas fixos.
+          <div className="rolagem rolagem-lista">
           <table className="tabela">
             <thead>
               <tr>
@@ -421,6 +456,7 @@ function Tratamentos({ d, pode, acao }: { d: Fila; pode: (p: string) => boolean;
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </>

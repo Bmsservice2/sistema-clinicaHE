@@ -176,7 +176,7 @@ export function Inicio({ pode, telas }: { pode: (p: string) => boolean; telas: s
             <div className="vazio">Nada pendente aqui. 🎉</div>
           ) : (
             <>
-            <ul className="fila">
+            <ul className={`fila ${fila5.expandido ? "lista-rolavel" : ""}`}>
               {fila5.visiveis.map((i) => (
                 <li key={i.id} className={i.atrasado && i.tipo !== "excecao" ? "atrasado" : ""}>
                   <span className={`pilula ${TIPOS[i.tipo][1]}`}>{TIPOS[i.tipo][0]}</span>
@@ -200,7 +200,7 @@ export function Inicio({ pode, telas }: { pode: (p: string) => boolean; telas: s
           )}
         </div>
 
-        <div className="cartao">
+        <div className="cartao inicio-agenda">
           <h2>
             Agenda de hoje <Ajuda id="geral.inicio.agenda" />
             <small className="mudo" style={{ fontWeight: 500, marginLeft: "auto", display: "flex", alignItems: "center", gap: 6 }}>
@@ -215,6 +215,8 @@ export function Inicio({ pode, telas }: { pode: (p: string) => boolean; telas: s
           {d.agenda.length === 0 ? (
             <div className="vazio">{d.sincronizacaoAgenda ? "Nenhum agendamento hoje." : "A agenda aparece aqui depois da 1ª sincronização com o MedX."}</div>
           ) : (
+            // Tela larga: a agenda acompanha a altura da fila e rola por dentro (sem o espaço vazio embaixo da fila).
+            <div className="rolagem inicio-agenda-lista">
             <table className="tabela">
               <tbody>
                 {d.agenda.map((a) => (
@@ -231,6 +233,7 @@ export function Inicio({ pode, telas }: { pode: (p: string) => boolean; telas: s
                 ))}
               </tbody>
             </table>
+            </div>
           )}
           {d.sincronizacaoAgenda?.em && (
             <div className="mudo" style={{ fontSize: 12, marginTop: 8 }}>

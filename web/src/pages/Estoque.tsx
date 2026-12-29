@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { CompraDoItem, Fornecedores, Pedidos } from "./Compras";
 import { api, dataHora } from "../api";
 import { Ajuda } from "../ajuda/Ajuda";
+import { BotaoExcel } from "./BotaoExcel";
 import { MenuLista, clicavel, rolarAte, useMenu, type Coluna } from "./MenuQuadrado";
 
 /** S9 · Estoque × mínimo × consumo (E1 · T7a), lido do MedX. */
@@ -302,11 +303,37 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
               ))}
               <Ajuda id="estoque.filtros" />
             </div>
-            <input aria-label="Buscar item" placeholder="Buscar item…" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ maxWidth: 240 }} />
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <input aria-label="Buscar item" placeholder="Buscar item…" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ maxWidth: 240 }} />
+              <BotaoExcel
+                titulo={`Estoque ${filtro === "acao" ? "itens que pedem ação" : filtro === "" ? "todos os itens" : filtro === "sem_consumo" ? "itens sem consumo" : SITUACOES[filtro][0]}`}
+                sub={t ? `Busca: ${busca.trim()}` : undefined}
+                ajuda="estoque.excel"
+                montar={() => ({
+                  colunas: [{ t: "Item" }, { t: "Apresentação" }, { t: "Marca" }, { t: "Próximo vencimento" }, { t: "Saldo", num: true }, { t: "Mínimo MedX", num: true }, { t: "Mínimo sugerido", num: true }, { t: "Consumo/dia", num: true }, { t: "Cobertura (dias)", num: true }, { t: "Situação" }, { t: "Vencido com saldo", num: true }],
+                  linhas: lista.map((i) => [
+                    i.nome,
+                    i.apresentacao ?? "",
+                    i.marca ?? "",
+                    i.proximoVencimento ? new Date(`${i.proximoVencimento.slice(0, 10)}T12:00:00-03:00`).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "—",
+                    i.saldo,
+                    i.minimoMedx,
+                    i.minimoSugerido,
+                    i.consumoDia,
+                    i.cobertura,
+                    SITUACOES[i.situacao][0],
+                    i.vencidoComSaldo || null,
+                  ]),
+                })}
+              />
+            </span>
           </div>
           {lista.length === 0 ? (
             <div className="vazio">{d.itens.length ? "Nenhum item neste filtro." : "Nenhum item lido do MedX ainda."}</div>
           ) : (
+            // Com "Ver tudo" aberto, a lista fica numa caixa com barra de rolagem e os títulos das colunas fixos (diretor, 29/12);
+            // com um item aberto, a caixa se solta.
+            <div className={`rolagem ${itens10.expandido && aberto == null ? "rolagem-lista" : ""}`}>
             <table className="tabela">
               <thead>
                 <tr>
@@ -334,7 +361,14 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
               <tbody>
                 {itens10.visiveis.map((i) => (
                   <Fragment key={i.itemId}>
-                    <tr id={`item-${i.itemId}`} onClick={() => setAberto(aberto === i.itemId ? null : i.itemId)} style={{ cursor: "pointer" }} className={aberto === i.itemId ? "selecionada" : ""}>
+                    <tr
+                      id={`item-${i.itemId}`}
+                      onClick={(e) => {
+                        // Na caixa com barra de rolagem, o item aberto solta a caixa (os lotes e o cálculo não ficam espremidos).
+                        const naCaixa = !!e.currentTarget.closest(".rolagem-lista");
+                        setAberto(aberto === i.itemId ? null : i.itemId);
+                        if (naCaixa && aberto !== i.itemId) requestAnimationFrame(() => document.getElementById(`item-${i.itemId}`)?.scrollIntoView({ block: "start" }));
+                      }} style={{ cursor: "pointer" }} className={aberto === i.itemId ? "selecionada" : ""}>
                       <td>
                         <b>{i.nome}</b>
                         <div className="mudo" style={{ fontSize: 12 }}>
@@ -429,6 +463,7 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
                 ))}
               </tbody>
             </table>
+            </div>
           )}
           {itens10.botao}
         </div>
@@ -443,7 +478,7 @@ function Itens({ pode }: { pode: (p: string) => boolean }) {
           {d.vencimentos.length === 0 ? (
             <div className="mudo">Nada vencendo.</div>
           ) : (
-            <ul className="lista-simples">
+            <ul className={`lista-simples ${venc10.expandido ? "lista-rolavel" : ""}`}>
               {venc10.visiveis.map((v, k) => (
                 <li key={k}>
                   <div style={{ minWidth: 0 }}>

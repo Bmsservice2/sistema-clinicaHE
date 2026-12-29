@@ -1181,3 +1181,66 @@ tr[data-clicavel]:hover td { background: var(--pd-hover); }
 .calendario-barras div[data-clicavel]:hover { box-shadow: 0 0 0 1px var(--pd-ouro-2); }
 .linha-kv[data-clicavel]:hover span:first-child { text-decoration: underline; text-underline-offset: 3px; }
 .pilula[data-clicavel]:hover { text-decoration: underline; text-underline-offset: 2px; }
+/* 16.6 Reunião de alinhamento (29/12): "tapar os buracos" (espaços vazios ao lado ou embaixo de um bloco), barra de
+   rolagem nas listas longas, títulos das colunas fixos e o botão "Excel" das tabelas. Nada de cor, letra ou ordem muda. */
+/* 16.6.1 Lista longa (depois do "Ver mais" / "Ver tudo", e as tabelas sem limite): caixa com altura máxima e barra de
+   rolagem, que rola com o dedo no tablet. Quando chega ao fim, o arraste continua rolando a página. */
+.rolagem-lista, .lista-rolavel { max-height: 60vh; overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
+.lista-rolavel { padding-right: 4px; }
+/* 16.6.2 Títulos das colunas fixos enquanto a tabela rola dentro do bloco (listas longas, Quem deve, ranking).
+   Fundo branco (igual ao do cartão) para as linhas não aparecerem por trás, e a linha de baixo acompanha. */
+.cartao:not(.escuro) :is(.rolagem, .rolagem-fixa, .rolagem-lista):not(.suspenso-tabela) > .tabela thead th {
+  position: sticky; top: 0; z-index: 2; background: var(--pd-branco); background-clip: padding-box; box-shadow: inset 0 -1px 0 var(--pd-borda);
+}
+/* 16.6.3 Botão "Excel" ao lado do título da tabela (com o "?"). */
+.botao-excel-grupo { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.botao-excel { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 14px; white-space: nowrap; }
+.botao-excel:disabled { opacity: 0.5; cursor: default; }
+/* 16.6.4 Quadrados (números do alto das telas e Saúde financeira): a última linha pela metade deixava um buraco à
+   direita. Agora os quadrados da última linha se alargam e ocupam a linha toda. Quantos cabem por linha não muda
+   (mesma largura mínima de antes). No celular (até 700 px) continua a grade de 2 colunas. */
+@media (min-width: 701px) {
+  .kpis, .indicadores { display: flex; flex-wrap: wrap; }
+  .kpis > *, .indicadores > * { flex: 1 1 150px; min-width: 0; }
+  .kpis-dinheiro > * { flex-basis: 190px; }
+  .indicadores > * { flex-basis: 200px; }
+  /* Valores em reais: a letra continua do tamanho de antes (o da largura de uma coluna), mesmo no quadrado alargado.
+     --n = quantos cabem por linha (largura mínima 190 px + 16 px de espaço), limitado à quantidade de quadrados. */
+  .kpis-dinheiro { container: kpis-dinheiro / inline-size; --qtd: 6; }
+  .kpis-dinheiro:has(> :nth-child(1):last-child) { --qtd: 1; }
+  .kpis-dinheiro:has(> :nth-child(2):last-child) { --qtd: 2; }
+  .kpis-dinheiro:has(> :nth-child(3):last-child) { --qtd: 3; }
+  .kpis-dinheiro:has(> :nth-child(4):last-child) { --qtd: 4; }
+  .kpis-dinheiro:has(> :nth-child(5):last-child) { --qtd: 5; }
+  .kpis-dinheiro .kpi { container-type: normal; --n: 1; }
+  @container kpis-dinheiro (min-width: 396px) { .kpis-dinheiro .kpi { --n: 2; } }
+  @container kpis-dinheiro (min-width: 602px) { .kpis-dinheiro .kpi { --n: 3; } }
+  @container kpis-dinheiro (min-width: 808px) { .kpis-dinheiro .kpi { --n: 4; } }
+  @container kpis-dinheiro (min-width: 1014px) { .kpis-dinheiro .kpi { --n: 5; } }
+  @container kpis-dinheiro (min-width: 1220px) { .kpis-dinheiro .kpi { --n: 6; } }
+  .kpis-dinheiro .kpi b {
+    font-size: min(34px, calc(((100cqi - (min(var(--n), var(--qtd)) - 1) * 16px) / min(var(--n), var(--qtd)) - 42px) / (var(--digitos, 12) * 0.62)));
+  }
+}
+/* 16.6.5 Financeiro › Visão geral (tela larga, duas colunas): "De onde veio o dinheiro" era bem mais baixo que "Para onde
+   foi o dinheiro". Os dois ficam da mesma altura: a lista das categorias rola por dentro (mínimo de 360 px à vista). */
+@media (min-width: 1101px) {
+  .visao-dinheiro { align-items: stretch; }
+  .visao-para-onde { display: flex; flex-direction: column; }
+  .visao-para-onde > .barras-h { flex: 1 1 0; min-height: 360px; contain: size; overflow-y: auto; -webkit-overflow-scrolling: touch; align-content: start; padding-right: 6px; }
+}
+/* 16.6.6 Início (tela larga, duas colunas): a Agenda de hoje acompanha a altura da Fila e rola por dentro (mínimo de 260 px). */
+@media (min-width: 1101px) {
+  .g-inicio:has(> .inicio-agenda) { align-items: stretch; }
+  .inicio-agenda { display: flex; flex-direction: column; }
+  .inicio-agenda > .inicio-agenda-lista { flex: 1 1 0; min-height: 260px; contain: size; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+}
+/* 16.6.7 Telas muito largas (acima de 1500 px, onde há duas colunas): em Contas a pagar, "Próximos 30 dias" fica da altura
+   da lista (o gráfico de barras cresce até 320 px); em Relatórios, o Fechamento fica da altura do Resumo. */
+@media (min-width: 1501px) {
+  .g-objecoes:has(> .contas-lado) { align-items: stretch; }
+  .contas-lado { grid-template-rows: minmax(0, 1fr); }
+  .contas-lado > .calendario-cartao { display: flex; flex-direction: column; }
+  .calendario-cartao > .calendario-barras { flex: 1 1 74px; height: auto; min-height: 74px; max-height: 320px; }
+  .fechamento-grade { align-items: stretch; }
+}

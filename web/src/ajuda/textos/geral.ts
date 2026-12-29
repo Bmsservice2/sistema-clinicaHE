@@ -66,7 +66,10 @@ export const geral = {
   "geral.inicio.agenda": {
     titulo: "Agenda de hoje",
     paraQue: "As consultas de hoje, lidas do MedX, com a situação de cada paciente (confirmou, chegou, faltou…).",
-    comoUsar: ["Só consulta: para marcar, desmarcar ou mudar algo, use o MedX ou as telas de Agenda e Confirmações."],
+    comoUsar: [
+      "Só consulta: para marcar, desmarcar ou mudar algo, use o MedX ou as telas de Agenda e Confirmações.",
+      "No computador e na tela larga, a agenda fica da altura da Fila: arraste a lista com o dedo (ou use a rodinha do mouse) para ver os outros horários.",
+    ],
     dica: "Em cima, à direita, aparece há quanto tempo o painel leu o MedX pela última vez.",
   },
   // ── Topo e menu ──
@@ -86,8 +89,9 @@ export const geral = {
     comoUsar: [
       "Clique em \"Ver tudo\" para abrir a lista inteira.",
       "Clique em \"Mostrar menos\" para voltar a ver só os primeiros.",
+      "Com a lista inteira aberta, ela fica numa caixa com barra de rolagem: arraste a lista com o dedo (ou use a rodinha do mouse) para ver o resto. Os títulos das colunas ficam parados no alto.",
     ],
-    dica: "A ordem não muda: os primeiros da lista são sempre os mais urgentes.",
+    dica: "A ordem não muda: os primeiros da lista são sempre os mais urgentes. Para rolar a página, arraste fora da caixa da lista.",
   },
   "geral.em-atualizacao": {
     titulo: "Em atualização",

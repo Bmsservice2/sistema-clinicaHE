@@ -160,8 +160,29 @@ export const financeiro = {
       'Clique em "Ver mais" para mostrar mais 6 contas.',
       'Clique em "Ver menos" para voltar a mostrar só 6.',
       "Ao trocar Abertas / Pagas / Todas ou Clínica / Sócia / Tudo, a lista volta a mostrar 6.",
+      "Com mais de 6 contas à vista, a lista fica numa caixa com barra de rolagem: arraste com o dedo (ou use a rodinha do mouse) para ver as outras. Os títulos das colunas ficam parados no alto. Ao abrir uma conta, a caixa se solta para mostrar a conta inteira; feche a conta para a caixa voltar.",
     ],
     dica: "Ao abrir uma conta pela Caixa de cobranças, ela aparece na lista mesmo que esteja depois das 6 primeiras.",
+  },
+  "financeiro.contas.excel": {
+    titulo: "Baixar as contas em Excel",
+    paraQue: "Guarda no seu aparelho uma planilha com as contas a pagar que estão na lista agora, para abrir no Excel, imprimir ou mandar para o contador.",
+    comoUsar: [
+      "Escolha Abertas, Pagas ou Todas (e Clínica, Sócia ou Tudo) para deixar na lista só o que você quer.",
+      "Clique no botão \"Excel\", ao lado do título Contas a pagar.",
+      "Abra o arquivo que foi baixado. O nome é o título da lista com a data de hoje.",
+    ],
+    dica: "A planilha traz todas as contas da lista, mesmo as que estão escondidas atrás do \"Ver mais\". Valores em reais e datas já vêm prontos para fazer contas.",
+  },
+  "financeiro.receber.excel": {
+    titulo: "Baixar quem deve em Excel",
+    paraQue: "Guarda no seu aparelho uma planilha com os pacientes que devem, para fazer a cobrança fora do painel ou mandar para alguém.",
+    comoUsar: [
+      "Use a busca e os filtros (Atraso, Parcelas, Vencimento) se quiser só uma parte dos pacientes.",
+      "Clique no botão \"Excel\", ao lado do título Quem deve.",
+      "Abra o arquivo que foi baixado.",
+    ],
+    dica: "A planilha traz todos os pacientes da lista com o filtro de agora, na mesma ordem da tela, com o valor, as parcelas e desde quando está vencido.",
   },
   "financeiro.filtroCentro": {
     titulo: "Clínica / Sócia / Tudo",
@@ -220,6 +241,7 @@ export const financeiro = {
       "A marca escura sobre a barra é a média dos 3 meses anteriores.",
       'Quando a barra passa muito da marca, aparece "acima do normal" em vermelho.',
       "Clique na categoria para abrir o menu com a lista das contas pagas e a pagar que formam o valor.",
+      "Na tela larga, este bloco fica da altura de \"De onde veio o dinheiro\": arraste a lista com o dedo (ou use a rodinha do mouse) para ver as outras categorias.",
     ],
     dica: "A categoria de cada conta pode ser corrigida na própria conta, em Contas a pagar.",
   },
@@ -255,6 +277,17 @@ export const financeiro = {
       'Se acabou de lançar algo no MedX e quer ver aqui, clique em "Atualizar agora".',
       "Espere de 1 a 3 minutos: a tela se atualiza sozinha.",
     ],
+  },
+  "financeiro.conferenciaMedx": {
+    titulo: "Conferido com o MedX",
+    paraQue:
+      "Mostra se os números do a receber do painel são os mesmos do MedX. A cada leitura, o painel soma as parcelas uma a uma e depois pede ao próprio MedX os totais dele, para comparar.",
+    comoUsar: [
+      '"bate": o total vencido, o total a vencer em 30 dias e a quantidade de parcelas são iguais nos dois.',
+      '"diferença de R$ X em ...": um dos números não bate. Clique em "Atualizar agora" e espere a nova leitura.',
+      "Se a diferença continuar, avise o suporte: pode ser uma parcela lançada de um jeito diferente no MedX.",
+    ],
+    dica: "Diferença de até R$ 1,00 é arredondamento e conta como igual. O número de pacientes devedores e o faturado do mês não têm como ser conferidos assim: o MedX não dá esses totais prontos.",
   },
   // ── A receber ──
   "financeiro.receber.vencido": {
@@ -333,12 +366,24 @@ export const financeiro = {
       "A pagar: chegou, falta a direção aprovar.",
       "Pagamento aprovado: a direção aprovou, falta pagar.",
       "Paga: já foi paga. Embaixo aparece se já foi lançada no MedX.",
-      "Possível duplicada: já existe uma conta do mesmo fornecedor (mesmo com o nome escrito de outro jeito) com a mesma nota, o mesmo boleto ou o mesmo valor e vencimento. Confira e cancele se for repetida.",
+      "Possível duplicada: é a mesma cobrança de outra conta da lista (o mesmo boleto; ou o mesmo número de nota com o mesmo valor; ou o mesmo fornecedor, valor e vencimento; ou a nota fiscal de um boleto que já está na lista). Embaixo do nome aparece de qual conta ela é cópia. Ela não entra nos totais e não pode ser aprovada nem paga. Abra a conta para ver o motivo: cancele se for repetida ou clique em \"Não é duplicada\". Se a conta original for cancelada, a cópia volta sozinha para a lista, marcada para revisar.",
       "Cancelada: não será paga.",
     ],
   },
 
   // ── Editor da conta (ao clicar numa linha) ──
+  "financeiro.naoDuplicada": {
+    titulo: "Não é duplicada",
+    paraQue:
+      "O painel achou que esta conta é a mesma cobrança de outra (mostrada em \"Duplicada de\"). Se você conferiu e são contas diferentes, este botão devolve a conta para a lista como a pagar.",
+    comoUsar: [
+      "Clique no nome da conta em \"Duplicada de\" para abrir a original e comparar.",
+      "Se forem a mesma cobrança, clique em Cancelar nesta conta.",
+      "Se forem cobranças diferentes, clique em \"Não é duplicada\".",
+      "A conta volta como a pagar e o painel não junta mais essas duas.",
+    ],
+    dica: "Salvar a conta não tira a marca de duplicada. Só este botão tira. Fica anotado no histórico quem clicou.",
+  },
   "financeiro.aprovar": {
     titulo: "Aprovar pagamento",
     paraQue:
@@ -555,6 +600,7 @@ export const financeiro = {
       'Clique em "Ver mais" para mostrar mais 6.',
       'Clique em "Ver menos" para voltar a mostrar só 6.',
       "Ao trocar o filtro, a lista volta a mostrar 6.",
+      "Com mais de 6 e-mails à vista, a lista fica numa caixa com barra de rolagem: arraste com o dedo (ou use a rodinha do mouse) para ver os outros.",
     ],
   },
   "financeiro.caixa.acoes": {
@@ -724,7 +770,7 @@ export const financeiro = {
   "financeiro.resumo": {
     titulo: "Resumo por e-mail para a direção",
     paraQue:
-      "Um e-mail automático para a direção com as contas vencidas, as que vão vencer, as que esperam aprovação, as pagas sem lançamento no MedX e a previsão de 30 dias.",
+      "Um e-mail automático para a direção com as contas vencidas, as que vão vencer, as que precisam ser revisadas (valor ou vencimento a conferir, como a fatura em PDF com senha), as que esperam aprovação, as pagas sem lançamento no MedX e a previsão de 30 dias. Contas duplicadas nunca aparecem no e-mail.",
     comoUsar: [
       "Confira a frequência (diário, nos dias úteis às 7h10, ou semanal, às segundas) e quem recebe.",
       "Para mudar, use a tela Regras.",

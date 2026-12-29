@@ -498,7 +498,7 @@ interface Resumo {
   frequencia: "diario" | "semanal" | "desligado";
   assunto: string;
   html: string;
-  contagem: { vencidas: number; vencem: number; aprovar: number; semMedx: number };
+  contagem: { vencidas: number; vencem: number; aprovar: number; revisar?: number; semMedx: number };
   destinatarios: string[];
   podeEnviar: boolean;
   ultimoEnvio: { em: string; ok: boolean; resumo: string } | null;
@@ -523,7 +523,7 @@ export function FechamentoEResumo({ pode }: { pode: (p: string) => boolean }) {
   });
   const r = q.data;
   return (
-    <div className="grade g-objecoes">
+    <div className="grade g-objecoes fechamento-grade">
       <div className="cartao">
         <h2>Fechamento do mês para o contador <Ajuda id="financeiro.fechamento" /></h2>
         <p className="mudo" style={{ fontSize: 13 }}>
@@ -560,7 +560,7 @@ export function FechamentoEResumo({ pode }: { pode: (p: string) => boolean }) {
             <div className="linha-kv">
               <span>Hoje</span>
               <b>
-                {r.contagem.vencidas} vencida(s) · {r.contagem.vencem} vencendo · {r.contagem.aprovar} para aprovar
+                {r.contagem.vencidas} vencida(s) · {r.contagem.vencem} vencendo · {r.contagem.aprovar} para aprovar{r.contagem.revisar ? ` · ${r.contagem.revisar} a revisar` : ""}
               </b>
             </div>
             {r.ultimoEnvio && (

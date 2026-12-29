@@ -352,6 +352,36 @@ export const estoque = {
     paraQue: "Quantos itens acompanhados não têm estoque mínimo cadastrado no MedX. Sem mínimo, o alerta de \"abaixo do mínimo\" não funciona.",
     comoUsar: ["Clique no quadrado para abrir a lista com cada item ou lote que forma o número (nome, saldo, mínimo e validade; o total embaixo é o mesmo do quadrado). Clique em \"Ver item\" para ir até ele na tabela. Clique de novo no quadrado, fora do menu ou aperte Esc para fechar.", "Use o \"Mínimo sugerido\" da tabela como base e cadastre o mínimo no MedX."],
   },
+  "estoque.excel": {
+    titulo: "Baixar o estoque em Excel",
+    paraQue: "Guarda no seu aparelho uma planilha com os itens do estoque que estão na lista agora, para conferir no papel, contar o estoque ou mandar para alguém.",
+    comoUsar: [
+      "Escolha o filtro (Pedem ação, Todos, Ok, Sem consumo) ou busque um item, se quiser só uma parte.",
+      "Clique no botão \"Excel\", ao lado do filtro.",
+      "Abra o arquivo que foi baixado.",
+    ],
+    dica: "A planilha traz todos os itens da lista, mesmo os que estão escondidos atrás do \"Ver tudo\", com saldo, mínimos, consumo, cobertura e situação.",
+  },
+  "estoque.pedidos.excel": {
+    titulo: "Baixar os pedidos em Excel",
+    paraQue: "Guarda no seu aparelho uma planilha com os pedidos de compra da lista, um item por linha, para conferir a entrega ou mandar para alguém.",
+    comoUsar: [
+      "Escolha \"Em andamento\" ou \"Todos (45 dias)\".",
+      "Clique no botão \"Excel\".",
+      "Abra o arquivo que foi baixado. Cada linha é um item de um pedido, com o número do pedido, o fornecedor e a situação.",
+    ],
+    dica: "As quantidades e os custos já vêm como número, prontos para somar no Excel.",
+  },
+  "estoque.aplic.tratamentos.excel": {
+    titulo: "Baixar os tratamentos em Excel",
+    paraQue: "Guarda no seu aparelho uma planilha com os tratamentos da lista, para acompanhar as sessões fora do painel ou mandar para alguém.",
+    comoUsar: [
+      "Escolha o filtro (Pedem ação, Fim de tratamento ou Todos em andamento).",
+      "Clique no botão \"Excel\".",
+      "Abra o arquivo que foi baixado.",
+    ],
+    dica: "A planilha traz paciente, protocolo, sessões feitas, próxima sessão e a situação de cada tratamento.",
+  },
   "estoque.filtros": {
     titulo: "Filtros do estoque",
     paraQue: "Escolhem quais itens aparecem na tabela.",
@@ -639,6 +669,7 @@ export const estoque = {
       "Para cadastrar um fornecedor novo, clique em \"+ Fornecedor\", preencha pelo menos o nome e clique em Salvar.",
       "Para mudar os dados de um fornecedor, clique em Editar na linha dele.",
       "A etiqueta vermelha \"bloqueado\" mostra quem não pode receber pedidos, com o motivo embaixo.",
+      "Com muitos fornecedores, a lista rola dentro do bloco (arraste com o dedo) e os títulos das colunas ficam parados no alto.",
     ],
     dica: "Só a direção pode incluir, editar ou bloquear fornecedores. Todos podem ver e registrar ocorrências.",
   },

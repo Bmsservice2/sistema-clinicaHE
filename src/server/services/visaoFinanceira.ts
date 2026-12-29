@@ -496,7 +496,99 @@ export async function atualizarFotoMedx(db: Db, medx: MedxCliente, agora = new D
     .insert(sincronizacoes)
     .values({ chave: "financeiro.visao", valor: foto, executadaEm: new Date(), ok: avisos.length === 0, resumo: avisos.length ? avisos.join(" ") : "MedX lido" })
     .onConflictDoUpdate({ target: sincronizacoes.chave, set: { valor: foto, executadaEm: new Date(), ok: avisos.length === 0, resumo: avisos.length ? avisos.join(" ") : "MedX lido" } });
+  // Confere o a receber com os totais do próprio MedX (uma falha aqui não derruba a foto).
+  await conferirComMedx(db, medx, foto).catch(() => null);
   return foto;
+}
+
+// ───────────── conferência do a receber com o próprio MedX ─────────────
+
+/**
+ * Conferência do a receber: os números do painel (somados lançamento por lançamento da lista do MedX)
+ * contra os totais que o MedX calcula sozinho (/financas/resumo). Roda a cada leitura da foto.
+ */
+export interface ItemConferencia {
+  chave: "vencido" | "vencidoQtd" | "aVencer30" | "aVencer30Qtd";
+  nome: string;
+  painel: number;
+  medx: number | null;
+  diferenca: number | null;
+  ok: boolean | null;
+  dinheiro: boolean;
+}
+export interface ConferenciaMedx {
+  em: string;
+  /** Hora da foto do MedX conferida. */
+  fotoEm?: string;
+  /** ok = tudo bate · divergente = algum item não bate · incompleta = o MedX não respondeu algum total. */
+  situacao: "ok" | "divergente" | "incompleta";
+  itens: ItemConferencia[];
+  /** O que não tem como conferir de forma independente (o resumo do MedX não traz). */
+  semConferencia: string[];
+}
+
+/** Compara os números do painel com os do resumo do MedX (pura). Diferença de até R$ 1,00 (arredondamento) conta como igual. */
+export function compararComMedx(
+  painel: { vencido: number; vencidoQtd: number; aVencer30: number; aVencer30Qtd: number },
+  medx: { vencido: number | null; vencidoQtd: number | null; aVencer30: number | null; aVencer30Qtd: number | null },
+  em = new Date().toISOString(),
+): ConferenciaMedx {
+  const nomes: Record<ItemConferencia["chave"], string> = {
+    vencido: "total vencido",
+    vencidoQtd: "parcelas vencidas",
+    aVencer30: "a vencer em 30 dias",
+    aVencer30Qtd: "parcelas a vencer em 30 dias",
+  };
+  const itens = (Object.keys(nomes) as ItemConferencia["chave"][]).map((chave) => {
+    const dinheiro = !chave.endsWith("Qtd");
+    const p = dinheiro ? r2(painel[chave]) : painel[chave];
+    const m = medx[chave] == null ? null : dinheiro ? r2(Math.abs(medx[chave]!)) : medx[chave]!;
+    const diferenca = m == null ? null : r2(p - m);
+    return { chave, nome: nomes[chave], painel: p, medx: m, diferenca, ok: diferenca == null ? null : dinheiro ? Math.abs(diferenca) <= 1 : diferenca === 0, dinheiro };
+  });
+  const situacao = itens.some((i) => i.ok === false) ? "divergente" : itens.some((i) => i.ok == null) ? "incompleta" : "ok";
+  return { em, situacao, itens, semConferencia: ["número de pacientes devedores (o resumo do MedX não separa por paciente)", "faturado do mês (o resumo do MedX não traz as faturas)"] };
+}
+
+/** Pede ao MedX os totais do a receber em aberto nas mesmas janelas da foto e compara com a foto (guarda o resultado). */
+export async function conferirComMedx(db: Db, medx: Pick<MedxCliente, "resumoFinanceiro">, foto: Pick<FotoMedx, "hoje" | "aReceber" | "parcelasAbertas" | "geradoEm">) {
+  if (!foto.aReceber) return null;
+  const hoje = foto.hoje;
+  const soma = async (de: string, ate: string) => {
+    let valor = 0;
+    let qtd = 0;
+    // O resumo aceita no máximo 90 dias por consulta.
+    for (const [a, b] of janelas(de, ate, 89)) {
+      const r = await medx.resumoFinanceiro({ vencimentoInicio: a, vencimentoFim: b, natureza: "receber", situacao: "aberto" });
+      valor += Math.abs(r.aReceber ?? 0);
+      qtd += r.quantidade ?? 0;
+    }
+    return { valor: r2(valor), qtd };
+  };
+  const [vencido, aVencer] = await Promise.all([soma(somaDias(hoje, -364), somaDias(hoje, -1)).catch(() => null), soma(hoje, somaDias(hoje, 30)).catch(() => null)]);
+  const parcelas = foto.parcelasAbertas ?? [];
+  const limite30 = somaDias(hoje, 30);
+  const c = compararComMedx(
+    {
+      vencido: foto.aReceber.totalVencido,
+      vencidoQtd: parcelas.filter((p) => p.vencimento < hoje).length,
+      aVencer30: foto.aReceber.aVencer30,
+      aVencer30Qtd: parcelas.filter((p) => p.vencimento >= hoje && p.vencimento <= limite30).length,
+    },
+    { vencido: vencido?.valor ?? null, vencidoQtd: vencido?.qtd ?? null, aVencer30: aVencer?.valor ?? null, aVencer30Qtd: aVencer?.qtd ?? null },
+  );
+  c.fotoEm = foto.geradoEm;
+  const resumo = c.situacao === "ok" ? "a receber bate com o MedX" : c.situacao === "incompleta" ? "o MedX não respondeu algum total" : `diferença em ${c.itens.filter((i) => i.ok === false).map((i) => i.nome).join(", ")}`;
+  await db
+    .insert(sincronizacoes)
+    .values({ chave: "financeiro.conferencia_medx", valor: c, executadaEm: new Date(), ok: c.situacao === "ok", resumo })
+    .onConflictDoUpdate({ target: sincronizacoes.chave, set: { valor: c, executadaEm: new Date(), ok: c.situacao === "ok", resumo } });
+  return c;
+}
+
+export async function lerConferenciaMedx(db: Db): Promise<ConferenciaMedx | null> {
+  const [s] = await db.select({ valor: sincronizacoes.valor }).from(sincronizacoes).where(eq(sincronizacoes.chave, "financeiro.conferencia_medx"));
+  return (s?.valor as ConferenciaMedx | undefined) ?? null;
 }
 
 export async function lerFotoMedx(db: Db): Promise<FotoMedx | null> {
@@ -566,12 +658,13 @@ export async function visaoFinanceira(db: Db, centro: Centro, agora = new Date()
   const hoje = diaNaClinica(agora);
   const foto = await lerFotoMedx(db);
   const desde = `${mesAnterior(mesDe(hoje), 12)}-01`;
-  const [painel, abertas, fixas] = await Promise.all([
+  const [painel, abertas, fixas, conferenciaMedx] = await Promise.all([
     lerPainel(db, centro, desde),
     lerAbertas(db, centro, mesDe(hoje)),
     db.select({ valor: contasFixas.valor, centro: contasFixas.centro }).from(contasFixas).where(eq(contasFixas.ativa, true)),
+    lerConferenciaMedx(db),
   ]);
-  return calcularVisao({
+  const v = calcularVisao({
     hoje,
     centro,
     foto,
@@ -579,6 +672,8 @@ export async function visaoFinanceira(db: Db, centro: Centro, agora = new Date()
     abertas,
     fixasMensal: r2(fixas.filter((f) => f.valor != null && (centro === "tudo" || f.centro === centro)).reduce((s, f) => s + Number(f.valor), 0)),
   });
+  // A conferência do a receber com o MedX vale para a clínica (a sócia não tem a receber no MedX).
+  return { ...v, conferenciaMedx: centro !== "socia" ? conferenciaMedx : null };
 }
 
 interface Entrada {
@@ -725,8 +820,13 @@ export function calcularVisao(e: Entrada) {
 /** Aba "A receber": quem deve e quem mais paga (só a clínica). */
 export async function aReceber(db: Db) {
   const foto = await lerFotoMedx(db);
-  if (!foto) return { medx: null, aReceber: null, ranking: [] };
-  return { medx: { geradoEm: foto.geradoEm, avisos: foto.avisos, periodos: foto.periodos, fonteEntradas: foto.fonteEntradas ?? "recebimentos" }, aReceber: foto.aReceber, ranking: foto.ranking };
+  if (!foto) return { medx: null, aReceber: null, ranking: [], conferenciaMedx: null };
+  return {
+    medx: { geradoEm: foto.geradoEm, avisos: foto.avisos, periodos: foto.periodos, fonteEntradas: foto.fonteEntradas ?? "recebimentos" },
+    aReceber: foto.aReceber,
+    ranking: foto.ranking,
+    conferenciaMedx: await lerConferenciaMedx(db),
+  };
 }
 
 // ───────────── detalhe: a lista por trás de cada número ─────────────

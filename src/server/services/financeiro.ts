@@ -89,62 +89,167 @@ export function conferirLeitura(d: DadosConta, agora = new Date()) {
   return { valor, vencimento, leitura: conferida ? "conferida" : "revisar", detalhe: { avisos, linha: linha ? { valido: linha.valido, valor: linha.valor, vencimento: linha.vencimento, tipo: linha.tipo } : null } };
 }
 
-/** Palavras do nome que não identificam o fornecedor (tipo de empresa, preposições). */
-const GENERICAS = new Set(["ltda", "sa", "s", "a", "me", "epp", "eireli", "cia", "de", "da", "do", "das", "dos", "e", "the", "inc", "brasil", "banco", "grupo", "clinica", "laboratorio", "farmacia", "distribuidora", "comercio", "industria", "servicos"]);
+/** Palavras que não identificam ninguém (tipo de empresa, preposições). */
+const VAZIAS = new Set(["ltda", "sa", "s", "a", "me", "epp", "eireli", "cia", "de", "da", "do", "das", "dos", "e", "the", "inc", "em", "para"]);
+/**
+ * Palavras que dizem o ramo, não quem é: sozinhas não provam que é o mesmo fornecedor
+ * ("Provedor da Barra" × "Provedor do Brasil", "Aluguel – X" × "Aluguel – Y").
+ */
+const GENERICAS = new Set([
+  "brasil", "banco", "grupo", "clinica", "laboratorio", "farmacia", "distribuidora", "distribuicao", "comercio", "industria", "servicos", "servico",
+  "provedor", "aluguel", "imobiliaria", "condominio", "tecnologia", "informatica", "produtos", "sistemas", "solucoes", "consultoria", "contabilidade",
+  "cobrancas", "cobranca", "empresariais", "empresarial", "telecom", "internet", "fibra", "energia", "fatura", "boleto", "nota", "fiscal", "comercial",
+  "medicamentos", "medica", "medicos", "hospitalar", "saude", "equipamentos", "materiais", "papelaria", "seguros", "seguradora", "assessoria", "gestao",
+]);
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 function palavrasFornecedor(nome: string) {
-  return nome
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
+  return semAcento(nome)
+    .replace(/\b([a-z0-9])\.(?=[a-z0-9]\b)/g, "$1") // "R.M" → "rm"
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
     .split(" ")
-    .filter((p) => p && !GENERICAS.has(p));
+    .filter((p) => p && !VAZIAS.has(p));
+}
+/** "Provedor do Brasil (Raro Fibra)" → o nome todo, o de fora e o de dentro dos parênteses. */
+function nomesDoFornecedor(nome: string) {
+  const dentro = [...nome.matchAll(/\(([^)]+)\)/g)].map((m) => m[1]!);
+  const fora = nome.replace(/\([^)]*\)/g, " ");
+  return [nome, ...(dentro.length ? [fora, ...dentro] : [])].map(palavrasFornecedor).filter((x) => x.length);
+}
+function mesmoNome(x: string[], y: string[]) {
+  const sx = x.filter((p) => !GENERICAS.has(p));
+  const sy = y.filter((p) => !GENERICAS.has(p));
+  // Só palavras de ramo dos dois lados: precisa ser o mesmo nome por inteiro.
+  if (!sx.length || !sy.length) return !sx.length && !sy.length && x.join(" ") === y.join(" ");
+  const [menor, maior] = sx.length <= sy.length ? [sx, sy] : [sy, sx];
+  return menor.every((p) => maior.includes(p));
 }
 
 /**
  * O mesmo fornecedor escrito de jeitos diferentes pela IA ("Tecnoponto" × "Tecnoponto Tecnologia",
- * "Raro Fibra" × "Provedor do Brasil (Raro Fibra)", "Vivo" × "Vivo (Telefônica Brasil)"). Puro.
+ * "Raro Fibra" × "Provedor do Brasil (Raro Fibra)", "Vivo" × "Vivo (Telefônica Brasil)"), sem casar só
+ * por uma palavra de ramo ("Provedor", "Aluguel", "Distribuidora"…). Puro.
  */
 export function fornecedorParecido(a: string, b: string) {
-  const x = palavrasFornecedor(a);
-  const y = palavrasFornecedor(b);
-  if (!x.length || !y.length) return a.trim().toLowerCase() === b.trim().toLowerCase();
-  if (x[0] === y[0]) return true;
-  const [menor, maior] = x.length <= y.length ? [x, y] : [y, x];
-  return ` ${maior.join(" ")} `.includes(` ${menor.join(" ")} `);
+  const xs = nomesDoFornecedor(a);
+  const ys = nomesDoFornecedor(b);
+  if (!xs.length || !ys.length) return a.trim().toLowerCase() === b.trim().toLowerCase();
+  return xs.some((x) => ys.some((y) => mesmoNome(x, y)));
 }
 
-async function duplicada(db: Db, d: { linhaDigitavel: string | null; fornecedor: string; valor: number | null; vencimento: string | null; numeroDocumento?: string | null; parcela?: string | null }) {
-  // 2ª via da mesma nota/parcela do mesmo fornecedor (nome escrito igual ou parecido).
-  if (d.numeroDocumento) {
-    const xs = await db
-      .select({ id: contasPagar.id, fornecedor: contasPagar.fornecedor })
-      .from(contasPagar)
-      .where(and(eq(contasPagar.numeroDocumento, d.numeroDocumento), sql`${contasPagar.parcela} is not distinct from ${d.parcela ?? null}`, ne(contasPagar.status, "cancelada")))
-      .limit(50);
-    const x = xs.find((c) => fornecedorParecido(c.fornecedor, d.fornecedor));
-    if (x) return x.id;
+/** Número da nota/documento comparável: só letras e dígitos, sem "NF"/"nº" e sem zeros à esquerda ("0457594" = "457594"). Puro. */
+export function normalizarNumero(n: string | null | undefined) {
+  if (!n) return null;
+  let t = semAcento(n).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  t = t.replace(/^(NFSE|NFE|NFS|NF|NUMERO|NUM|NO|N)(?=\d)/, "");
+  t = t.replace(/^0+(?=.)/, "");
+  return t && t !== "0" ? t : null;
+}
+
+/** Como a conta foi reconhecida como repetida (fica em leituraDetalhe.duplicadaCriterio). */
+export type CriterioDuplicada = "linha" | "numero_valor" | "valor_vencimento" | "nota_fiscal";
+export const CRITERIOS_DUPLICADA: Record<CriterioDuplicada, string> = {
+  linha: "mesma linha digitável do boleto",
+  numero_valor: "mesmo número de nota/documento e mesmo valor",
+  valor_vencimento: "mesmo fornecedor, mesmo valor e mesmo vencimento",
+  nota_fiscal: "nota fiscal da mesma cobrança (mesmo fornecedor e valor, sem boleto nem vencimento)",
+};
+
+/** O que a regra de duplicada olha numa conta. */
+export interface ContaComparavel {
+  id: string;
+  fornecedor: string;
+  valor: number | null;
+  vencimento: string | null;
+  linhaDigitavel: string | null;
+  pixCopiaECola?: string | null;
+  numeroDocumento?: string | null;
+  parcela?: string | null;
+  tipoDocumento?: string | null;
+}
+
+const mesmoValor = (a: number | null, b: number | null) => a != null && b != null && Math.abs(a - b) < 0.009;
+/** Só a nota fiscal (sem boleto, sem Pix e sem vencimento): o documento fiscal de uma cobrança que chega por outro e-mail. */
+export const soNotaFiscal = (c: ContaComparavel) =>
+  !c.linhaDigitavel && !c.pixCopiaECola && !c.vencimento && c.valor != null && (c.tipoDocumento === "nota_fiscal" || c.tipoDocumento == null);
+
+/**
+ * A conta `nova` repete alguma das `existentes`? Devolve a original e o critério (puro).
+ * 1 · linha digitável idêntica; 2 · mesmo número (normalizado) e parcela, com o mesmo valor (ou, sem valor,
+ * o mesmo vencimento), do mesmo fornecedor — ou de nome diferente se valor e vencimento também batem;
+ * 3 · mesmo fornecedor, valor e vencimento, desde que não sejam documentos de números ou boletos diferentes;
+ * 4 · nota fiscal sem boleto/Pix/vencimento do mesmo fornecedor e valor de uma conta com boleto ou vencimento.
+ */
+export function acharDuplicada(nova: ContaComparavel, existentes: ContaComparavel[]): { id: string; criterio: CriterioDuplicada } | null {
+  const outras = existentes.filter((c) => c.id !== nova.id);
+  const linha = nova.linhaDigitavel?.replace(/\D/g, "") || null;
+  if (linha) {
+    const x = outras.find((c) => (c.linhaDigitavel?.replace(/\D/g, "") || null) === linha);
+    if (x) return { id: x.id, criterio: "linha" };
   }
-  if (d.linhaDigitavel) {
-    const [x] = await db
-      .select({ id: contasPagar.id })
-      .from(contasPagar)
-      .where(and(eq(contasPagar.linhaDigitavel, d.linhaDigitavel), ne(contasPagar.status, "cancelada")))
-      .limit(1);
-    if (x) return x.id;
+  const num = normalizarNumero(nova.numeroDocumento);
+  if (num) {
+    const x = outras.find((c) => {
+      if (normalizarNumero(c.numeroDocumento) !== num) return false;
+      if (nova.parcela && c.parcela && nova.parcela !== c.parcela) return false;
+      const valorOk = nova.valor != null && c.valor != null ? mesmoValor(nova.valor, c.valor) : !!nova.vencimento && nova.vencimento === c.vencimento;
+      if (!valorOk) return false;
+      return fornecedorParecido(c.fornecedor, nova.fornecedor) || (mesmoValor(nova.valor, c.valor) && !!nova.vencimento && nova.vencimento === c.vencimento);
+    });
+    if (x) return { id: x.id, criterio: "numero_valor" };
   }
-  // Mesmo valor e mesmo vencimento de um fornecedor com nome igual ou parecido.
-  if (d.valor != null && d.vencimento) {
-    const xs = await db
-      .select({ id: contasPagar.id, fornecedor: contasPagar.fornecedor })
-      .from(contasPagar)
-      .where(and(eq(contasPagar.valor, d.valor.toFixed(2)), eq(contasPagar.vencimento, d.vencimento), ne(contasPagar.status, "cancelada")))
-      .limit(50);
-    const x = xs.find((c) => fornecedorParecido(c.fornecedor, d.fornecedor));
-    if (x) return x.id;
+  if (nova.valor != null && nova.vencimento) {
+    const x = outras.find((c) => {
+      if (!mesmoValor(nova.valor, c.valor) || c.vencimento !== nova.vencimento) return false;
+      // Documentos diferentes de verdade (ex.: as faturas de cada instalação da Light): não é repetida.
+      const numC = normalizarNumero(c.numeroDocumento);
+      if (num && numC && num !== numC) return false;
+      const linhaC = c.linhaDigitavel?.replace(/\D/g, "") || null;
+      if (linha && linhaC && linha !== linhaC) return false;
+      if (nova.parcela && c.parcela && nova.parcela !== c.parcela) return false;
+      return fornecedorParecido(c.fornecedor, nova.fornecedor);
+    });
+    if (x) return { id: x.id, criterio: "valor_vencimento" };
+  }
+  if (soNotaFiscal(nova)) {
+    const x = outras
+      .filter((c) => !soNotaFiscal(c) && mesmoValor(nova.valor, c.valor) && fornecedorParecido(c.fornecedor, nova.fornecedor))
+      .sort((a, b) => Number(!!b.linhaDigitavel) - Number(!!a.linhaDigitavel))[0];
+    if (x) return { id: x.id, criterio: "nota_fiscal" };
   }
   return null;
+}
+
+const comparavel = (c: { id: string; fornecedor: string; valor: string | number | null; vencimento: string | null; linhaDigitavel: string | null; pixCopiaECola: string | null; numeroDocumento: string | null; parcela: string | null; tipoDocumento: string | null }): ContaComparavel => ({
+  ...c,
+  valor: c.valor != null ? Number(c.valor) : null,
+  vencimento: c.vencimento ? String(c.vencimento) : null,
+});
+const camposComparaveis = {
+  id: contasPagar.id,
+  fornecedor: contasPagar.fornecedor,
+  valor: contasPagar.valor,
+  vencimento: contasPagar.vencimento,
+  linhaDigitavel: contasPagar.linhaDigitavel,
+  pixCopiaECola: contasPagar.pixCopiaECola,
+  numeroDocumento: contasPagar.numeroDocumento,
+  parcela: contasPagar.parcela,
+  tipoDocumento: contasPagar.tipoDocumento,
+};
+
+/** Contas que podem ser a original de uma repetida: não canceladas, não duplicadas, do último ano. */
+async function candidatasOriginais(db: Db) {
+  const desde = new Date(Date.now() - 400 * DIA);
+  const xs = await db
+    .select({ ...camposComparaveis, status: contasPagar.status, criadaEm: contasPagar.criadaEm })
+    .from(contasPagar)
+    .where(and(inArray(contasPagar.status, ["a_pagar", "aprovada", "paga"]), gte(contasPagar.criadaEm, desde)))
+    .orderBy(asc(contasPagar.criadaEm));
+  return xs.map(comparavel);
+}
+
+async function duplicada(db: Db, d: Omit<ContaComparavel, "id">) {
+  return acharDuplicada({ ...d, id: "" }, await candidatasOriginais(db));
 }
 
 /** Centro da última conta do mesmo fornecedor (memória da decisão clínica × sócia). */
@@ -183,7 +288,9 @@ export async function registrarConta(
     if (fixa) return completarContaFixa(db, ator, fixa, { ...d, linhaDigitavel: linha }, c);
   }
   const categoria = await classificar(db, { fornecedor, descricao: d.descricao, categoria: d.categoria });
-  const dup = await duplicada(db, { linhaDigitavel: linha, fornecedor, valor: c.valor, vencimento: c.vencimento, numeroDocumento: d.numeroDocumento, parcela: d.parcela });
+  const nova = { linhaDigitavel: linha, fornecedor, valor: c.valor, vencimento: c.vencimento, pixCopiaECola: d.pixCopiaECola ?? null, numeroDocumento: d.numeroDocumento ?? null, parcela: d.parcela ?? null, tipoDocumento: d.tipoDocumento ?? null };
+  const achada = await duplicada(db, nova);
+  const dup = achada?.id ?? null;
   const [conta] = await db
     .insert(contasPagar)
     .values({
@@ -204,7 +311,7 @@ export async function registrarConta(
       categoria,
       centro,
       leitura: d.origem === "manual" && c.leitura !== "conferida" ? "manual" : c.leitura,
-      leituraDetalhe: { ...c.detalhe, ...(dup ? { duplicadaDe: dup } : {}) },
+      leituraDetalhe: { ...c.detalhe, ...(achada ? { duplicadaDe: achada.id, duplicadaCriterio: achada.criterio } : {}) },
       arquivoNome: d.arquivo?.nome ?? null,
       arquivoTipo: d.arquivo?.tipo ?? null,
       arquivo: d.arquivo?.base64 ?? null,
@@ -213,8 +320,25 @@ export async function registrarConta(
     })
     .onConflictDoNothing({ target: contasPagar.emailId })
     .returning();
-  if (conta) await auditar(db, ator, "financeiro.conta_registrada", { entidade: "conta", entidadeId: conta.id, dados: { origem: d.origem, leitura: conta.leitura, duplicada: !!dup } });
+  if (conta) await auditar(db, ator, "financeiro.conta_registrada", { entidade: "conta", entidadeId: conta.id, dados: { origem: d.origem, leitura: conta.leitura, duplicada: !!dup, ...(achada ? { criterio: achada.criterio } : {}) } });
+  // O boleto chegou depois da nota fiscal da mesma cobrança: a nota (ainda a pagar) vira a repetida do boleto.
+  if (conta && !dup && !soNotaFiscal({ ...nova, id: conta.id })) await notasDaMesmaCobranca(db, ator, { ...nova, id: conta.id });
   return conta ?? null;
+}
+
+/** Notas fiscais só com o valor (sem boleto/Pix/vencimento), a pagar, do mesmo fornecedor e valor do boleto novo: viram duplicadas dele. */
+async function notasDaMesmaCobranca(db: Db, ator: Ator, boleto: ContaComparavel) {
+  if (boleto.valor == null) return;
+  const notas = await db
+    .select({ ...camposComparaveis, leituraDetalhe: contasPagar.leituraDetalhe })
+    .from(contasPagar)
+    .where(and(eq(contasPagar.status, "a_pagar"), eq(contasPagar.valor, boleto.valor.toFixed(2)), sql`${contasPagar.linhaDigitavel} is null`, sql`${contasPagar.vencimento} is null`));
+  for (const n of notas) {
+    if (!soNotaFiscal(comparavel(n)) || !fornecedorParecido(n.fornecedor, boleto.fornecedor)) continue;
+    const detalhe = { ...((n.leituraDetalhe as Record<string, unknown> | null) ?? {}), duplicadaDe: boleto.id, duplicadaCriterio: "nota_fiscal" };
+    await db.update(contasPagar).set({ status: "duplicada", leituraDetalhe: detalhe, atualizadaEm: new Date() }).where(and(eq(contasPagar.id, n.id), eq(contasPagar.status, "a_pagar")));
+    await auditar(db, ator, "financeiro.duplicada_marcada", { entidade: "conta", entidadeId: n.id, dados: { duplicadaDe: boleto.id, criterio: "nota_fiscal" } });
+  }
 }
 
 /** O boleto do mês preenche a conta gerada pela conta fixa (mantém categoria e centro; aprovação vale só se o valor não mudou). */
@@ -461,17 +585,46 @@ export async function editarConta(db: Db, ator: Ator, id: string, d: Partial<Dad
       vencimento: c.vencimento,
       // Conferida pela pessoa: o que ela salvou passa a valer.
       leitura: c.leitura === "conferida" ? "conferida" : "manual",
-      leituraDetalhe: c.detalhe,
-      status: atual.status === "duplicada" || perdeAprovacao ? "a_pagar" : atual.status,
+      // A duplicada continua duplicada (só "Não é duplicada" tira): guarda a original e o critério.
+      leituraDetalhe: { ...c.detalhe, ...vinculoDuplicada(atual.leituraDetalhe) },
+      status: perdeAprovacao ? "a_pagar" : atual.status,
       atualizadaEm: new Date(),
     })
     .where(eq(contasPagar.id, id));
   await auditar(db, ator, "financeiro.conta_editada", { entidade: "conta", entidadeId: id, dados: perdeAprovacao ? { aprovacaoDesfeita: true } : undefined });
 }
 
+/** A original e o critério de uma duplicada e os pares "não é duplicada" (o que precisa sobreviver a uma edição). */
+function vinculoDuplicada(detalhe: unknown) {
+  const d = (detalhe as { duplicadaDe?: string; duplicadaCriterio?: string; naoDuplicadaDe?: string[] } | null) ?? {};
+  return {
+    ...(d.duplicadaDe ? { duplicadaDe: d.duplicadaDe } : {}),
+    ...(d.duplicadaCriterio ? { duplicadaCriterio: d.duplicadaCriterio } : {}),
+    ...(d.naoDuplicadaDe?.length ? { naoDuplicadaDe: d.naoDuplicadaDe } : {}),
+  };
+}
+
+const BLOQUEIO_DUPLICADA = "Esta conta está marcada como duplicada (a mesma cobrança de outra conta da lista). Pague ou aprove a original. Se não for repetida, clique em \"Não é duplicada\" antes.";
+
+/** "Não é duplicada": a pessoa conferiu e a conta volta para a fila como a pagar (registrado na auditoria). */
+export async function naoEDuplicada(db: Db, ator: Ator, id: string) {
+  const c = await carregar(db, id);
+  if (c.status !== "duplicada") throw new ErroFinanceiro(409, "Esta conta não está marcada como duplicada.");
+  const detalhe = { ...((c.leituraDetalhe as Record<string, unknown> | null) ?? {}) };
+  const { duplicadaDe, duplicadaCriterio } = detalhe as { duplicadaDe?: string; duplicadaCriterio?: string };
+  delete detalhe.duplicadaDe;
+  delete detalhe.duplicadaCriterio;
+  // Guarda o par descartado: a reconferência não marca de novo a mesma dupla.
+  const naoE = new Set([...(((detalhe.naoDuplicadaDe as string[] | undefined) ?? [])), ...(duplicadaDe ? [duplicadaDe] : [])]);
+  detalhe.naoDuplicadaDe = [...naoE];
+  await db.update(contasPagar).set({ status: "a_pagar", leituraDetalhe: detalhe, atualizadaEm: new Date() }).where(eq(contasPagar.id, id));
+  await auditar(db, ator, "financeiro.nao_duplicada", { entidade: "conta", entidadeId: id, dados: { duplicadaDe: duplicadaDe ?? null, criterio: duplicadaCriterio ?? null } });
+}
+
 /** C5 · A Dra. Renata aprova o pagamento (pagamento no app do Mercado Pago ou, depois, via Payouts). */
 export async function aprovarPagamento(db: Db, ator: Ator & { tipo: "usuario" }, id: string) {
   const c = await carregar(db, id);
+  if (c.status === "duplicada") throw new ErroFinanceiro(409, BLOQUEIO_DUPLICADA);
   if (c.status !== "a_pagar") throw new ErroFinanceiro(409, "Só contas a pagar podem ser aprovadas.");
   if (c.valor == null || !c.vencimento) throw new ErroFinanceiro(400, "Confira valor e vencimento antes de aprovar.");
   await db.update(contasPagar).set({ status: "aprovada", aprovadaPor: ator.usuarioId, aprovadaEm: new Date(), atualizadaEm: new Date() }).where(eq(contasPagar.id, id));
@@ -481,6 +634,7 @@ export async function aprovarPagamento(db: Db, ator: Ator & { tipo: "usuario" },
 export async function marcarPaga(db: Db, ator: Ator, id: string, pagaEm: string, como: "manual" | "conciliacao_mp" | "payout", movimentoId?: string | null) {
   const c = await carregar(db, id);
   if (c.status === "paga") return c;
+  if (c.status === "duplicada") throw new ErroFinanceiro(409, BLOQUEIO_DUPLICADA);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(pagaEm)) throw new ErroFinanceiro(400, "Data de pagamento inválida.");
   const [nova] = await db
     .update(contasPagar)
@@ -496,6 +650,134 @@ export async function cancelarConta(db: Db, ator: Ator, id: string) {
   if (c.status === "paga") throw new ErroFinanceiro(409, "Conta paga não pode ser cancelada.");
   await db.update(contasPagar).set({ status: "cancelada", atualizadaEm: new Date() }).where(eq(contasPagar.id, id));
   await auditar(db, ator, "financeiro.conta_cancelada", { entidade: "conta", entidadeId: id });
+  // As repetidas desta conta não ficam escondidas: a mais antiga volta para a fila, para revisar,
+  // e as outras passam a ser repetidas dela (não aparecem duas vezes).
+  const repetidas = await db
+    .select({ id: contasPagar.id, leituraDetalhe: contasPagar.leituraDetalhe })
+    .from(contasPagar)
+    .where(and(eq(contasPagar.status, "duplicada"), sql`${contasPagar.leituraDetalhe}->>'duplicadaDe' = ${id}`))
+    .orderBy(asc(contasPagar.criadaEm));
+  const [primeira, ...outras] = repetidas;
+  for (const r of outras) {
+    const detalhe = { ...((r.leituraDetalhe as Record<string, unknown> | null) ?? {}), duplicadaDe: primeira!.id };
+    await db.update(contasPagar).set({ leituraDetalhe: detalhe, atualizadaEm: new Date() }).where(eq(contasPagar.id, r.id));
+  }
+  for (const r of primeira ? [primeira] : []) {
+    const detalhe = { ...((r.leituraDetalhe as Record<string, unknown> | null) ?? {}) };
+    delete detalhe.duplicadaDe;
+    delete detalhe.duplicadaCriterio;
+    detalhe.avisos = ["a conta original foi cancelada: confira se esta deve ser paga", ...((detalhe.avisos as string[] | undefined) ?? [])];
+    await db.update(contasPagar).set({ status: "a_pagar", leitura: "revisar", leituraDetalhe: detalhe, atualizadaEm: new Date() }).where(eq(contasPagar.id, r.id));
+    await auditar(db, ator, "financeiro.duplicada_reaberta", { entidade: "conta", entidadeId: r.id, dados: { originalCancelada: id } });
+  }
+  return { reabertas: primeira ? 1 : 0, repetidasDaReaberta: outras.length };
+}
+
+/** Uma conta como a reconferência das duplicadas a vê. */
+export interface ContaParaReconferir extends ContaComparavel {
+  status: string;
+  criadaEm: Date | string;
+  duplicadaDe?: string | null;
+  duplicadaCriterio?: string | null;
+  /** Pares que a equipe já disse que não são repetidos ("Não é duplicada"). */
+  naoDuplicadaDe?: string[];
+}
+export interface MudancaDuplicada {
+  id: string;
+  /** marcar · trocar_original · devolver (não é repetida) · criterio (mesma original, só anota o critério). */
+  acao: "marcar" | "trocar_original" | "devolver" | "criterio";
+  duplicadaDe?: string;
+  criterio?: CriterioDuplicada;
+}
+
+/**
+ * Reconferência das duplicadas com a regra atual (pura): decide, conta por conta, qual é a original e
+ * quais são as repetidas. Pagas e aprovadas nunca mudam (são as originais preferidas); depois as a pagar
+ * antes das já duplicadas, o boleto antes da nota fiscal sem vencimento e a que chegou primeiro.
+ */
+export function planejarDuplicadas(contas: ContaParaReconferir[]): { mudancas: MudancaDuplicada[]; avisos: string[] } {
+  // A original atual (a pagar) vem antes das que já estão como duplicadas: muda o mínimo possível.
+  const peso = (c: ContaParaReconferir) => (c.status === "paga" ? 0 : c.status === "aprovada" ? 1 : c.status === "duplicada" ? 3 : 2);
+  const ordem = [...contas].sort(
+    (a, b) => peso(a) - peso(b) || Number(soNotaFiscal(a)) - Number(soNotaFiscal(b)) || new Date(a.criadaEm).getTime() - new Date(b.criadaEm).getTime(),
+  );
+  const originais: ContaParaReconferir[] = [];
+  const mudancas: MudancaDuplicada[] = [];
+  const avisos: string[] = [];
+  for (const c of ordem) {
+    const permitidas = originais.filter((o) => !(c.naoDuplicadaDe ?? []).includes(o.id) && !(o.naoDuplicadaDe ?? []).includes(c.id));
+    const achada = acharDuplicada(c, permitidas);
+    if (c.status === "paga" || c.status === "aprovada") {
+      if (achada && c.status === "aprovada") avisos.push(`${c.fornecedor} (${c.valor ?? "—"}, venc. ${c.vencimento ?? "—"}) já aprovada parece repetida de outra conta paga ou aprovada: confira.`);
+      originais.push(c);
+      continue;
+    }
+    if (achada) {
+      if (c.status !== "duplicada") mudancas.push({ id: c.id, acao: "marcar", duplicadaDe: achada.id, criterio: achada.criterio });
+      else if (c.duplicadaDe !== achada.id) mudancas.push({ id: c.id, acao: "trocar_original", duplicadaDe: achada.id, criterio: achada.criterio });
+      else if (c.duplicadaCriterio !== achada.criterio) mudancas.push({ id: c.id, acao: "criterio", duplicadaDe: achada.id, criterio: achada.criterio });
+    } else {
+      originais.push(c);
+      if (c.status === "duplicada") mudancas.push({ id: c.id, acao: "devolver" });
+    }
+  }
+  return { mudancas, avisos };
+}
+
+/**
+ * C · Reconferir duplicadas (só admin): aplica a regra atual às contas em aberto. Marca as novas repetidas,
+ * devolve para a fila as que não são, não apaga nada e não mexe em contas pagas. Com `simular`, só diz o que faria.
+ */
+export async function reconferirDuplicadas(db: Db, ator: Ator, simular = false) {
+  const desde = new Date(Date.now() - 400 * DIA);
+  const linhas = await db
+    .select({ ...camposComparaveis, status: contasPagar.status, criadaEm: contasPagar.criadaEm, leituraDetalhe: contasPagar.leituraDetalhe, leitura: contasPagar.leitura })
+    .from(contasPagar)
+    .where(and(inArray(contasPagar.status, ["a_pagar", "aprovada", "duplicada", "paga"]), gte(contasPagar.criadaEm, desde)));
+  const porId = new Map(linhas.map((l) => [l.id, l]));
+  const contas: ContaParaReconferir[] = linhas.map((l) => {
+    const d = (l.leituraDetalhe as { duplicadaDe?: string; duplicadaCriterio?: string; naoDuplicadaDe?: string[] } | null) ?? {};
+    return { ...comparavel(l), status: l.status, criadaEm: l.criadaEm, duplicadaDe: d.duplicadaDe ?? null, duplicadaCriterio: d.duplicadaCriterio ?? null, naoDuplicadaDe: d.naoDuplicadaDe ?? [] };
+  });
+  const { mudancas, avisos } = planejarDuplicadas(contas);
+  const desc = (id: string | undefined) => {
+    const c = id ? porId.get(id) : undefined;
+    return c ? `${c.fornecedor} · ${c.valor != null ? Number(c.valor).toFixed(2) : "—"} · ${c.vencimento ?? "sem vencimento"}` : "—";
+  };
+  const hoje = diaNaClinica().split("-").reverse().join("/");
+  if (!simular) {
+    for (const m of mudancas) {
+      const l = porId.get(m.id)!;
+      const detalhe = { ...((l.leituraDetalhe as Record<string, unknown> | null) ?? {}) };
+      if (m.acao === "devolver") {
+        delete detalhe.duplicadaDe;
+        delete detalhe.duplicadaCriterio;
+        detalhe.avisos = [`deixou de ser duplicada na reconferência de ${hoje}: confira`, ...((detalhe.avisos as string[] | undefined) ?? [])];
+        await db.update(contasPagar).set({ status: "a_pagar", leitura: "revisar", leituraDetalhe: detalhe, atualizadaEm: new Date() }).where(and(eq(contasPagar.id, m.id), eq(contasPagar.status, "duplicada")));
+      } else {
+        detalhe.duplicadaDe = m.duplicadaDe;
+        detalhe.duplicadaCriterio = m.criterio;
+        await db.update(contasPagar).set({ status: "duplicada", leituraDetalhe: detalhe, atualizadaEm: new Date() }).where(and(eq(contasPagar.id, m.id), inArray(contasPagar.status, ["a_pagar", "duplicada"])));
+      }
+    }
+    await auditar(db, ator, "financeiro.duplicadas_reconferidas", {
+      dados: { conferidas: contas.length, marcadas: mudancas.filter((m) => m.acao === "marcar").length, devolvidas: mudancas.filter((m) => m.acao === "devolver").length, trocadas: mudancas.filter((m) => m.acao === "trocar_original").length, ids: mudancas.map((m) => m.id) },
+    });
+  }
+  const texto = (m: MudancaDuplicada) =>
+    m.acao === "devolver"
+      ? `${desc(m.id)}: não é repetida, volta para a fila (a revisar)`
+      : `${desc(m.id)}: ${m.acao === "marcar" ? "repetida de" : m.acao === "trocar_original" ? "agora repetida de" : "continua repetida de"} ${desc(m.duplicadaDe)} (${CRITERIOS_DUPLICADA[m.criterio!]})`;
+  return {
+    simulado: simular,
+    conferidas: contas.length,
+    marcadas: mudancas.filter((m) => m.acao === "marcar").length,
+    devolvidas: mudancas.filter((m) => m.acao === "devolver").length,
+    trocadas: mudancas.filter((m) => m.acao === "trocar_original").length,
+    criterioAnotado: mudancas.filter((m) => m.acao === "criterio").length,
+    mudancas: mudancas.map((m) => ({ ...m, texto: texto(m) })),
+    avisos,
+  };
 }
 
 // ───────────── C4 · lançamento no MedX ─────────────
@@ -887,6 +1169,12 @@ export async function painelFinanceiro(db: Db, f: { status?: string; centro?: st
     .where(eq(mpMovimentos.situacao, "divergente"))
     .orderBy(desc(mpMovimentos.data))
     .limit(30);
+  // Duplicada: a conta original (fornecedor, valor, vencimento) e o critério em palavras, para a tela mostrar.
+  const idsOriginais = [...new Set(contas.map((c) => (c.leituraDetalhe as { duplicadaDe?: string } | null)?.duplicadaDe).filter((x): x is string => !!x && /^[0-9a-f-]{36}$/i.test(x)))];
+  const originais = idsOriginais.length
+    ? await db.select({ id: contasPagar.id, fornecedor: contasPagar.fornecedor, valor: contasPagar.valor, vencimento: contasPagar.vencimento, status: contasPagar.status, centro: contasPagar.centro }).from(contasPagar).where(inArray(contasPagar.id, idsOriginais))
+    : [];
+  const original = new Map(originais.map((o) => [o.id, { ...o, valor: o.valor != null ? Number(o.valor) : null }]));
   const totalMes = conc.filter((c) => c.situacao !== "ignorado").reduce((a, c) => a + c.n, 0);
   const conciliadosMes = conc.filter((c) => c.situacao === "conciliado").reduce((a, c) => a + c.n, 0);
   const k = kpisDasContas(levesN, hoje, em7);
@@ -895,7 +1183,11 @@ export async function painelFinanceiro(db: Db, f: { status?: string; centro?: st
     filtro: dia ? null : filtroCartao,
     dia,
     kpis: { ...k, divergencias: divergencias.length, conciliadoMesPct: totalMes ? Math.round((conciliadosMes / totalMes) * 100) : null },
-    contas: contas.map((c) => ({ ...c, valor: c.valor != null ? Number(c.valor) : null })),
+    contas: contas.map((c) => {
+      const d = c.leituraDetalhe as { duplicadaDe?: string; duplicadaCriterio?: CriterioDuplicada } | null;
+      const dup = c.status === "duplicada" && d?.duplicadaDe ? { original: original.get(d.duplicadaDe) ?? null, criterio: d.duplicadaCriterio ? CRITERIOS_DUPLICADA[d.duplicadaCriterio] : null } : null;
+      return { ...c, valor: c.valor != null ? Number(c.valor) : null, duplicada: dup };
+    }),
     calendario: calendario.map((c) => ({ ...c, total: Number(c.total) })),
     conciliacao: conc.map((c) => ({ ...c, total: Number(c.total) })),
     divergencias: divergencias.map((d) => ({ ...d, valor: Number(d.valor) })),

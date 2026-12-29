@@ -29,6 +29,8 @@ import {
   painelFinanceiro,
   TIPOS_MOVIMENTO,
   registrarConta,
+  naoEDuplicada,
+  reconferirDuplicadas,
 } from "../../services/financeiro.js";
 import { definirChavePix, pagarViaPix } from "../../services/payout.js";
 import { gravarRegra, lerRegra } from "../../services/regras.js";
@@ -37,7 +39,7 @@ import { ErroFixa, gerarContasFixas, listarFixas, salvarFixa } from "../../servi
 import { fechamentoDoMes } from "../../services/fechamento.js";
 import { configuracaoMedx } from "../../services/medxFinanceiro.js";
 import { detalheCaixa, previsaoCaixa } from "../../services/previsaoCaixa.js";
-import { aReceber, detalheFinanceiro, TIPOS_DETALHE, visaoFinanceira } from "../../services/visaoFinanceira.js";
+import { aReceber, detalheFinanceiro, lerConferenciaMedx, TIPOS_DETALHE, visaoFinanceira } from "../../services/visaoFinanceira.js";
 import { destinatarios, enviarResumo, montarResumo } from "../../services/resumoFinanceiro.js";
 import { auditar } from "../../auditoria.js";
 import { diaNaClinica } from "../../lib/datas.js";
@@ -184,6 +186,23 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
     } catch (e) {
       return tratar(reply, e);
     }
+  });
+
+  /** A pessoa conferiu: a conta marcada como duplicada não é repetida e volta para a fila. */
+  app.post("/api/financeiro/contas/:id/nao-duplicada", ler, async (req, reply) => {
+    try {
+      await naoEDuplicada(db, atorDe(req), id(req));
+      return { ok: true };
+    } catch (e) {
+      return tratar(reply, e);
+    }
+  });
+
+  /** Só admin: aplica a regra atual de duplicadas às contas em aberto (?simular=1 só mostra o que mudaria). */
+  app.post("/api/financeiro/reconferir-duplicadas", aprova, async (req, reply) => {
+    if (req.usuario!.perfil !== "admin") return reply.code(403).send({ erro: "Só a conta admin reconfere as duplicadas." });
+    const { simular } = z.object({ simular: z.enum(["1", "0", "true", "false"]).optional() }).parse(req.query);
+    return reconferirDuplicadas(db, atorDe(req), simular === "1" || simular === "true");
   });
 
   app.post("/api/financeiro/contas/:id/lancar-medx", aprova, async (req) => {
@@ -336,6 +355,8 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
     return visaoFinanceira(db, q.data.centro ?? "clinica");
   });
   app.get("/api/financeiro/a-receber", ler, async () => aReceber(db));
+  /** Conferência do a receber com os totais do próprio MedX (feita a cada leitura da foto). */
+  app.get("/api/financeiro/conferencia-medx", ler, async () => ({ conferencia: await lerConferenciaMedx(db) }));
   /** A lista por trás de um número da Visão geral ou da aba A receber (o total bate com o número clicado). */
   app.get("/api/financeiro/detalhe", ler, async (req, reply) => {
     const q = z

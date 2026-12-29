@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Ajuda } from "../ajuda/Ajuda";
+import { BotaoExcel } from "./BotaoExcel";
 import { api, dataHora } from "../api";
 import { AReceber, VisaoGeral, type Centro } from "./FinanceiroVisao";
 import { clicavel, MenuContasFiltro, MenuMovimentos, NOME_FILTRO, useMenu, type FiltroCartao, type FiltroDia } from "./FinanceiroDetalhe";
@@ -23,8 +24,10 @@ interface Conta {
   competencia: string | null;
   centro: "clinica" | "socia";
   leitura: "conferida" | "revisar" | "manual";
-  leituraDetalhe: { avisos?: string[]; duplicadaDe?: string } | null;
+  leituraDetalhe: { avisos?: string[]; duplicadaDe?: string; duplicadaCriterio?: string } | null;
   status: "a_pagar" | "aprovada" | "paga" | "cancelada" | "duplicada";
+  /** Duplicada: a conta original e o critério em palavras. */
+  duplicada?: { original: { id: string; fornecedor: string; valor: number | null; vencimento: string | null; status: string; centro: string } | null; criterio: string | null } | null;
   aprovadaEm: string | null;
   pagaEm: string | null;
   pagaComo: string | null;
@@ -430,6 +433,27 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
         <div className="cartao" id="lista-contas">
           <h2 style={{ flexWrap: "wrap" }}>
             Contas a pagar <Ajuda id="financeiro.contas" />
+            <span style={{ marginLeft: "auto" }} />
+            <BotaoExcel
+              titulo={`Contas a pagar ${filtro ? NOME_FILTRO[filtro] : filtroDia ? `que vencem em ${dataBr(filtroDia)}` : status === "abertas" ? "abertas" : status === "pagas" ? "pagas" : "todas"}`}
+              sub={centro === "socia" ? "Sócia" : centro === "clinica" ? "Clínica" : "Clínica e sócia"}
+              ajuda="financeiro.contas.excel"
+              montar={() => ({
+                colunas: [{ t: "Conta" }, { t: "Centro" }, { t: "Categoria" }, { t: "Nota / parcela" }, { t: "Descrição" }, { t: "Vencimento" }, { t: "Valor", num: true }, { t: "Leitura" }, { t: "Situação" }, { t: "MedX" }],
+                linhas: d.contas.map((c) => [
+                  c.fornecedor,
+                  c.centro === "socia" ? "sócia" : "clínica",
+                  c.categoria ? (CATEGORIAS[c.categoria] ?? c.categoria) : "",
+                  [c.numeroDocumento && `NF ${c.numeroDocumento}`, c.parcela && `parcela ${c.parcela}`].filter(Boolean).join(" · "),
+                  c.descricao ?? (c.origem === "email" ? c.assunto : c.origem === "upload" ? "enviada em arquivo" : "cadastro manual"),
+                  dataBr(c.vencimento),
+                  c.valor,
+                  LEITURA[c.leitura][0],
+                  STATUS[c.status][0],
+                  c.status === "paga" && c.medxStatus ? (MEDX[c.medxStatus] ?? c.medxStatus) : "",
+                ]),
+              })}
+            />
           </h2>
           <div className="abas" role="tablist" style={{ marginTop: 0 }}>
             {[["abertas", "Abertas"], ["pagas", "Pagas"], ["todas", "Todas"]].map(([s, r]) => (
@@ -460,7 +484,9 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
           {d.contas.length === 0 ? (
             <div className="vazio">Nenhuma conta aqui.</div>
           ) : (
-            <div className="rolagem">
+            // Depois do "Ver mais", a lista fica numa caixa com barra de rolagem e os títulos das colunas fixos (diretor, 29/12);
+            // com uma conta aberta, a caixa se solta para o formulário não ficar espremido.
+            <div className={`rolagem ${mostrarContas > POR_VEZ && !aberta ? "rolagem-lista" : ""}`}>
               <table className="tabela">
                 <thead>
                   <tr>
@@ -476,7 +502,17 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
                     const vencida = c.vencimento && c.vencimento < d.hoje && ["a_pagar", "aprovada"].includes(c.status);
                     return (
                       <Fragment key={c.id}>
-                        <tr id={`conta-${c.id}`} className={`clicavel ${aberta === c.id ? "sel" : ""}`} onClick={() => setAberta(aberta === c.id ? null : c.id)}>
+                        <tr
+                          id={`conta-${c.id}`}
+                          className={`clicavel ${aberta === c.id ? "sel" : ""}`}
+                          onClick={(e) => {
+                            // Na caixa com barra de rolagem (depois do "Ver mais"), a conta aberta solta a caixa (o formulário
+                            // não fica espremido); a linha volta para o alto da tela.
+                            const naCaixa = !!e.currentTarget.closest(".rolagem-lista");
+                            setAberta(aberta === c.id ? null : c.id);
+                            if (naCaixa && aberta !== c.id) requestAnimationFrame(() => document.getElementById(`conta-${c.id}`)?.scrollIntoView({ block: "start" }));
+                          }}
+                        >
                           <td>
                             <b>{c.fornecedor}</b> {c.centro === "socia" && <span className="pilula p-roxo">sócia</span>}{" "}
                             {c.origem === "fixa" && <span className="pilula p-azul">fixa</span>}{" "}
@@ -486,6 +522,11 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
                               {(c.numeroDocumento || c.parcela) && " · "}
                               {c.descricao ?? (c.origem === "email" ? c.assunto : c.origem === "upload" ? "enviada em arquivo" : "cadastro manual")}
                             </div>
+                            {c.status === "duplicada" && c.duplicada?.original && (
+                              <div className="mudo" style={{ fontSize: 12 }}>
+                                Duplicada de: {c.duplicada.original.fornecedor} · {reais(c.duplicada.original.valor)} · {dataBr(c.duplicada.original.vencimento)}
+                              </div>
+                            )}
                           </td>
                           <td className={vencida ? "texto-vermelho" : ""}>{dataBr(c.vencimento)}{vencida ? " · vencida" : ""}</td>
                           <td className="num">{reais(c.valor)}</td>
@@ -502,7 +543,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
                         {aberta === c.id && (
                           <tr>
                             <td colSpan={5} style={{ background: "#fbf4e6" }}>
-                              <EditorConta conta={c} pode={pode} hoje={d.hoje} recarregar={recarregar} modoPayout={d.modoPayout} />
+                              <EditorConta conta={c} pode={pode} hoje={d.hoje} recarregar={recarregar} modoPayout={d.modoPayout} abrirOriginal={(o) => abrirConta(o.id, o.status === "paga", o.centro)} />
                             </td>
                           </tr>
                         )}
@@ -524,7 +565,7 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
           />
         </div>
 
-        <div style={{ display: "grid", gap: 14 }}>
+        <div className="contas-lado" style={{ display: "grid", gap: 14 }}>
           <Calendario painel={d} abrir={(el, dia) => menuCartao.abrir(el, { dia })} />
         </div>
       </div>
@@ -619,7 +660,8 @@ function CaixaCobrancas({ abrirConta, recarregarContas }: { abrirConta: (id: str
           {lista.length === 0 ? (
             <div className="vazio">Nenhum e-mail aqui.</div>
           ) : (
-            <div className="rolagem">
+            // Depois do "Ver mais", caixa com barra de rolagem e títulos das colunas fixos (diretor, 29/12).
+            <div className={`rolagem ${limite > POR_VEZ && lista.length > POR_VEZ ? "rolagem-lista" : ""}`}>
               <table className="tabela">
                 <thead>
                   <tr>
@@ -691,7 +733,7 @@ function Calendario({ painel: d, abrir }: { painel: Painel; abrir: (el: HTMLElem
   const max = Math.max(1, ...dias.map((x) => por(x, "clinica") + por(x, "socia")));
   const comConta = dias.filter((x) => por(x, "clinica") + por(x, "socia") > 0);
   return (
-    <div className="cartao">
+    <div className="cartao calendario-cartao">
       <h2>Próximos 30 dias <Ajuda id="financeiro.calendario" /></h2>
       <div className="calendario-barras">
         {dias.map((x) => {
@@ -825,7 +867,21 @@ function NovaConta({ fechar, criada }: { fechar: () => void; criada: (id: string
   );
 }
 
-function EditorConta({ conta: c, pode, hoje, recarregar, modoPayout }: { conta: Conta; pode: (p: string) => boolean; hoje: string; recarregar: () => void; modoPayout: Painel["modoPayout"] }) {
+function EditorConta({
+  conta: c,
+  pode,
+  hoje,
+  recarregar,
+  modoPayout,
+  abrirOriginal,
+}: {
+  conta: Conta;
+  pode: (p: string) => boolean;
+  hoje: string;
+  recarregar: () => void;
+  modoPayout: Painel["modoPayout"];
+  abrirOriginal: (o: { id: string; status: string; centro: string }) => void;
+}) {
   const [chave, setChave] = useState(c.pixChave ?? c.chaveSugerida ?? "");
   const [v, setV] = useState<Record<string, string>>({
     fornecedor: c.fornecedor,
@@ -871,7 +927,29 @@ function EditorConta({ conta: c, pode, hoje, recarregar, modoPayout }: { conta: 
           Conferir: {c.leituraDetalhe.avisos.join(" · ")}
         </div>
       ) : null}
-      {c.status === "duplicada" && <div className="aviso atencao" style={{ marginBottom: 8 }}>Parece repetida (mesma linha digitável, ou mesmo fornecedor, valor e vencimento). Cancele se for.</div>}
+      {c.status === "duplicada" && (
+        <div className="aviso atencao" style={{ marginBottom: 8 }}>
+          {c.duplicada?.original ? (
+            <>
+              Duplicada de:{" "}
+              <a href={`#conta-${c.duplicada.original.id}`} onClick={(e) => { e.preventDefault(); abrirOriginal(c.duplicada!.original!); }}>
+                {c.duplicada.original.fornecedor} · {reais(c.duplicada.original.valor)} · {dataBr(c.duplicada.original.vencimento)}
+              </a>
+              {c.duplicada.original.status === "paga" ? " (já paga)" : ""}
+            </>
+          ) : (
+            "Parece repetida de outra conta da lista."
+          )}
+          {c.duplicada?.criterio && <div style={{ fontSize: 12 }}>Por quê: {c.duplicada.criterio}.</div>}
+          <div style={{ fontSize: 12 }}>Ela não entra nos totais e não pode ser aprovada nem paga. Se for repetida, cancele. Se não for, clique em “Não é duplicada”.</div>
+          <div className="acoes-linha" style={{ marginTop: 6 }}>
+            <button className="botao" onClick={() => fazer(`/api/financeiro/contas/${c.id}/nao-duplicada`, {}, "Pronto: a conta voltou para a lista como a pagar.")}>
+              Não é duplicada
+            </button>
+            <Ajuda id="financeiro.naoDuplicada" />
+          </div>
+        </div>
+      )}
       {c.origem === "email" && (
         <div className="mudo" style={{ fontSize: 12, marginBottom: 8 }}>
           E-mail de {c.remetente} · “{c.assunto}”

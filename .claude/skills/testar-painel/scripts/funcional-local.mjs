@@ -966,6 +966,160 @@ try {
       }
     }
   }
+  // ───── Financeiro: duplicadas (regra nova, ações, reconferência), resumo da direção e conferência com o MedX (29/12) ─────
+  {
+    etapa("Financeiro: duplicadas, resumo da direção e conferência com o MedX");
+    const tag = `Skill${marca}`;
+    const nova = async (d) => {
+      const [s, r] = await A("POST", "/api/financeiro/contas", d);
+      if (s !== 200) throw new Error(`criar conta: ${s} ${JSON.stringify(r)}`);
+      return r;
+    };
+    const linhaDe = async (id) => (await db.query("select status, leitura, leitura_detalhe as d from contas_pagar where id = $1", [id])).rows[0];
+    // As 5 faturas diferentes da Light (uma por instalação, mesmo vencimento, valores diferentes): nenhuma é duplicada.
+    const valoresLight = [174.72, 169.32, 440.13, 282.64, 505.61];
+    const light = [];
+    for (const [i, valor] of valoresLight.entries()) light.push(await nova({ fornecedor: `Light ${tag}`, valor, vencimento: "2027-01-11", numeroDocumento: `66200571675${2 + i}` }));
+    confere("as 5 faturas diferentes da Light entram como a pagar (nenhuma duplicada)", light.every((c) => c.status === "a_pagar"), light.map((c) => c.status));
+    const fwd = await nova({ fornecedor: `Light ${tag}`, valor: 440.13, vencimento: "2027-01-11", numeroDocumento: "662005716754", descricao: "Fwd: Sua fatura digital Light chegou!" });
+    const fwdL = await linhaDe(fwd.id);
+    confere("o Fwd da fatura da Light vira duplicada da original (mesmo número e valor)", fwd.status === "duplicada" && fwdL.d?.duplicadaDe === light[2].id && fwdL.d?.duplicadaCriterio === "numero_valor", fwdL);
+    // Tecnoponto Tecnologia × Tecnoponto, "0230120" × "230120": casa; a mesma nota com outro valor, não.
+    const t1 = await nova({ fornecedor: `Tec${tag} Tecnologia`, valor: 104.32, vencimento: "2026-12-15", numeroDocumento: "230120" });
+    const t2 = await nova({ fornecedor: `Tec${tag}`, valor: 104.32, vencimento: "2026-12-15", numeroDocumento: "0230120" });
+    const t3 = await nova({ fornecedor: `Tec${tag}`, valor: 98, vencimento: "2027-01-15", numeroDocumento: "230120" });
+    confere('nome escrito de outro jeito e "0230120" × "230120": duplicada', t1.status === "a_pagar" && t2.status === "duplicada", [t1.status, t2.status]);
+    confere("a mesma nota com valor diferente não é duplicada", t3.status === "a_pagar", t3.status);
+    // Ações bloqueadas na duplicada.
+    let [s, r] = await D.chama("POST", `/api/financeiro/contas/${t2.id}/aprovar`, {});
+    confere("aprovar uma duplicada é recusado com mensagem clara (409)", s === 409 && /duplicada/i.test(r?.erro ?? ""), [s, r]);
+    [s, r] = await D.chama("POST", `/api/financeiro/contas/${t2.id}/paga`, { pagaEm: "2026-12-29" });
+    confere("marcar paga uma duplicada é recusado (409)", s === 409 && /duplicada/i.test(r?.erro ?? ""), [s, r]);
+    [s] = await A("PATCH", `/api/financeiro/contas/${t2.id}`, { descricao: "editada pelo teste" });
+    confere("salvar a conta não tira a marca de duplicada (continua com a original)", s === 200 && (await linhaDe(t2.id)).status === "duplicada" && (await linhaDe(t2.id)).d?.duplicadaDe === t1.id, await linhaDe(t2.id));
+    // A lista mostra a original e o critério.
+    const [, painel] = await A("GET", "/api/financeiro?status=abertas");
+    const naLista = painel?.contas?.find((c) => c.id === fwd.id);
+    confere("a lista traz \"Duplicada de\" (fornecedor, valor, vencimento) e o critério em palavras", naLista?.duplicada?.original?.id === light[2].id && naLista.duplicada.original.valor === 440.13 && /número/.test(naLista.duplicada.criterio ?? ""), naLista?.duplicada);
+    // "Não é duplicada": volta para a pagar e fica na auditoria.
+    [s] = await A("POST", `/api/financeiro/contas/${fwd.id}/nao-duplicada`, {});
+    const aud = await db.query("select acao from auditoria where entidade_id = $1 and acao = 'financeiro.nao_duplicada'", [fwd.id]);
+    confere('"Não é duplicada" devolve a conta para a pagar e registra na auditoria', s === 200 && (await linhaDe(fwd.id)).status === "a_pagar" && aud.rowCount === 1, { s, aud: aud.rowCount });
+    [s] = await A("POST", `/api/financeiro/contas/${t1.id}/nao-duplicada`, {});
+    confere('"Não é duplicada" numa conta que não é duplicada é recusado (409)', s === 409, s);
+    // Cancelar a original: a duplicada volta para a fila, para revisar.
+    [s] = await A("POST", `/api/financeiro/contas/${t1.id}/cancelar`, {});
+    const t2L = await linhaDe(t2.id);
+    confere("cancelar a original devolve a duplicada para a pagar, em revisar, com o aviso", s === 200 && t2L.status === "a_pagar" && t2L.leitura === "revisar" && /original foi cancelada/.test((t2L.d?.avisos ?? []).join(" ")) && !t2L.d?.duplicadaDe, t2L);
+    // Reconferir duplicadas (só admin): falso negativo antigo (duas a pagar da mesma nota) e falsa duplicada antiga (1ª palavra).
+    const ins = async (fornecedor, valor, venc, num, status, detalhe) =>
+      (await db.query("insert into contas_pagar (origem, fornecedor, valor, vencimento, numero_documento, status, leitura, leitura_detalhe) values ('manual', $1, $2, $3, $4, $5, 'manual', $6) returning id", [fornecedor, valor, venc, num, status, detalhe])).rows[0].id;
+    const r1 = await ins(`Rec${tag} Tecnologia`, 77.7, "2026-12-20", "555001", "a_pagar", {});
+    const r2 = await ins(`Rec${tag}`, 77.7, "2026-12-20", "555001", "a_pagar", {});
+    const p1 = await ins(`Provedor do Brasil ${tag}A`, 80, "2026-12-21", null, "a_pagar", {});
+    const p2 = await ins(`Provedor da Barra ${tag}B`, 80, "2026-12-21", null, "duplicada", { duplicadaDe: p1 });
+    [s] = await D.chama("POST", "/api/financeiro/reconferir-duplicadas?simular=1", {});
+    confere("reconferir duplicadas é só da conta admin (direção 403)", s === 403, s);
+    const [sS, sim] = await A("POST", "/api/financeiro/reconferir-duplicadas?simular=1", {});
+    confere("simular mostra o que mudaria sem mudar nada", sS === 200 && sim.simulado && sim.mudancas.some((m) => m.id === r2 && m.acao === "marcar") && (await linhaDe(r2)).status === "a_pagar", { sS, sim: sim?.mudancas?.filter((m) => [r1, r2, p1, p2].includes(m.id)) });
+    const [sR, rec] = await A("POST", "/api/financeiro/reconferir-duplicadas", {});
+    const [r2L, p2L] = [await linhaDe(r2), await linhaDe(p2)];
+    const lightL = [];
+    for (const c of light) lightL.push(await linhaDe(c.id));
+    confere("reconferir: a 2ª a pagar da mesma nota vira duplicada", sR === 200 && r2L.status === "duplicada" && r2L.d?.duplicadaDe === r1, r2L);
+    confere("reconferir: a falsa duplicada (\"Provedor\" × \"Provedor\") volta para a pagar, em revisar", p2L.status === "a_pagar" && p2L.leitura === "revisar", p2L);
+    confere("reconferir: as faturas diferentes da Light continuam a pagar", lightL.every((l) => l.status === "a_pagar"), lightL.map((l) => l.status));
+    const audR = await db.query("select dados from auditoria where acao = 'financeiro.duplicadas_reconferidas' order by id desc limit 1");
+    confere(`reconferir: resumo (${rec?.marcadas} marcada(s), ${rec?.devolvidas} devolvida(s)) e registro na auditoria`, rec?.mudancas?.every((m) => typeof m.texto === "string") && audR.rowCount === 1, rec);
+    const pagasAntes = (await db.query("select count(*)::int n from contas_pagar where status = 'paga'")).rows[0].n;
+    await A("POST", "/api/financeiro/reconferir-duplicadas", {});
+    confere("reconferir não mexe em contas pagas", (await db.query("select count(*)::int n from contas_pagar where status = 'paga'")).rows[0].n === pagasAntes);
+    // Resumo da direção: "a revisar" separado de "esperando aprovação"; duplicada nunca aparece.
+    await db.query("update contas_pagar set leitura = 'revisar' where id = any($1)", [light.map((c) => c.id)]);
+    await db.query("update contas_pagar set status = 'duplicada', leitura_detalhe = $2 where id = $1", [fwd.id, { duplicadaDe: light[2].id, duplicadaCriterio: "numero_valor" }]);
+    const [sRes, res] = await A("GET", "/api/financeiro/resumo");
+    const html = res?.html ?? "";
+    const [, depoisRevisar = ""] = html.split("A revisar antes de aprovar");
+    const [secRevisar = "", secAprovar = ""] = depoisRevisar.split("Esperando aprovação do pagamento");
+    confere("e-mail da direção: as faturas da Light em revisar ficam em \"A revisar\", não em \"Esperando aprovação\"", sRes === 200 && secRevisar.includes(`Light ${tag}`) && !secAprovar.split("<h3")[0].includes(`Light ${tag}`), { contagem: res?.contagem });
+    confere("e-mail da direção: a contagem separa a revisar de para aprovar", typeof res?.contagem?.revisar === "number" && res.contagem.revisar >= 5, res?.contagem);
+    const ocorrencias = (html.match(new RegExp(`440,13`, "g")) ?? []).length;
+    confere("e-mail da direção: a duplicada (Fwd) não aparece (o valor 440,13 da Light só nas listas da original)", ocorrencias <= 2, ocorrencias);
+    // Conferência do a receber com o MedX (feita a cada leitura da foto).
+    await A("POST", "/api/financeiro/visao/atualizar", {});
+    let conf = null;
+    for (let i = 0; i < 40 && !conf; i++) {
+      const [, c] = await A("GET", "/api/financeiro/conferencia-medx");
+      if (c?.conferencia && Date.parse(c.conferencia.em) > Date.now() - 10 * 60_000) conf = c.conferencia;
+      else await new Promise((ok) => setTimeout(ok, 5000));
+    }
+    if (!conf) aviso("a leitura do MedX não terminou em 200 s: conferência com o MedX não conferida");
+    else {
+      confere(`conferência com o MedX guardada (${conf.situacao}) com os 4 itens e a hora`, ["ok", "divergente", "incompleta"].includes(conf.situacao) && conf.itens.length === 4 && conf.itens.every((i) => "painel" in i && "medx" in i), conf);
+      const [, ar2] = await A("GET", "/api/financeiro/a-receber");
+      const [, vc2] = await A("GET", "/api/financeiro/visao?centro=clinica");
+      confere("a aba A receber e a Visão geral trazem a conferência", ar2?.conferenciaMedx?.em === conf.em && vc2?.conferenciaMedx?.em === conf.em);
+      const [stRc] = await R.chama("GET", "/api/financeiro/conferencia-medx");
+      confere("recepção não lê a conferência (403)", stRc === 403, stRc);
+    }
+    // Tela: a duplicada mostra "Duplicada de", o critério, o link e o botão; e o rodapé do A receber mostra a conferência.
+    let chromium = null;
+    try {
+      const { createRequire } = await import("node:module");
+      const { execSync } = await import("node:child_process");
+      const req = createRequire(import.meta.url);
+      try {
+        chromium = req("playwright").chromium;
+      } catch {
+        chromium = req(`${execSync("npm root -g").toString().trim()}/playwright`).chromium;
+      }
+    } catch {
+      aviso("playwright não instalado: parte da tela das duplicadas pulada");
+    }
+    if (chromium) {
+      const b = await chromium.launch();
+      try {
+        const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+        const url = new URL(BASE);
+        await ctx.addCookies(admCookie.split("; ").map((c) => ({ name: c.split("=")[0], value: c.slice(c.indexOf("=") + 1), domain: url.hostname, path: "/" })));
+        const p = await ctx.newPage();
+        await p.goto(BASE + "/financeiro");
+        await p.getByRole("tab", { name: "Contas a pagar" }).click();
+        const linha = p.locator(`#conta-${fwd.id}`);
+        await p.locator("tr[id^=conta-]").first().waitFor({ timeout: 20000 }).catch(() => null);
+        // A lista mostra 6 de cada vez: "Ver mais" até a duplicada de teste aparecer.
+        for (let i = 0; i < 40 && !(await linha.count()); i++) {
+          const mais = p.getByRole("button", { name: "Ver mais" }).first();
+          if (!(await mais.count())) break;
+          await mais.click();
+          await p.waitForTimeout(150);
+        }
+        if (!(await linha.count())) aviso("a duplicada de teste não apareceu nas primeiras linhas da lista: tela não conferida");
+        else {
+          confere('a linha da duplicada mostra "Duplicada de: fornecedor · valor · vencimento"', /Duplicada de: Light .* R\$\s?440,13 · 11\/01\/2027/.test(await linha.innerText()), await linha.innerText());
+          await linha.click();
+          const aviso2 = p.locator(".aviso.atencao", { hasText: "Duplicada de" });
+          await aviso2.waitFor({ timeout: 5000 });
+          const txt = await aviso2.innerText();
+          confere("ao abrir: link para a original, o critério em palavras e o botão \"Não é duplicada\" com o ?", /Por quê: mesmo número/.test(txt) && (await aviso2.locator("a").count()) === 1 && (await aviso2.getByRole("button", { name: "Não é duplicada", exact: true }).count()) === 1 && (await aviso2.locator(".ajuda-botao").count()) === 1, txt);
+          if (process.env.FOTOS_DIR) await p.screenshot({ path: `${process.env.FOTOS_DIR}/duplicada-aberta.png`, fullPage: false });
+          await aviso2.locator("a").click();
+          await p.waitForTimeout(800);
+          confere("o link abre a conta original na lista", (await p.locator(`#conta-${light[2].id}.sel`).count()) === 1);
+        }
+        await p.getByRole("tab", { name: "A receber" }).click();
+        const rod = p.getByText(/Conferido com o MedX às \d{2}:\d{2}:/);
+        if (conf) {
+          confere("o rodapé do A receber mostra \"Conferido com o MedX às HH:MM\"", await rod.waitFor({ timeout: 15000 }).then(() => true, () => false));
+          if (process.env.FOTOS_DIR) await p.screenshot({ path: `${process.env.FOTOS_DIR}/a-receber-conferido.png`, fullPage: true });
+        }
+        await ctx.close();
+      } finally {
+        await b.close();
+      }
+    }
+    await db.query("delete from contas_pagar where fornecedor like $1", [`%${tag}%`]);
+  }
   // ───── Menu suspenso: cabeçalho das colunas fixo e "Baixar em Excel" (Financeiro, Estoque) e A receber sem espaço vazio ─────
   {
     etapa("Menu suspenso: cabeçalho fixo, Baixar em Excel e A receber sem espaço vazio");
@@ -1069,6 +1223,107 @@ try {
       }
     }
   }
+  // ───── Reunião de 29/12: botão "Excel" das tabelas da tela e lista de Contas a pagar com barra de rolagem ─────
+  {
+    etapa("Tabelas da tela: botão Excel com todas as linhas e lista longa com barra de rolagem");
+    let chromium = null;
+    try {
+      const { createRequire } = await import("node:module");
+      const { execSync } = await import("node:child_process");
+      const req = createRequire(import.meta.url);
+      try {
+        chromium = req("playwright").chromium;
+      } catch {
+        chromium = req(`${execSync("npm root -g").toString().trim()}/playwright`).chromium;
+      }
+    } catch {
+      aviso("playwright não instalado: etapa do botão Excel pulada");
+    }
+    if (chromium) {
+      const { default: ExcelJS } = await import("exceljs");
+      // 9 contas de teste (marcadas com Skill<marca>, apagadas na Limpeza) para a lista passar de 6 e ter o "Ver mais".
+      for (let i = 0; i < 9; i++) {
+        const [s] = await A("POST", "/api/financeiro/contas", { fornecedor: `Excel Skill${marca} ${i + 1}`, valor: 101.1 + i * 13, vencimento: `2027-03-${String(i + 2).padStart(2, "0")}` });
+        if (s !== 200) throw new Error(`criar conta de teste do Excel: ${s}`);
+      }
+      const [, painel] = await A("GET", "/api/financeiro?status=abertas&centro=clinica");
+      const totalApi = painel.contas.length;
+      const lerPlanilha = async (dl) => {
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.readFile(await dl.path());
+        const ws = wb.worksheets[0];
+        const linhas = [];
+        ws.eachRow((r) => linhas.push(r.values.slice(1)));
+        const iCab = linhas.findIndex((l) => l.length > 2);
+        return { linhas, iCab, dados: linhas.slice(iCab + 1).filter((l) => l.length > 2) };
+      };
+      const b = await chromium.launch();
+      try {
+        for (const vp of [{ width: 810, height: 1080 }, { width: 1440, height: 900 }]) {
+          const ctx = await b.newContext({ viewport: vp, acceptDownloads: true });
+          const url = new URL(BASE);
+          await ctx.addCookies(admCookie.split("; ").map((c) => ({ name: c.split("=")[0], value: c.slice(c.indexOf("=") + 1), domain: url.hostname, path: "/" })));
+          const p = await ctx.newPage();
+          await p.goto(BASE + "/financeiro");
+          await p.getByRole("tab", { name: "Contas a pagar", exact: true }).click({ timeout: 20000 });
+          const contas = p.locator("#lista-contas");
+          await contas.locator("tbody tr").first().waitFor({ timeout: 20000 });
+          const btn = contas.locator("h2 .botao-excel");
+          confere(`[${vp.width}] Contas a pagar: botão "Excel" com o "?" ao lado do título`, (await btn.count()) === 1 && (await contas.locator("h2 .botao-excel-grupo .ajuda-botao").count()) === 1);
+          const linhasTela = await contas.locator("tbody tr.clicavel").count();
+          const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), btn.click()]);
+          const nome = dl.suggestedFilename();
+          const { linhas, iCab, dados } = await lerPlanilha(dl);
+          confere(`[${vp.width}] Excel das contas: nome "Contas-pagar-abertas-AAAA-MM-DD.xlsx" (${nome})`, /^Contas-pagar-abertas-\d{4}-\d{2}-\d{2}\.xlsx$/.test(nome), nome);
+          confere(`[${vp.width}] Excel das contas: todas as ${totalApi} contas da lista (a tela mostra ${linhasTela} antes do Ver mais)`, dados.length === totalApi && linhasTela <= 6, { dados: dados.length, totalApi, linhasTela });
+          const iValor = (linhas[iCab] ?? []).indexOf("Valor");
+          const iVenc = (linhas[iCab] ?? []).indexOf("Vencimento");
+          confere(`[${vp.width}] Excel das contas: valor como número e vencimento como data`, iValor >= 0 && dados.every((l) => l[iValor] == null || typeof l[iValor] === "number") && dados.some((l) => l[iVenc] instanceof Date), linhas[iCab]);
+          const teste = dados.find((l) => String(l[0]).startsWith(`Excel Skill${marca} 1`));
+          confere(`[${vp.width}] Excel das contas: a conta de teste 1 sai com R$ 101,10`, teste && Math.abs(teste[iValor] - 101.1) < 0.001, teste);
+          // "Ver mais": a lista vai para uma caixa de no máximo 60% da altura da tela, com barra de rolagem e o título das colunas fixo.
+          await contas.getByRole("button", { name: "Ver mais", exact: true }).click();
+          const caixa = await contas.evaluate((c) => {
+            const e = c.querySelector(".rolagem-lista");
+            if (!e) return null;
+            const alt = e.getBoundingClientRect().height;
+            e.scrollTop = 200;
+            const th = e.querySelector("thead th");
+            const r = { alt, vh: innerHeight, rola: e.scrollHeight > e.clientHeight, colado: Math.abs(th.getBoundingClientRect().top - e.getBoundingClientRect().top) <= 1 };
+            e.scrollTop = 0;
+            return r;
+          });
+          confere(`[${vp.width}] Contas a pagar: depois do Ver mais a lista fica numa caixa com barra de rolagem (até 60% da tela) e título fixo`, caixa && caixa.alt <= caixa.vh * 0.6 + 1 && caixa.rola && caixa.colado, caixa);
+          // Quem deve: o Excel traz as mesmas linhas da lista (com o filtro de agora) e o total.
+          await p.getByRole("tab", { name: "A receber", exact: true }).click();
+          const deve = p.locator("#quem-deve");
+          if (await deve.locator("tbody tr").first().waitFor({ timeout: 15000 }).then(() => true, () => false)) {
+            const nDeve = await deve.locator("tbody tr").count();
+            const [d2] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), deve.locator("h2 .botao-excel").click()]);
+            const q = await lerPlanilha(d2);
+            const soma = q.dados.filter((l) => typeof l[2] === "number").reduce((s, l) => s + l[1], 0);
+            const tot = q.linhas.find((l) => l[0] === "Total");
+            confere(`[${vp.width}] Excel de Quem deve: ${nDeve} paciente(s) como na tela e total = soma`, q.dados.length === nDeve && tot && Math.abs(tot[1] - soma) < 0.011, { dados: q.dados.length, nDeve, tot, soma });
+          } else aviso(`[${vp.width}] Quem deve sem pacientes: Excel não conferido`);
+          // Estoque: o Excel traz todos os itens do filtro, mesmo os escondidos atrás do "Ver tudo".
+          const [, est] = await A("GET", "/api/estoque");
+          await p.goto(BASE + "/estoque");
+          const lista = p.locator("#lista-estoque");
+          await lista.locator(".botao-excel").waitFor({ timeout: 20000 });
+          await lista.getByRole("button", { name: "Todos", exact: true }).click();
+          if (est.itens.length) {
+            const [d3] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), lista.locator(".botao-excel").click()]);
+            const e3 = await lerPlanilha(d3);
+            confere(`[${vp.width}] Excel do Estoque: ${est.itens.length} item(ns), saldo como número`, e3.dados.length === est.itens.length && e3.dados.every((l) => typeof l[4] === "number"), { dados: e3.dados.length, api: est.itens.length });
+          } else confere(`[${vp.width}] Estoque vazio deixa o botão Excel desligado`, await lista.locator(".botao-excel").isDisabled());
+          await ctx.close();
+        }
+      } finally {
+        await b.close();
+      }
+      await db.query("delete from contas_pagar where fornecedor like $1", [`Excel Skill${marca}%`]);
+    }
+  }
 } catch (e) {
   confere("o teste rodou até o fim", false, e.stack || String(e));
 } finally {
@@ -1078,6 +1333,7 @@ try {
   const [, resto] = await A("GET", "/api/usuarios");
   for (const x of resto.filter((x) => x.email?.endsWith("@teste.local"))) await A("DELETE", `/api/usuarios/${x.id}`);
   await db.query("delete from ia_chamadas where erro = 'teste-skill'");
+  await db.query("delete from contas_pagar where fornecedor like $1", [`%Skill${marca}%`]);
   const [, fimLista] = await A("GET", "/api/usuarios");
   confere("nenhuma conta @teste.local sobrou", !fimLista.some((x) => x.email?.endsWith("@teste.local")));
   await db.end();

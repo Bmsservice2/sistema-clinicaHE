@@ -25,3 +25,29 @@ describe("baixar em Excel", () => {
     expect(nomeArquivo("Parcelas vencidas há 31 a 60 dias", new Date("2026-12-29T15:00:00Z"))).toBe("Parcelas-vencidas-ha-31-60-dias-2026-12-29.xlsx");
   });
 });
+
+/** Botão "Excel" das tabelas da tela (29/12): as linhas vêm dos dados da lista inteira, com o texto da tela. */
+describe("baixar em Excel: tabela da tela", () => {
+  it("cabeçalho, linhas convertidas (número, data, reais) e linha de total", async () => {
+    const { linhasDaTabela } = await import("../../web/src/pages/baixarExcel");
+    const { linhas, maxCols } = linhasDaTabela(
+      [{ t: "Paciente" }, { t: "Valor", num: true }, { t: "Saldo", num: true }, { t: "Vencido desde" }],
+      [
+        ["Elisa Prado", 1850, "1.234,5", "23/09/2026"],
+        ["Ana Souza", "R$\u00a0900,00", null, "—"],
+      ],
+      [["Total", "R$\u00a02.750,00"]],
+    );
+    expect(maxCols).toBe(4);
+    expect(linhas[0]).toEqual({ tipo: "cabecalho", celulas: [{ v: "Paciente" }, { v: "Valor" }, { v: "Saldo" }, { v: "Vencido desde" }] });
+    expect(linhas[1]!.celulas.map((c) => c.v)).toEqual(["Elisa Prado", 1850, 1234.5, new Date(Date.UTC(2026, 8, 23))]);
+    expect(linhas[2]!.celulas[1]!.v).toBe(900);
+    expect(linhas[2]!.celulas[2]!.v).toBeNull();
+    expect(linhas.at(-1)).toMatchObject({ tipo: "total", celulas: [{ v: "Total" }, { v: 2750 }] });
+  });
+  it("número com vírgula ou ponto de milhar só vira número em coluna numérica", () => {
+    expect(converter("1.234", true).v).toBe(1234);
+    expect(converter("12,5", true).v).toBe(12.5);
+    expect(converter("12,5").v).toBe("12,5");
+  });
+});

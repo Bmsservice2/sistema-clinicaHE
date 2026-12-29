@@ -11,8 +11,9 @@ import { lerRegra } from "./regras.js";
 
 /**
  * Resumo financeiro por e-mail para a direção (diário nos dias úteis ou semanal na segunda):
- * contas vencidas, que vencem nos próximos dias, esperando aprovação, pagas sem lançamento no MedX
- * e o menor saldo previsto em 30 dias. Sai pela caixa do Microsoft 365 da regra financeiro.email_caixa.
+ * contas vencidas, que vencem nos próximos dias, a revisar (leitura com dúvida: PDF com senha, valor que não
+ * bate…), esperando aprovação (só as já conferidas), pagas sem lançamento no MedX e o menor saldo previsto em
+ * 30 dias. Duplicadas nunca entram (são a mesma cobrança de outra conta da lista). Sai pela caixa do Microsoft 365 da regra financeiro.email_caixa.
  */
 
 const DIA = 86400_000;
@@ -40,8 +41,8 @@ export async function montarResumo(db: Db, medx: MedxCliente | null, agora = new
   const frequencia = await lerRegra(db, "financeiro.resumo_frequencia");
   const janela = frequencia === "semanal" ? 14 : 7;
   const ate = diaNaClinica(new Date(agora.getTime() + janela * DIA));
-  const campos = { id: contasPagar.id, fornecedor: contasPagar.fornecedor, valor: contasPagar.valor, vencimento: contasPagar.vencimento, status: contasPagar.status, centro: contasPagar.centro };
-  const [vencidas, vencem, aprovar, semMedx] = await Promise.all([
+  const campos = { id: contasPagar.id, fornecedor: contasPagar.fornecedor, valor: contasPagar.valor, vencimento: contasPagar.vencimento, status: contasPagar.status, centro: contasPagar.centro, leitura: contasPagar.leitura };
+  const [vencidas, vencem, abertas, semMedx] = await Promise.all([
     db.select(campos).from(contasPagar).where(and(inArray(contasPagar.status, ["a_pagar", "aprovada"]), lt(contasPagar.vencimento, hoje))).orderBy(asc(contasPagar.vencimento)),
     db
       .select(campos)
@@ -54,6 +55,9 @@ export async function montarResumo(db: Db, medx: MedxCliente | null, agora = new
       .from(contasPagar)
       .where(and(eq(contasPagar.status, "paga"), eq(contasPagar.centro, "clinica"), ne(sql`coalesce(${contasPagar.medxStatus}, 'pendente')`, "lancada"))),
   ]);
+  // "A revisar" (a leitura tem dúvida) fica separado do que já pode ser aprovado.
+  const revisar = abertas.filter((c) => c.leitura === "revisar");
+  const aprovar = abertas.filter((c) => c.leitura !== "revisar");
   let previsao: { menorSaldo: { dia: string; saldo: number }; em30: { entradas: number; saidas: number; saldoFinal: number }; temSaldo: boolean } | null = null;
   try {
     const p = await previsaoCaixa(db, medx, agora, 30);
@@ -62,24 +66,25 @@ export async function montarResumo(db: Db, medx: MedxCliente | null, agora = new
     previsao = null;
   }
   const num = (l: { valor: string | null }[]) => l.reduce((a, c) => a + Number(c.valor ?? 0), 0);
-  const lista = (titulo: string, l: typeof vencidas, vazio: string) =>
+  const lista = (titulo: string, l: typeof vencidas, vazio: string, marcarRevisar = true) =>
     `<h3 style="margin:18px 0 6px;font-size:15px">${esc(titulo)} (${l.length}${l.length ? ` · ${reais(num(l))}` : ""})</h3>` +
     (l.length
       ? `<table style="border-collapse:collapse;font-size:13px;width:100%">${l
           .slice(0, 25)
           .map(
             (c) =>
-              `<tr><td style="padding:3px 8px 3px 0;border-bottom:1px solid #eee">${dataBr(c.vencimento)}</td><td style="padding:3px 8px;border-bottom:1px solid #eee">${esc(c.fornecedor)}${c.centro === "socia" ? " <i>(sócia)</i>" : ""}${c.status === "aprovada" ? " · <i>aprovada</i>" : ""}</td><td style="padding:3px 0;border-bottom:1px solid #eee;text-align:right">${reais(c.valor != null ? Number(c.valor) : null)}</td></tr>`,
+              `<tr><td style="padding:3px 8px 3px 0;border-bottom:1px solid #eee">${dataBr(c.vencimento)}</td><td style="padding:3px 8px;border-bottom:1px solid #eee">${esc(c.fornecedor)}${c.centro === "socia" ? " <i>(sócia)</i>" : ""}${c.status === "aprovada" ? " · <i>aprovada</i>" : ""}${marcarRevisar && c.leitura === "revisar" ? " · <i>a revisar</i>" : ""}</td><td style="padding:3px 0;border-bottom:1px solid #eee;text-align:right">${reais(c.valor != null ? Number(c.valor) : null)}</td></tr>`,
           )
           .join("")}</table>${l.length > 25 ? `<p style="font-size:12px;color:#666">e mais ${l.length - 25}…</p>` : ""}`
       : `<p style="font-size:13px;color:#666">${esc(vazio)}</p>`);
-  const assunto = `Financeiro · ${dataBr(hoje)} · ${vencidas.length ? `${vencidas.length} vencida(s), ` : ""}${vencem.length} vencem em ${janela} dias, ${aprovar.length} para aprovar`;
+  const assunto = `Financeiro · ${dataBr(hoje)} · ${vencidas.length ? `${vencidas.length} vencida(s), ` : ""}${vencem.length} vencem em ${janela} dias, ${aprovar.length} para aprovar${revisar.length ? `, ${revisar.length} a revisar` : ""}`;
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#2a2018;max-width:640px">
 <h2 style="font-size:18px;margin:0 0 4px">Resumo financeiro · Clínica HE</h2>
 <p style="margin:0;color:#666;font-size:13px">${dataBr(hoje)} · ${frequencia === "semanal" ? "resumo semanal" : "resumo diário"}</p>
 ${lista("Vencidas", vencidas, "Nenhuma conta vencida.")}
 ${lista(`Vencem nos próximos ${janela} dias`, vencem, "Nenhuma conta vencendo.")}
-${lista("Esperando aprovação do pagamento", aprovar, "Nada esperando aprovação.")}
+${lista("A revisar antes de aprovar (valor ou vencimento a conferir)", revisar, "Nenhuma conta a revisar.", false)}
+${lista("Esperando aprovação do pagamento", aprovar, "Nada esperando aprovação.", false)}
 ${semMedx[0]?.n ? `<p style="font-size:13px"><b>${semMedx[0].n}</b> conta(s) paga(s) da clínica ainda sem lançamento no MedX.</p>` : ""}
 ${
   previsao
@@ -92,7 +97,7 @@ ${
 }
 <p style="font-size:12px;color:#888;margin-top:20px">Enviado pelo Painel Clínica HE. Para aprovar ou ver detalhes, abra Financeiro no painel.</p>
 </div>`;
-  return { hoje, frequencia, janela, assunto, html, contagem: { vencidas: vencidas.length, vencem: vencem.length, aprovar: aprovar.length, semMedx: semMedx[0]?.n ?? 0 }, previsao };
+  return { hoje, frequencia, janela, assunto, html, contagem: { vencidas: vencidas.length, vencem: vencem.length, aprovar: aprovar.length, revisar: revisar.length, semMedx: semMedx[0]?.n ?? 0 }, previsao };
 }
 
 async function registrar(db: Db, ok: boolean, resumo: string) {

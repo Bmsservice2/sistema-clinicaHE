@@ -14,6 +14,25 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-29-sem-buracos-barra-de-rolagem-excel",
+    data: "2026-12-29",
+    titulo: "Telas sem espaços vazios, listas longas com barra de rolagem e botão Excel nas tabelas",
+    tela: "/financeiro",
+    paraQue: "Aproveitar a tela toda, sem buracos entre os blocos, e ler listas longas sem a página crescer sem fim, levando a lista para uma planilha quando precisar.",
+    comoFunciona:
+      "Os quadrados com números do alto das telas e os da Saúde financeira ocupam agora a linha toda: quando sobram quadrados na última linha, eles se alargam (a letra não muda). Na Visão geral, em tela larga, \"Para onde foi o dinheiro\" fica da altura de \"De onde veio o dinheiro\" e a lista das categorias rola por dentro; no Início, a Agenda de hoje acompanha a altura da Fila; em telas muito largas, \"Próximos 30 dias\" acompanha a lista de Contas a pagar e o Fechamento acompanha o Resumo. Depois de \"Ver mais\" ou \"Ver tudo\" (Contas a pagar, Caixa de cobranças, Início, Estoque e Vencimentos), e nas listas de Tratamentos e de Fornecedores, a lista fica numa caixa com barra de rolagem, que rola com o dedo no tablet, e os títulos das colunas ficam parados no alto. O botão \"Excel\", ao lado do título de Contas a pagar, Quem deve, Estoque, Pedidos de compra e Tratamentos, baixa uma planilha com todas as linhas da lista (não só as que aparecem antes do \"Ver mais\").",
+  },
+  {
+    id: "2026-12-29-duplicadas-e-conferencia-medx",
+    data: "2026-12-29",
+    titulo: "Contas duplicadas mais seguras e a receber conferido com o MedX",
+    tela: "/financeiro",
+    paraQue:
+      "Não pagar a mesma conta duas vezes, sem esconder contas que são diferentes (como as faturas de cada instalação da Light), e ter certeza de que o a receber do painel é o mesmo do MedX.",
+    comoFunciona:
+      "A conta só é marcada como duplicada quando é a mesma cobrança de outra: o mesmo boleto; o mesmo número de nota com o mesmo valor; o mesmo fornecedor, valor e vencimento; ou a nota fiscal de um boleto que já está na lista. Abaixo do nome aparece \"Duplicada de\" com a conta original; ao abrir a conta, você vê o motivo, um link para a original e o botão \"Não é duplicada\". A duplicada não pode ser aprovada nem paga, e salvar a conta não tira a marca. Se a original for cancelada, a cópia volta para a lista para revisar. No e-mail de resumo da direção, as contas a revisar (ex.: PDF com senha) ficam separadas das que esperam aprovação. No A receber e na Visão geral, o rodapé diz se os totais conferem com o MedX.",
+  },
+  {
     id: "2026-12-29-menu-suspenso-cabecalho-fixo-excel",
     data: "2026-12-29",
     titulo: "Menus com a lista: títulos das colunas fixos e botão Baixar em Excel",
