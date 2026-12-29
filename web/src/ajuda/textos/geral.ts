@@ -326,4 +326,15 @@ export const geral = {
     ],
     dica: "Aparecem só os registros da sua própria conta. Os registros das outras pessoas nunca podem ser apagados. Remover apaga de vez, sem volta.",
   },
+  // ── Menus suspensos (Financeiro, Aplicações, Estoque e Pedidos) ──
+  "geral.suspenso.excel": {
+    titulo: "Baixar em Excel",
+    paraQue: "Guarda no seu aparelho uma planilha com a lista que está aberta neste menu, para abrir no Excel, imprimir ou mandar para alguém.",
+    comoUsar: [
+      "Espere a lista aparecer no menu.",
+      "Clique em \"Baixar em Excel\".",
+      "Abra o arquivo que foi baixado. O nome é o título do menu com a data de hoje.",
+    ],
+    dica: "A planilha tem as mesmas colunas, as mesmas linhas e o total do rodapé. Os valores em reais e as datas já vêm prontos para fazer contas no Excel.",
+  },
 } satisfies Record<`geral.${string}`, TextoAjuda>;

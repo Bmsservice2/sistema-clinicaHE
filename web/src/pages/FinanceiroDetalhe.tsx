@@ -5,6 +5,7 @@ import { Ajuda } from "../ajuda/Ajuda";
 import type { ChaveAjuda } from "../ajuda/textos";
 import { api } from "../api";
 import { Icone } from "../icones";
+import { baixarExcel } from "./baixarExcel";
 
 /**
  * "Tudo no Financeiro vira botão": clicar num quadrado abre um menu suspenso, logo abaixo dele, com a lista
@@ -73,6 +74,9 @@ export function Suspenso({
   const botao = useRef<HTMLButtonElement>(null);
   // Abre embaixo do quadrado; se não couber embaixo (ex.: últimos indicadores no pé da tela), abre em cima, com a seta para baixo.
   const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; width: number; maxH: number; seta: number; acima: boolean } | null>(null);
+  // "Baixar em Excel" só fica ativo quando a lista (alguma tabela) já está na tela.
+  const [temTabela, setTemTabela] = useState(false);
+  const [baixando, setBaixando] = useState(false);
 
   useLayoutEffect(() => {
     // Se o quadrado está perto do pé da tela, rola até ele ficar no alto, para o menu caber embaixo.
@@ -110,9 +114,14 @@ export function Suspenso({
       if (acima) setPos({ bottom: vh - r.top + 10, left, width, maxH: Math.min(vh * 0.6, emCima), seta, acima });
       else setPos({ top: r.bottom + 10, left, width, maxH: Math.max(Math.min(160, embaixo), Math.min(vh * 0.6, embaixo)), seta, acima });
     };
+    const conferirTabela = () => setTemTabela(!!caixa.current?.querySelector(".suspenso-lista table tbody tr"));
     calcular();
+    conferirTabela();
     // A lista chega depois ("Carregando…"): recalcula quando o conteúdo muda de tamanho.
-    const obs = new MutationObserver(calcular);
+    const obs = new MutationObserver(() => {
+      calcular();
+      conferirTabela();
+    });
     if (caixa.current) obs.observe(caixa.current, { childList: true, subtree: true });
     window.addEventListener("resize", calcular);
     window.addEventListener("scroll", calcular, true);
@@ -181,9 +190,31 @@ export function Suspenso({
           </h3>
           {sub && <div className="mudo">{sub}</div>}
         </div>
-        <button ref={botao} type="button" className="botao-icone suspenso-fechar" onClick={fechar} aria-label="Fechar">
-          <Icone nome="fechar" />
-        </button>
+        <div className="suspenso-acoes">
+          <button
+            type="button"
+            className="botao suspenso-excel"
+            disabled={!temTabela || baixando}
+            onClick={async () => {
+              if (!caixa.current) return;
+              setBaixando(true);
+              try {
+                await baixarExcel(caixa.current, titulo, typeof sub === "string" ? sub : undefined);
+              } catch (e) {
+                window.alert(`Não deu para gerar a planilha: ${(e as Error).message}`);
+              } finally {
+                setBaixando(false);
+              }
+            }}
+          >
+            <Icone nome="baixar" tamanho={18} />
+            {baixando ? "Gerando…" : "Baixar em Excel"}
+          </button>
+          <Ajuda id="geral.suspenso.excel" />
+          <button ref={botao} type="button" className="botao-icone suspenso-fechar" onClick={fechar} aria-label="Fechar">
+            <Icone nome="fechar" />
+          </button>
+        </div>
       </div>
       <div className="suspenso-lista">{children}</div>
       {rodape && <div className="suspenso-rodape">{rodape}</div>}
@@ -252,7 +283,7 @@ function Tabela({ d, tipo, abrirConta }: { d: Detalhe; tipo: string; abrirConta?
     t: "Origem",
     v: (l) =>
       l.contaId && abrirConta ? (
-        <button type="button" className="link-botao" onClick={() => abrirConta(l.contaId!, l.situacao === "Paga", l.centro)}>
+        <button type="button" className="link-botao" data-excel="Painel" onClick={() => abrirConta(l.contaId!, l.situacao === "Paga", l.centro)}>
           Painel · abrir conta
         </button>
       ) : (

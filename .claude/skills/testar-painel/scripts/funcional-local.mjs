@@ -966,6 +966,109 @@ try {
       }
     }
   }
+  // ───── Menu suspenso: cabeçalho das colunas fixo e "Baixar em Excel" (Financeiro, Estoque) e A receber sem espaço vazio ─────
+  {
+    etapa("Menu suspenso: cabeçalho fixo, Baixar em Excel e A receber sem espaço vazio");
+    let chromium = null;
+    try {
+      const { createRequire } = await import("node:module");
+      const { execSync } = await import("node:child_process");
+      const req = createRequire(import.meta.url);
+      try {
+        chromium = req("playwright").chromium;
+      } catch {
+        chromium = req(`${execSync("npm root -g").toString().trim()}/playwright`).chromium;
+      }
+    } catch {
+      aviso("playwright não instalado: etapa do menu suspenso pulada");
+    }
+    if (chromium) {
+      const { default: ExcelJS } = await import("exceljs");
+      const numero = (t) => Number(t.replace(/[^\d,-]/g, "").replace(",", "."));
+      const b = await chromium.launch();
+      try {
+        for (const vp of [{ width: 810, height: 1080 }, { width: 1440, height: 900 }]) {
+          const ctx = await b.newContext({ viewport: vp, acceptDownloads: true });
+          const url = new URL(BASE);
+          await ctx.addCookies(admCookie.split("; ").map((c) => ({ name: c.split("=")[0], value: c.slice(c.indexOf("=") + 1), domain: url.hostname, path: "/" })));
+          const p = await ctx.newPage();
+          // Menu das entradas: o cabeçalho fica fixo ao rolar a lista e o Excel traz as mesmas linhas e o total.
+          await p.goto(BASE + "/financeiro");
+          await p.waitForSelector(".kpis-dinheiro .kpi[role=button]", { timeout: 20000 });
+          await p.locator(".kpis-dinheiro .kpi[role=button]").first().click();
+          await p.waitForSelector(".suspenso .suspenso-totais .forte b", { timeout: 20000 });
+          const linhasTela = await p.locator(".suspenso .suspenso-lista tbody tr").count();
+          const fixo = await p.evaluate(() => {
+            const l = document.querySelector(".suspenso .suspenso-lista");
+            const th = l?.querySelector("thead th");
+            if (!l || !th || l.scrollHeight <= l.clientHeight + 40) return { rola: false };
+            l.scrollTop = Math.min(400, l.scrollHeight - l.clientHeight);
+            const a = l.getBoundingClientRect();
+            const t = th.getBoundingClientRect();
+            return { rola: true, dif: Math.round(t.top - a.top), fundo: getComputedStyle(th).backgroundColor };
+          });
+          if (!fixo.rola) aviso(`[${vp.width}] lista das entradas curta demais para rolar: cabeçalho fixo não conferido`);
+          else confere(`[${vp.width}] o cabeçalho das colunas fica fixo no topo ao rolar a lista (fundo opaco)`, Math.abs(fixo.dif) <= 2 && !/rgba\(.*, 0\)|transparent/.test(fixo.fundo), fixo);
+          const botaoExcel = p.locator(".suspenso .suspenso-excel");
+          confere(`[${vp.width}] o menu tem o botão "Baixar em Excel" com o ?`, (await botaoExcel.count()) === 1 && (await p.locator(".suspenso .suspenso-acoes .ajuda-botao").count()) === 1);
+          const cx = await p.locator(".suspenso").boundingBox();
+          const bx = await botaoExcel.boundingBox();
+          confere(`[${vp.width}] o botão cabe dentro do menu`, cx && bx && bx.x >= cx.x && bx.x + bx.width <= cx.x + cx.width + 1, { cx, bx });
+          const totalTela = numero(await p.locator(".suspenso .suspenso-totais .forte b").last().innerText());
+          const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), botaoExcel.click()]);
+          const nome = dl.suggestedFilename();
+          confere(`[${vp.width}] o arquivo tem o nome do menu e a data (${nome})`, /^Entradas-[a-z]+-ate-\d+-\d{4}-\d{2}-\d{2}\.xlsx$/.test(nome), nome);
+          const wb = new ExcelJS.Workbook();
+          await wb.xlsx.readFile(await dl.path());
+          const ws = wb.worksheets[0];
+          const cab = [];
+          ws.eachRow((r, i) => cab.push({ i, v: r.values.slice(1) }));
+          const iCab = cab.find((r) => String(r.v[0] ?? "").toLowerCase().startsWith("data"))?.i ?? 0;
+          // As linhas da tabela vêm logo abaixo do cabeçalho, seguidas, até a linha em branco antes dos totais.
+          const dados = [];
+          for (let i = iCab + 1; cab.some((r) => r.i === i); i++) dados.push(cab.find((r) => r.i === i));
+          const ultimo = cab.filter((r) => String(r.v[0] ?? "").startsWith("Total")).at(-1);
+          const valorTotal = ultimo?.v.find((x) => typeof x === "number");
+          const temNumero = dados.some((r) => r.v.some((x) => typeof x === "number"));
+          const temData = dados.some((r) => r.v.some((x) => x instanceof Date));
+          confere(`[${vp.width}] Excel: ${linhasTela} linha(s) como na tela, valores como número e datas como data`, iCab > 0 && dados.length === linhasTela && (linhasTela === 0 || (temNumero && temData)), { iCab, dados: dados.length, linhasTela, temNumero, temData });
+          confere(`[${vp.width}] Excel: linha de total (${valorTotal}) = total do menu (${totalTela})`, Math.abs((valorTotal ?? -1) - totalTela) < 0.011, { valorTotal, totalTela });
+          await p.keyboard.press("Escape");
+          // A receber: na tela larga, o ranking fica embaixo de "Há quanto tempo está vencido" e "Quem deve" acompanha a altura (sem o espaço vazio);
+          // no tablet, uma coluna só na ordem de antes (faixas, Quem deve, ranking).
+          await p.getByRole("tab", { name: "A receber" }).click();
+          const faixas = p.locator(".receber-faixas");
+          if (await faixas.waitFor({ timeout: 15000 }).then(() => true, () => false)) {
+            const [f, q, r] = await Promise.all([faixas.boundingBox(), p.locator(".receber-quem-deve").boundingBox(), p.locator(".receber-ranking").boundingBox()]);
+            if (vp.width > 1100) {
+              confere(`[${vp.width}] A receber: ranking logo abaixo de "Há quanto tempo" e "Quem deve" da altura da coluna da esquerda`, f && q && r && Math.abs(r.x - f.x) < 2 && r.y > f.y + f.height && r.y - (f.y + f.height) < 30 && q.x > f.x + f.width && Math.abs(q.y - f.y) < 2 && Math.abs(r.y + r.height - (q.y + q.height)) < 3, { f, q, r });
+            } else {
+              confere(`[${vp.width}] A receber: uma coluna só, na ordem faixas → Quem deve → ranking`, f && q && r && Math.abs(q.x - f.x) < 2 && Math.abs(r.x - f.x) < 2 && q.y > f.y && r.y > q.y && r.x + r.width <= vp.width + 1, { f, q, r });
+            }
+          } else aviso(`[${vp.width}] A receber sem o resumo do MedX: posição do ranking não conferida`);
+          // Estoque (MenuLista): o mesmo botão baixa a lista do quadrado.
+          await p.goto(BASE + "/estoque");
+          const kpi = p.locator(".kpi[role=button]").first();
+          if (await kpi.waitFor({ timeout: 20000 }).then(() => true, () => false)) {
+            await kpi.click();
+            await p.waitForSelector(".suspenso .suspenso-totais", { timeout: 15000 });
+            const n = await p.locator(".suspenso .suspenso-lista tbody tr").count();
+            const btn = p.locator(".suspenso .suspenso-excel");
+            if (n === 0) confere(`[${vp.width}] Estoque: lista vazia deixa o Baixar em Excel desligado`, await btn.isDisabled());
+            else {
+              const [d2] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), btn.click()]);
+              const w2 = new ExcelJS.Workbook();
+              await w2.xlsx.readFile(await d2.path());
+              confere(`[${vp.width}] Estoque: o menu do quadrado baixa um .xlsx (${d2.suggestedFilename()})`, d2.suggestedFilename().endsWith(".xlsx") && w2.worksheets[0].rowCount >= n + 3, w2.worksheets[0].rowCount);
+            }
+          } else aviso(`[${vp.width}] Estoque sem quadrados clicáveis: parte do Estoque pulada`);
+          await ctx.close();
+        }
+      } finally {
+        await b.close();
+      }
+    }
+  }
 } catch (e) {
   confere("o teste rodou até o fim", false, e.stack || String(e));
 } finally {

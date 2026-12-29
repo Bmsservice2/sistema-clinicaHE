@@ -1134,12 +1134,20 @@ tr[data-clicavel]:hover td { background: var(--pd-hover); }
 .suspenso-topo h3 { font-size: 18px; margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .suspenso-topo .mudo { font-size: 13px; margin-top: 2px; }
 .suspenso-fechar { min-width: 44px; min-height: 44px; flex: none; color: var(--pd-texto-2); }
+/* Ações do topo do menu: Baixar em Excel (com o "?") ao lado do Fechar; não encolhem e o título quebra linha se faltar espaço. */
+.suspenso-acoes { display: flex; align-items: center; gap: 6px; flex: none; }
+.suspenso-excel { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 14px; white-space: nowrap; }
+.suspenso-excel:disabled { opacity: 0.5; cursor: default; }
 .suspenso-fechar:hover { background: var(--pd-hover); color: var(--pd-texto); }
 .suspenso .mudo { color: var(--pd-texto-2); }
 .suspenso-lista { overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 8px 16px 12px; flex: 1; min-height: 0; }
 .suspenso-lista .rotulo-pequeno { margin: 10px 0 4px; }
-.suspenso-tabela { overflow-x: auto; }
-.suspenso-tabela thead th, .rolagem-fixa thead th { position: sticky; top: 0; z-index: 1; }
+/* Cabeçalho das colunas fixo: quem rola (nos dois sentidos) é a .suspenso-lista. A caixa da tabela não pode ter overflow
+   próprio (o overflow-x: auto da .rolagem prendia o sticky dentro dela, que não rola para baixo). Cada cabeçalho fica
+   fixo enquanto a sua tabela está à vista (Entradas e Saídas no mesmo menu). Fundo opaco e linha de baixo que acompanha. */
+.suspenso .suspenso-tabela { overflow: visible; }
+.suspenso-tabela thead th { position: sticky; top: -8px; z-index: 2; background-clip: padding-box; box-shadow: inset 0 -1px 0 var(--pd-borda-forte); }
+.rolagem-fixa thead th { position: sticky; top: 0; z-index: 1; }
 .suspenso-tabela td, .suspenso-tabela th { padding-top: 10px; padding-bottom: 10px; }
 .suspenso .link-botao { min-height: 44px; }
 .indicador .link-botao { min-height: 44px; }
@@ -1152,6 +1160,16 @@ tr[data-clicavel]:hover td { background: var(--pd-hover); }
 .suspenso-totais { display: grid; gap: 4px; }
 .suspenso-totais > div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
 .suspenso-totais > div.forte { font-size: 16px; font-weight: 700; }
+/* Financeiro › A receber (tela larga, a partir de 1101 px, onde há duas colunas): "Pacientes com mais faturas" fica
+   logo abaixo de "Há quanto tempo está vencido" (sem o espaço vazio) e "Quem deve" acompanha a altura da coluna da
+   esquerda, com a lista rolando por dentro. Até 1100 px (tablet em pé e deitado) continua uma coluna só, na ordem de antes. */
+@media (min-width: 1101px) {
+  .receber-grade { grid-template-rows: auto auto; }
+  .receber-grade > .receber-faixas { grid-column: 1; grid-row: 1; align-self: start; }
+  .receber-grade > .receber-ranking { grid-column: 1; grid-row: 2; align-self: start; }
+  .receber-grade > .receber-quem-deve { grid-column: 2; grid-row: 1 / span 2; align-self: stretch; display: flex; flex-direction: column; }
+  .receber-quem-deve > .receber-quem-deve-lista { flex: 1 1 0; min-height: 220px; max-height: none !important; contain: size; }
+}
 /* Gráficos do Financeiro: áreas de toque transparentes por cima de cada mês / dia (não mudam o desenho). */
 .grafico-alvos { position: absolute; inset: 0; }
 .grafico-alvo {

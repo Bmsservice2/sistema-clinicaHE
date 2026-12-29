@@ -14,6 +14,15 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-29-menu-suspenso-cabecalho-fixo-excel",
+    data: "2026-12-29",
+    titulo: "Menus com a lista: títulos das colunas fixos e botão Baixar em Excel",
+    tela: "/financeiro",
+    paraQue: "Ler listas longas sem perder de vista o que é cada coluna e levar a lista para uma planilha. No A receber, o espaço vazio da tela larga foi aproveitado.",
+    comoFunciona:
+      "Nos menus que abrem ao clicar nos quadrados do Financeiro, de Aplicações, do Estoque e de Pedidos, a linha com os títulos das colunas (Data, Paciente, Valor…) fica parada no alto enquanto a lista rola. O botão \"Baixar em Excel\", ao lado do Fechar, baixa uma planilha com as mesmas colunas, as mesmas linhas e o total, com valores em reais e datas prontos para fazer contas. No Financeiro › A receber, em tela larga, \"Pacientes com mais faturas\" passou para baixo de \"Há quanto tempo está vencido\", e \"Quem deve\" ficou da altura dessa coluna, mostrando mais pacientes de uma vez; no tablet continua tudo numa coluna, na mesma ordem.",
+  },
+  {
     id: "2026-12-28-aplicacoes-estoque-quadrados-clicaveis",
     data: "2026-12-28",
     titulo: "Aplicações e Estoque: clique no quadrado para abrir a lista",

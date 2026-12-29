@@ -741,6 +741,37 @@ export function AReceber() {
         noVencimento(x.maisAntigo),
     )
     .sort((a, b) => (ordem === "nome" ? a.nome.localeCompare(b.nome, "pt-BR") : ordem === "atraso" ? b.dias - a.dias : b.valor - a.valor));
+  // "Pacientes com mais faturas": sozinho embaixo quando não há o resumo do a receber; com ele, na coluna da esquerda,
+  // logo abaixo de "Há quanto tempo está vencido", e "Quem deve" acompanha a altura dessa coluna (só na tela larga).
+  const ranking = (sozinho: boolean) => (
+    <div className={`cartao ${sozinho ? "" : "receber-ranking"}`} style={sozinho ? { marginBottom: 16 } : undefined}>
+      <h2>
+        {faturado ? "Pacientes com mais faturas nos últimos 12 meses" : "Pacientes que mais pagaram nos últimos 12 meses"} <Ajuda id="financeiro.receber.ranking" />
+      </h2>
+      {d.ranking.length === 0 ? (
+        <div className="vazio">Aparece depois da primeira leitura do MedX.</div>
+      ) : (
+        <div className="rolagem rolagem-fixa receber-ranking-lista" style={{ maxHeight: 520 }}>
+          <table className="tabela">
+            <thead>
+              <tr><th className="num">#</th><th>Paciente</th><th className="num">{faturado ? "Total faturado" : "Total pago"}</th><th className="num">{faturado ? "Faturas" : "Pagamentos"}</th><th>{faturado ? "Última fatura" : "Último pagamento"}</th></tr>
+            </thead>
+            <tbody>
+              {d.ranking.map((x, i) => (
+                <tr key={x.id}>
+                  <td className="num">{i + 1}</td>
+                  <td>{x.nome}</td>
+                  <td className="num">{reais(x.total)}</td>
+                  <td className="num">{x.pagamentos}</td>
+                  <td>{dataBr(x.ultimo)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
   return (
     <>
       {menu.aberto && <MenuDetalhe pedido={menu.aberto.item} ancora={menu.aberto.ancora} centro="clinica" fechar={menu.fechar} />}
@@ -768,8 +799,8 @@ export function AReceber() {
               <span>pacientes com parcela vencida</span>
             </div>
           </div>
-          <div className="grade g-2" style={{ marginBottom: 16 }}>
-            <div className="cartao">
+          <div className="grade g-2 receber-grade" style={{ marginBottom: 16 }}>
+            <div className="cartao receber-faixas">
               <h2>
                 Há quanto tempo está vencido <Ajuda id="financeiro.receber.faixas" />
               </h2>
@@ -798,7 +829,7 @@ export function AReceber() {
               </div>
               <div className="mudo" style={{ fontSize: 12, marginTop: 8 }}>Quanto mais antigo, mais difícil de receber: comece a cobrança pelas faixas de baixo.</div>
             </div>
-            <div className="cartao cq-filtros" id="quem-deve">
+            <div className="cartao cq-filtros receber-quem-deve" id="quem-deve">
               <h2>
                 Quem deve <Ajuda id="financeiro.receber.devedores" />
               </h2>
@@ -849,7 +880,7 @@ export function AReceber() {
                   {devedores.length === 0 ? (
                     <div className="vazio">Ninguém encontrado com esse filtro.</div>
                   ) : (
-                    <div className="rolagem" style={{ maxHeight: 360 }}>
+                    <div className="rolagem receber-quem-deve-lista" style={{ maxHeight: 360 }}>
                       <table className="tabela">
                         <thead>
                           <tr><th>Paciente</th><th className="num">Valor</th><th className="num">Parcelas</th><th>Vencido desde</th></tr>
@@ -874,36 +905,11 @@ export function AReceber() {
                 </>
               )}
             </div>
+            {ranking(false)}
           </div>
         </>
       )}
-      <div className="cartao" style={{ marginBottom: 16 }}>
-        <h2>
-          {faturado ? "Pacientes com mais faturas nos últimos 12 meses" : "Pacientes que mais pagaram nos últimos 12 meses"} <Ajuda id="financeiro.receber.ranking" />
-        </h2>
-        {d.ranking.length === 0 ? (
-          <div className="vazio">Aparece depois da primeira leitura do MedX.</div>
-        ) : (
-          <div className="rolagem rolagem-fixa" style={{ maxHeight: 520 }}>
-            <table className="tabela">
-              <thead>
-                <tr><th className="num">#</th><th>Paciente</th><th className="num">{faturado ? "Total faturado" : "Total pago"}</th><th className="num">{faturado ? "Faturas" : "Pagamentos"}</th><th>{faturado ? "Última fatura" : "Último pagamento"}</th></tr>
-              </thead>
-              <tbody>
-                {d.ranking.map((x, i) => (
-                  <tr key={x.id}>
-                    <td className="num">{i + 1}</td>
-                    <td>{x.nome}</td>
-                    <td className="num">{reais(x.total)}</td>
-                    <td className="num">{x.pagamentos}</td>
-                    <td>{dataBr(x.ultimo)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {!r && ranking(true)}
       <Rodape medx={d.medx} />
     </>
   );
