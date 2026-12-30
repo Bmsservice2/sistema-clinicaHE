@@ -44,7 +44,7 @@ function ConferidoMedx({ c, grupo }: { c: ConferenciaMedx | null | undefined; gr
         : ruins.map((i) => (i.dinheiro ? `diferença de ${reais(Math.abs(i.diferenca ?? 0))} em ${i.nome}` : `diferença de ${Math.abs(i.diferenca ?? 0)} em ${i.nome}`)).join("; ");
   return (
     <span className={situacao === "divergente" ? "texto-vermelho" : undefined}>
-      Conferido com o MedX {hora.includes("/") ? "em" : "às"} {hora}: {texto}
+      {grupo === "visao" ? "Lançamentos pagos do MedX (vencimento no mês até hoje) conferidos" : "Conferido com o MedX"} {hora.includes("/") ? "em" : "às"} {hora}: {texto}
       {c.desatualizada ? " (desatualizada: não é da última leitura do MedX)" : ""} <Ajuda id={grupo === "visao" ? "financeiro.conferenciaMedxVisao" : "financeiro.conferenciaMedx"} />
     </span>
   );
@@ -260,7 +260,7 @@ export function VisaoGeral({ centro, irPara, abrirConta }: { centro: Centro; irP
         </div>
       )}
       <Rodape medx={v.medx}>
-        <ConferidoMedx c={v.conferenciaMedx} grupo="visao" />
+        {v.centro !== "socia" && <ConferidoMedx c={v.conferenciaMedx} grupo="visao" />}
       </Rodape>
     </>
   );

@@ -69,8 +69,10 @@ const rodar = (args: string[]) =>
 let qpdfCache: boolean | null = null;
 /** O programa qpdf está instalado neste container? (guardado depois da 1ª consulta) */
 export async function qpdfDisponivel() {
-  if (qpdfCache == null) qpdfCache = (await rodar(["--version"])).codigo === 0;
-  return qpdfCache;
+  // Só o "sim" fica guardado: uma falha passageira na 1ª consulta não desliga a leitura para sempre.
+  if (qpdfCache) return true;
+  qpdfCache = (await rodar(["--version"])).codigo === 0 ? true : null;
+  return qpdfCache === true;
 }
 
 /**

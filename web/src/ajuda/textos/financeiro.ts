@@ -369,6 +369,8 @@ export const financeiro = {
       "Mostra se as entradas e as despesas pagas no MedX que o painel somou são as mesmas que o próprio MedX calcula. A cada leitura, o painel soma os lançamentos um a um e depois pede ao MedX o total dele, para comparar.",
     comoUsar: [
       "A conferência olha os lançamentos pagos com vencimento do dia 1º do mês até hoje (o MedX só dá o total pelo vencimento).",
+      "Os quadrados lá em cima contam pela data do pagamento e as saídas incluem contas pagas aqui no painel: por isso os números deles podem ser diferentes desta conferência. Ela confirma que o painel leu tudo do MedX.",
+      "No filtro Sócia ela não aparece (as contas da sócia não estão no MedX).",
       '"bate": o valor e a quantidade de lançamentos de entrada e de despesa são iguais nos dois.',
       '"diferença de R$ X em ...": um dos números não bate. Clique em "Atualizar agora" e espere a nova leitura. Se continuar, avise o suporte.',
       '"desatualizada": a última leitura não conseguiu conferir. O que aparece é de uma leitura anterior.',

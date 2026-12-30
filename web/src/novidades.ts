@@ -28,7 +28,7 @@ export const NOVIDADES: Novidade[] = [
     titulo: "Fatura em PDF com senha lida sozinha e entradas e despesas conferidas com o MedX",
     tela: "/financeiro",
     paraQue:
-      "Não precisar abrir à mão as faturas com senha (como as da Light) e ter certeza de que as entradas e as despesas do mês na Visão geral são as mesmas do MedX.",
+      "Não precisar abrir à mão as faturas com senha (como as da Light) e conferir se os lançamentos pagos do mês que o painel leu do MedX batem com os totais do próprio MedX.",
     comoFunciona:
       "Quando a senha do remetente está cadastrada pelo suporte, o painel abre o PDF com senha sozinho, lê o valor e o vencimento como nos outros boletos e guarda o arquivo já aberto na conta. Sem a senha cadastrada, a conta continua entrando como \"revisar\". As faturas que já estavam em \"revisar\" por causa da senha podem ser relidas de uma vez pelo suporte. Na Visão geral, o rodapé agora diz se as entradas e as despesas pagas no MedX do mês batem com os totais do próprio MedX; no A receber, continua a conferência do vencido e do a vencer. Se a última leitura não conseguiu conferir, a linha avisa \"desatualizada\".",
   },

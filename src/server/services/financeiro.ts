@@ -10,7 +10,7 @@ import { EscritaBloqueada, type EscritaMedx } from "../connectors/medx/escrita.j
 import type { MercadoPagoCliente } from "../connectors/mercadopago/cliente.js";
 import { lerLinhaDigitavel } from "../lib/boleto.js";
 import { lerCobrancaDoTexto } from "../lib/cobrancaTexto.js";
-import { abrirPdfComSenha, lerSenhasPdf, pdfComSenha, senhasPara } from "../lib/pdfSenha.js";
+import { abrirPdfComSenha, lerSenhasPdf, pdfComSenha, qpdfDisponivel, senhasPara } from "../lib/pdfSenha.js";
 import { diaNaClinica } from "../lib/datas.js";
 import { lerRegra } from "./regras.js";
 import { CATEGORIAS, classificar, ehCategoria, type Categoria } from "./categorias.js";
@@ -580,7 +580,13 @@ export async function contaDeArquivo(db: Db, claude: ClaudeCliente | null, ator:
   if (!claude) return null;
   // PDF com senha enviado à mão: só a senha "*" de FINANCEIRO_PDF_SENHAS vale (não há remetente).
   const { anexos, trancados } = await abrirAnexosComSenha([arquivo0], null);
-  if (trancados.length) throw new ErroFinanceiro(422, "O PDF tem senha e nenhuma senha configurada abriu. Cadastre à mão com os dados da fatura.");
+  if (trancados.length)
+    throw new ErroFinanceiro(
+      422,
+      (await qpdfDisponivel())
+        ? "O PDF tem senha e não abriu com as senhas cadastradas pelo suporte. Cadastre à mão com os dados da fatura."
+        : "O PDF tem senha e o programa que abre PDFs com senha não está instalado no servidor. Cadastre à mão com os dados da fatura.",
+    );
   const arquivo = anexos[0]!;
   const { resultado, uso } = await claude.extrairConta({ assunto: arquivo.nome, remetente: "upload", texto: "", anexos: [arquivo] });
   await registrarIa(db, "extrair_conta", uso);

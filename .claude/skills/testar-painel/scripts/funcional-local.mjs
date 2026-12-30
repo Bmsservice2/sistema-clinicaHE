@@ -1401,6 +1401,12 @@ try {
       }
       conf = c?.conferencia;
     }
+    // A conferência termina uns 30 s depois da foto (o MedX aceita 60 consultas por minuto): espera ela alcançar a foto atual.
+    for (let i = 0; i < 24 && conf?.desatualizada; i++) {
+      await new Promise((ok) => setTimeout(ok, 5000));
+      [, c] = await A("GET", "/api/financeiro/conferencia-medx");
+      conf = c?.conferencia;
+    }
     if (!conf?.itens?.some((i) => i.grupo === "visao")) aviso("a leitura do MedX não terminou em 200 s: conferência de entradas e despesas não conferida");
     else {
       const item = (k) => conf.itens.find((i) => i.chave === k);

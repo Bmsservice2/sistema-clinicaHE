@@ -1254,7 +1254,8 @@ tr[data-clicavel]:hover td { background: var(--pd-hover); }
    quadrados têm a mesma largura. A letra não muda (a dos valores em reais continua a conta da 16.6.4). No celular
    (até 700 px) nada muda: 2 colunas. Navegador sem round() fica com a 16.6.4. */
 @media (min-width: 701px) {
-  @supports (width: round(up, 1px, 1px)) {
+  /* Só onde há round(), container queries e :has() juntos (Safari/iPadOS 15.x não tem container queries). */
+  @supports (width: round(up, 1px, 1px)) and (container-type: inline-size) and selector(:has(> *)) {
     .kpis { container-type: inline-size; container-name: pq-kpis; --pq-gap: 16px; }
     .kpis-dinheiro { container-name: pq-dinheiro kpis-dinheiro; }
     .indicadores { container-type: inline-size; container-name: pq-ind; --pq-gap: 14px; }
