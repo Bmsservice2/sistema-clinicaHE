@@ -16,30 +16,36 @@ interface InfoMedx {
   /** "faturas": o MedX não tem recebimentos baixados e as entradas mostram o faturado. */
   fonteEntradas?: "recebimentos" | "faturas";
 }
-/** Conferência do a receber com os totais do próprio MedX (feita a cada leitura). */
+/** Conferência com os totais do próprio MedX (feita a cada leitura): itens da Visão geral e do A receber. */
 interface ConferenciaMedx {
   em: string;
   situacao: "ok" | "divergente" | "incompleta";
-  itens: { chave: string; nome: string; painel: number; medx: number | null; diferenca: number | null; ok: boolean | null; dinheiro: boolean }[];
+  itens: { chave: string; grupo?: "visao" | "aReceber"; nome: string; painel: number | null; medx: number | null; diferenca: number | null; ok: boolean | null; dinheiro: boolean }[];
+  /** Não é da leitura atual do MedX (a última conferência falhou ou a foto veio sem os dados). */
+  desatualizada?: boolean;
 }
-function ConferidoMedx({ c }: { c: ConferenciaMedx | null | undefined }) {
+function ConferidoMedx({ c, grupo }: { c: ConferenciaMedx | null | undefined; grupo: "visao" | "aReceber" }) {
   if (!c) return null;
+  const itens = c.itens.filter((i) => (i.grupo ?? "aReceber") === grupo);
+  if (!itens.length && !c.desatualizada) return null;
   const fuso = { timeZone: "America/Sao_Paulo" } as const;
   const dia = (d: Date) => d.toLocaleDateString("pt-BR", fuso);
   // Conferência de outro dia aparece com a data, para não parecer de agora.
   const hora =
     (dia(new Date(c.em)) === dia(new Date()) ? "" : `${dia(new Date(c.em)).slice(0, 5)} `) +
     new Date(c.em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", ...fuso });
-  const ruins = c.itens.filter((i) => i.ok === false);
+  const ruins = itens.filter((i) => i.ok === false);
+  const situacao = ruins.length ? "divergente" : !itens.length || itens.some((i) => i.ok == null) ? "incompleta" : "ok";
   const texto =
-    c.situacao === "ok"
+    situacao === "ok"
       ? "bate"
-      : c.situacao === "incompleta"
+      : situacao === "incompleta"
         ? "o MedX não respondeu todos os totais"
         : ruins.map((i) => (i.dinheiro ? `diferença de ${reais(Math.abs(i.diferenca ?? 0))} em ${i.nome}` : `diferença de ${Math.abs(i.diferenca ?? 0)} em ${i.nome}`)).join("; ");
   return (
-    <span className={c.situacao === "divergente" ? "texto-vermelho" : undefined}>
-      Conferido com o MedX {hora.includes("/") ? "em" : "às"} {hora}: {texto} <Ajuda id="financeiro.conferenciaMedx" />
+    <span className={situacao === "divergente" ? "texto-vermelho" : undefined}>
+      Conferido com o MedX {hora.includes("/") ? "em" : "às"} {hora}: {texto}
+      {c.desatualizada ? " (desatualizada: não é da última leitura do MedX)" : ""} <Ajuda id={grupo === "visao" ? "financeiro.conferenciaMedxVisao" : "financeiro.conferenciaMedx"} />
     </span>
   );
 }
@@ -254,7 +260,7 @@ export function VisaoGeral({ centro, irPara, abrirConta }: { centro: Centro; irP
         </div>
       )}
       <Rodape medx={v.medx}>
-        <ConferidoMedx c={v.conferenciaMedx} />
+        <ConferidoMedx c={v.conferenciaMedx} grupo="visao" />
       </Rodape>
     </>
   );
@@ -779,6 +785,18 @@ export function AReceber() {
     <div className={`cartao ${sozinho ? "" : "receber-ranking"}`} style={sozinho ? { marginBottom: 16 } : undefined}>
       <h2>
         {faturado ? "Pacientes com mais faturas nos últimos 12 meses" : "Pacientes que mais pagaram nos últimos 12 meses"} <Ajuda id="financeiro.receber.ranking" />
+        {d.ranking.length > 0 && <span style={{ marginLeft: "auto" }} />}
+        {d.ranking.length > 0 && (
+          <BotaoExcel
+            titulo={faturado ? "Pacientes com mais faturas nos últimos 12 meses" : "Pacientes que mais pagaram nos últimos 12 meses"}
+            ajuda="financeiro.receber.ranking.excel"
+            montar={() => ({
+              colunas: [{ t: "Posição", num: true }, { t: "Paciente" }, { t: faturado ? "Total faturado" : "Total pago", num: true }, { t: faturado ? "Faturas" : "Pagamentos", num: true }, { t: faturado ? "Última fatura" : "Último pagamento" }],
+              linhas: d.ranking.map((x, i) => [i + 1, x.nome, reais(x.total), x.pagamentos, dataBr(x.ultimo)]),
+              totais: [["Total", null, reais(d.ranking.reduce((s, x) => s + x.total, 0)), d.ranking.reduce((s, x) => s + x.pagamentos, 0)]],
+            })}
+          />
+        )}
       </h2>
       {d.ranking.length === 0 ? (
         <div className="vazio">Aparece depois da primeira leitura do MedX.</div>
@@ -956,7 +974,7 @@ export function AReceber() {
       )}
       {!r && ranking(true)}
       <Rodape medx={d.medx}>
-        <ConferidoMedx c={d.conferenciaMedx} />
+        <ConferidoMedx c={d.conferenciaMedx} grupo="aReceber" />
       </Rodape>
     </>
   );

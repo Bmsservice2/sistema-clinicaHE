@@ -1055,7 +1055,7 @@ try {
     }
     if (!conf) aviso("a leitura do MedX não terminou em 200 s: conferência com o MedX não conferida");
     else {
-      confere(`conferência com o MedX guardada (${conf.situacao}) com os 4 itens e a hora`, ["ok", "divergente", "incompleta"].includes(conf.situacao) && conf.itens.length === 4 && conf.itens.every((i) => "painel" in i && "medx" in i), conf);
+      confere(`conferência com o MedX guardada (${conf.situacao}) com os 4 itens do A receber e a hora`, ["ok", "divergente", "incompleta"].includes(conf.situacao) && conf.itens.filter((i) => (i.grupo ?? "aReceber") === "aReceber").length === 4 && conf.itens.every((i) => "painel" in i && "medx" in i), conf);
       const [, ar2] = await A("GET", "/api/financeiro/a-receber");
       const [, vc2] = await A("GET", "/api/financeiro/visao?centro=clinica");
       confere("a aba A receber e a Visão geral trazem a conferência", ar2?.conferenciaMedx?.em === conf.em && vc2?.conferenciaMedx?.em === conf.em);
@@ -1322,6 +1322,98 @@ try {
         await b.close();
       }
       await db.query("delete from contas_pagar where fornecedor like $1", [`Excel Skill${marca}%`]);
+    }
+  }
+  // ───── Financeiro: PDF com senha e conferência de entradas e despesas com o MedX (30/12) ─────
+  {
+    etapa("Financeiro: PDF com senha (reler) e conferência de entradas e despesas com o MedX");
+    // O servidor local sobe com FINANCEIRO_PDF_SENHAS="skill@teste.local=<SKILL_PDF_SENHA>" (senha só de teste).
+    const senhaTeste = process.env.SKILL_PDF_SENHA ?? "skill-pdf-teste";
+    const [, pr] = await A("GET", "/api/integracoes/prontidao");
+    const itemPdf = pr?.itens?.find((i) => i.item.startsWith("PDF com senha"));
+    confere("Prontidão: item do PDF com senha, sem mostrar a senha", !!itemPdf && !JSON.stringify(pr).includes(senhaTeste), itemPdf);
+    const { execFileSync } = await import("node:child_process");
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    let qpdf = true;
+    try {
+      execFileSync("qpdf", ["--version"]);
+    } catch {
+      qpdf = false;
+    }
+    if (!qpdf) aviso("qpdf não instalado nesta máquina: reler PDFs com senha não conferido");
+    else if (itemPdf?.situacao !== "ok") aviso(`o servidor não subiu com FINANCEIRO_PDF_SENHAS (${itemPdf?.detalhe}): reler PDFs com senha não conferido`);
+    else {
+      // PDF mínimo cifrado com a senha de teste (e outro com uma senha que ninguém configurou).
+      const pdf = (() => {
+        const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>"];
+        let t = "%PDF-1.4\n";
+        const pos = [];
+        objs.forEach((o, i) => { pos.push(t.length); t += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+        const x = t.length;
+        t += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${pos.map((p) => `${String(p).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+        return Buffer.from(t, "latin1");
+      })();
+      const cifrar = (senha) => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "skill-pdf-"));
+        try {
+          fs.writeFileSync(path.join(dir, "a.pdf"), pdf);
+          execFileSync("qpdf", ["--encrypt", senha, `dono-${senha}`, "256", "--", path.join(dir, "a.pdf"), path.join(dir, "b.pdf")]);
+          return fs.readFileSync(path.join(dir, "b.pdf")).toString("base64");
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      };
+      const aviso0 = { avisos: ["PDF com senha (fatura.pdf): abra o arquivo com a senha do fornecedor e confira valor e vencimento"] };
+      const ins = async (fornecedor, remetente, arquivo) =>
+        (await db.query("insert into contas_pagar (origem, fornecedor, remetente, valor, vencimento, status, leitura, leitura_detalhe, arquivo_nome, arquivo_tipo, arquivo) values ('email', $1, $2, 99.9, '2027-01-11', 'a_pagar', 'revisar', $3, 'fatura.pdf', 'application/pdf', $4) returning id", [fornecedor, remetente, aviso0, arquivo])).rows[0].id;
+      const abre = await ins(`Light PDF Skill${marca} A`, "Light <skill@teste.local>", cifrar(senhaTeste));
+      const tranca = await ins(`Light PDF Skill${marca} B`, "Light <skill@teste.local>", cifrar("senha-que-ninguem-cadastrou"));
+      const linha = async (id) => (await db.query("select status, leitura, valor, arquivo, leitura_detalhe as d from contas_pagar where id = $1", [id])).rows[0];
+      let [s, r] = await D.chama("POST", "/api/financeiro/reler-pdfs-senha?simular=1", {});
+      confere("reler os PDFs com senha é só da conta admin (direção 403)", s === 403, s);
+      [s, r] = await A("POST", "/api/financeiro/reler-pdfs-senha?simular=1", {});
+      const res = (id) => r?.resultados?.find((x) => x.id === id)?.resultado;
+      const aL = await linha(abre);
+      confere("simular: o PDF com a senha cadastrada \"abre\", o de senha desconhecida fica \"trancado\", e nada muda", s === 200 && r.simulado && res(abre) === "abre" && res(tranca) === "trancado" && aL.leitura === "revisar" && /\/Encrypt/.test(Buffer.from(aL.arquivo, "base64").toString("latin1")), { s, abre: res(abre), tranca: res(tranca) });
+      [s, r] = await A("POST", "/api/financeiro/reler-pdfs-senha", {});
+      if (s === 503) {
+        confere("sem a Claude API, reler de verdade é recusado com mensagem clara (503) e nada muda", /IA/.test(r?.erro ?? "") && (await linha(abre)).leitura === "revisar", r);
+        aviso("servidor local sem ANTHROPIC_API_KEY: a releitura pela IA (atualizar valor e vencimento) fica só no teste de unidade");
+      } else {
+        const tL = await linha(tranca);
+        const aud = await db.query("select count(*)::int n from auditoria where acao = 'financeiro.pdfs_senha_relidos' and em > now() - interval '5 minutes'");
+        confere("reler: o PDF de senha desconhecida continua em revisar com o aviso; resumo na auditoria", s === 200 && tL.leitura === "revisar" && /PDF com senha/.test(JSON.stringify(tL.d)) && aud.rows[0].n >= 1, { s, r, aud: aud.rows[0] });
+        const aL2 = await linha(abre);
+        confere("reler: o PDF que abriu fica guardado aberto (sem senha) e com a marca pdfAbertoComSenha", !/\/Encrypt/.test(Buffer.from(aL2.arquivo, "base64").toString("latin1")) && aL2.d?.pdfAbertoComSenha === true, aL2.d);
+      }
+    }
+    // Conferência com o MedX: itens de entradas e despesas (Visão geral) e marca de desatualizada.
+    let [, c] = await A("GET", "/api/financeiro/conferencia-medx");
+    let conf = c?.conferencia;
+    if (!conf?.itens?.some((i) => i.grupo === "visao")) {
+      await A("POST", "/api/financeiro/visao/atualizar", {});
+      for (let i = 0; i < 40; i++) {
+        [, c] = await A("GET", "/api/financeiro/conferencia-medx");
+        if (c?.conferencia?.itens?.some((x) => x.grupo === "visao")) break;
+        await new Promise((ok) => setTimeout(ok, 5000));
+      }
+      conf = c?.conferencia;
+    }
+    if (!conf?.itens?.some((i) => i.grupo === "visao")) aviso("a leitura do MedX não terminou em 200 s: conferência de entradas e despesas não conferida");
+    else {
+      const item = (k) => conf.itens.find((i) => i.chave === k);
+      confere("conferência: entradas e despesas do mês com valor e quantidade, no grupo da Visão geral", ["entradas", "entradasQtd", "despesas", "despesasQtd"].every((k) => item(k)?.grupo === "visao") && conf.periodoMes?.fim, conf.itens);
+      confere("conferência: as entradas do mês batem com o resumo do MedX (simulador)", item("entradas")?.ok === true && item("entradasQtd")?.ok === true, [item("entradas"), item("entradasQtd")]);
+      confere("conferência: as despesas pagas no MedX têm o total do MedX", item("despesas")?.medx != null, item("despesas"));
+      confere("conferência da foto atual não está desatualizada", conf.desatualizada === false, conf.desatualizada);
+      // A foto mudou e a conferência não acompanhou (falhou): aparece como desatualizada.
+      await db.query("update sincronizacoes set valor = jsonb_set(valor, '{fotoEm}', '\"2000-01-01T00:00:00.000Z\"') where chave = 'financeiro.conferencia_medx'");
+      const [, vc] = await A("GET", "/api/financeiro/visao?centro=clinica");
+      const [, ar] = await A("GET", "/api/financeiro/a-receber");
+      confere("conferência de outra foto vem marcada como desatualizada (Visão geral e A receber)", vc?.conferenciaMedx?.desatualizada === true && ar?.conferenciaMedx?.desatualizada === true);
+      await db.query("update sincronizacoes set valor = jsonb_set(valor, '{fotoEm}', to_jsonb($1::text)) where chave = 'financeiro.conferencia_medx'", [conf.fotoEm]);
     }
   }
 } catch (e) {

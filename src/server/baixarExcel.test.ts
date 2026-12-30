@@ -45,6 +45,16 @@ describe("baixar em Excel: tabela da tela", () => {
     expect(linhas[2]!.celulas[2]!.v).toBeNull();
     expect(linhas.at(-1)).toMatchObject({ tipo: "total", celulas: [{ v: "Total" }, { v: 2750 }] });
   });
+  it("linha de total com vários valores: cada um embaixo da sua coluna (30/12)", async () => {
+    const { linhasDaTabela } = await import("../../web/src/pages/baixarExcel");
+    const { linhas } = linhasDaTabela(
+      [{ t: "Categoria" }, { t: "Pago", num: true }, { t: "Em aberto", num: true }, { t: "Sócia", num: true }],
+      [["Aluguel", "R$\u00a01.000,00", "R$\u00a00,00", "R$\u00a050,00"]],
+      [["Total", "R$\u00a01.000,00", null, 50]],
+    );
+    expect(linhas.at(-1)).toMatchObject({ tipo: "total", celulas: [{ v: "Total" }, { v: 1000 }, { v: null }, { v: 50 }] });
+    expect(linhas[1]!.celulas[2]!.v).toBe(0);
+  });
   it("número com vírgula ou ponto de milhar só vira número em coluna numérica", () => {
     expect(converter("1.234", true).v).toBe(1234);
     expect(converter("12,5", true).v).toBe(12.5);

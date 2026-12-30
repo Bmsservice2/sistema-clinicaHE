@@ -57,6 +57,12 @@ const schema = z.object({
   MS_CLIENT_ID: z.string().optional(),
   MS_CLIENT_SECRET: z.string().optional(),
 
+  /**
+   * Senhas dos PDFs de cobrança (ex.: fatura da Light): "remetente=senha;dominio=senha;*=senha" (30/12).
+   * Só no Coolify, nunca no repositório. Formato em src/server/lib/pdfSenha.ts e docs/financeiro.md.
+   */
+  FINANCEIRO_PDF_SENHAS: z.string().optional(),
+
   // Mercado Pago
   // B11 · conferência do backup diário que o Coolify grava no S3 (só leitura/listagem).
   BACKUP_S3_ENDPOINT: z.string().url().optional(),

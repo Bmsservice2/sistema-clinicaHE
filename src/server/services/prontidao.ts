@@ -6,6 +6,7 @@ import type { Env } from "../env.js";
 import { DOIS_FATORES_LIGADO } from "../auth/sessoes.js";
 import { DEMO_NOMES } from "../lib/demo.js";
 import { lerRegra } from "./regras.js";
+import { lerSenhasPdf, qpdfDisponivel } from "../lib/pdfSenha.js";
 
 /**
  * Prontidão para a produção (22/12): o que ainda impede ligar a Fundação no número real.
@@ -26,7 +27,7 @@ const SEGREDO_EXEMPLO = "94276c03335c10fb77ad33b6cae12f60656753e107733f1c264f19c
 export interface Fatos {
   env: Pick<
     Env,
-    "PUBLIC_URL" | "APP_SECRET" | "MEDX_INTEGRATION_TOKEN" | "MEDX_ESCRITA" | "WA_PHONE_NUMBER_ID" | "WA_ACCESS_TOKEN" | "WA_APP_SECRET" | "WA_VERIFY_TOKEN" | "WA_ENVIO" | "WA_NUMEROS_TESTE" | "ANTHROPIC_API_KEY" | "MP_ACCESS_TOKEN" | "MP_WEBHOOK_SECRET" | "MP_COBRANCA" | "MP_PAYOUT" | "GMAIL_REFRESH_TOKEN" | "MS_CLIENT_SECRET" | "BACKUP_S3_BUCKET"
+    "PUBLIC_URL" | "APP_SECRET" | "MEDX_INTEGRATION_TOKEN" | "MEDX_ESCRITA" | "WA_PHONE_NUMBER_ID" | "WA_ACCESS_TOKEN" | "WA_APP_SECRET" | "WA_VERIFY_TOKEN" | "WA_ENVIO" | "WA_NUMEROS_TESTE" | "ANTHROPIC_API_KEY" | "MP_ACCESS_TOKEN" | "MP_WEBHOOK_SECRET" | "MP_COBRANCA" | "MP_PAYOUT" | "GMAIL_REFRESH_TOKEN" | "MS_CLIENT_SECRET" | "BACKUP_S3_BUCKET" | "FINANCEIRO_PDF_SENHAS"
   >;
   /** 2FA ligado no código (DOIS_FATORES_LIGADO). */
   doisFatores: boolean;
@@ -38,6 +39,8 @@ export interface Fatos {
   objecoesAprovadas: number;
   protocolos: number;
   caixaCobrancas?: string;
+  /** O programa qpdf (que abre os PDFs com senha) está instalado neste container? */
+  qpdf?: boolean;
 }
 
 const tem = (v: unknown) => typeof v === "string" ? v.trim().length > 0 : v != null && (!Array.isArray(v) || v.length > 0);
@@ -66,6 +69,21 @@ export function avaliarProntidao(f: Fatos): ItemProntidao[] {
   con("backup", "Backup diário no bucket", tem(e.BACKUP_S3_BUCKET));
   con("mercadopago", "Mercado Pago (etapa 2 · 19/01)", tem(e.MP_ACCESS_TOKEN) && tem(e.MP_WEBHOOK_SECRET), "aviso");
   con("email", "Caixa de cobranças (financeiro)", tem(e.GMAIL_REFRESH_TOKEN) || tem(e.MS_CLIENT_SECRET), "aviso");
+  // PDF com senha (30/12): mostra só se está configurado e quantos remetentes; a senha nunca aparece.
+  const senhasPdf = lerSenhasPdf(e.FINANCEIRO_PDF_SENHAS).length;
+  add(
+    "Conectores",
+    "PDF com senha das faturas (ex.: Light)",
+    senhasPdf > 0 && f.qpdf !== false,
+    !senhasPdf
+      ? tem(e.FINANCEIRO_PDF_SENHAS)
+        ? "FINANCEIRO_PDF_SENHAS definida, mas fora do formato remetente=senha"
+        : "FINANCEIRO_PDF_SENHAS não configurada: a fatura com senha entra como \"revisar\""
+      : f.qpdf === false
+        ? `configurada (${senhasPdf} remetente(s)), mas o programa qpdf não está instalado no container`
+        : `configurada (${senhasPdf} remetente(s))`,
+    "aviso",
+  );
   add("Aprovações", "Caixa de cobranças é a da clínica", !/@bmsservice\.com\.br$/i.test(f.caixaCobrancas ?? ""), f.caixaCobrancas ? `lendo ${f.caixaCobrancas}` : "—", "aviso");
 
   // Travas na virada de 22/12: Fundação no número real; agenda/sinal e Pix ficam para as etapas.
@@ -133,6 +151,7 @@ export async function coletarFatos(db: Db, env: Env): Promise<Fatos> {
     objecoesAprovadas: obj[0]?.n ?? 0,
     protocolos: prot[0]?.n ?? 0,
     caixaCobrancas: await lerRegra(db, "financeiro.email_caixa"),
+    qpdf: await qpdfDisponivel(),
   };
 }
 

@@ -14,6 +14,25 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-30-excel-financeiro-quadrados-por-igual",
+    data: "2026-12-30",
+    titulo: "Botão Excel em mais tabelas do Financeiro e quadrados divididos por igual",
+    tela: "/financeiro",
+    paraQue: "Levar para uma planilha qualquer lista do Financeiro e ver os quadrados com números sem um quadrado gigante sozinho na última linha.",
+    comoFunciona:
+      "O botão \"Excel\", com o seu \"?\", agora também aparece na Caixa de cobranças e em Próximos 30 dias (Contas a pagar), em \"Pacientes com mais faturas\" (A receber), na Conciliação Mercado Pago, nas Divergências e na Previsão de caixa por semana (Caixa), em \"Para onde vai o dinheiro\" (Relatórios) e em Contas fixas (Ajustes). A planilha traz a lista inteira com o filtro de agora, valores em reais como número, datas como data e a linha de total. Os quadrados com números se dividem por igual entre as linhas: 5 ficam 3 + 2, 6 ficam 3 + 3 quando não cabem numa linha só e 7 ficam 4 + 3. A letra não muda; no celular continuam 2 por linha.",
+  },
+  {
+    id: "2026-12-30-pdf-com-senha-e-conferencia-entradas-despesas",
+    data: "2026-12-30",
+    titulo: "Fatura em PDF com senha lida sozinha e entradas e despesas conferidas com o MedX",
+    tela: "/financeiro",
+    paraQue:
+      "Não precisar abrir à mão as faturas com senha (como as da Light) e ter certeza de que as entradas e as despesas do mês na Visão geral são as mesmas do MedX.",
+    comoFunciona:
+      "Quando a senha do remetente está cadastrada pelo suporte, o painel abre o PDF com senha sozinho, lê o valor e o vencimento como nos outros boletos e guarda o arquivo já aberto na conta. Sem a senha cadastrada, a conta continua entrando como \"revisar\". As faturas que já estavam em \"revisar\" por causa da senha podem ser relidas de uma vez pelo suporte. Na Visão geral, o rodapé agora diz se as entradas e as despesas pagas no MedX do mês batem com os totais do próprio MedX; no A receber, continua a conferência do vencido e do a vencer. Se a última leitura não conseguiu conferir, a linha avisa \"desatualizada\".",
+  },
+  {
     id: "2026-12-29-sem-buracos-barra-de-rolagem-excel",
     data: "2026-12-29",
     titulo: "Telas sem espaços vazios, listas longas com barra de rolagem e botão Excel nas tabelas",

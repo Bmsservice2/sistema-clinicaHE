@@ -65,6 +65,22 @@ http.createServer((req, res) => {
   ], page: { hasMore: false } });
   if (p === "/financas/resumo") {
     const nat = u.searchParams.get("natureza"), grp = u.searchParams.get("agruparPor");
+    // 30/12: pagos no período (pelo vencimento), com os mesmos lançamentos fictícios de /financas/lancamentos.
+    if (u.searchParams.get("situacao") === "pago") {
+      const de = u.searchParams.get("vencimentoInicio"), ate = u.searchParams.get("vencimentoFim");
+      let valor = 0, quantidade = 0;
+      if (nat === "receber") {
+        for (let d = de; d <= ate && d <= hoje; d = new Date(Date.parse(d + "T12:00:00Z") + 864e5).toISOString().slice(0, 10)) {
+          const n = Number(d.replaceAll("-", ""));
+          if (new Date(d + "T12:00:00Z").getUTCDay() === 0) continue;
+          for (let k = 0; k < 3; k++) { valor += 350 + ((n * 7 + k * 13) % 97) * 9; quantidade++; }
+        }
+        return json({ quantidade, aReceber: 0, aPagar: 0, pagos: 0, recebidos: valor, vencidos: 0, aVencer: 0 });
+      }
+      // As 3 despesas de hoje (ids 1, 2 e 3) da lista genérica.
+      if (de <= hoje && hoje <= ate) { valor = -300; quantidade = 3; }
+      return json({ quantidade, aReceber: 0, aPagar: 0, pagos: valor, recebidos: 0, vencidos: 0, aVencer: 0 });
+    }
     if (nat === "receber" && grp === "dia") return json({ quantidade: 3, aReceber: 4500, aPagar: 0, pagos: 0, recebidos: 0, vencidos: 0, aVencer: 4500, grupos: [
       { chave: dia(2), quantidade: 1, aReceber: 1500, aPagar: 0, pagos: 0, recebidos: 0, vencidos: 0, aVencer: 1500 },
       { chave: dia(9), quantidade: 1, aReceber: 1500, aPagar: 0, pagos: 0, recebidos: 0, vencidos: 0, aVencer: 1500 },

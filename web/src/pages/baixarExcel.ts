@@ -126,6 +126,9 @@ export async function baixarExcel(caixa: HTMLElement, titulo: string, sub?: stri
   await gerarXlsx(titulo, sub, linhas, maxCols);
 }
 
+/** Linha de total da planilha: o rótulo e os valores, na ordem das colunas (o 1º valor fica na 2ª coluna). */
+export type LinhaTotal = [string, ...(string | number | null)[]];
+
 /** Coluna de uma tabela da tela para a planilha: o título e se é numérica (alinhada à direita na tela). */
 export interface ColunaPlanilha {
   t: string;
@@ -137,18 +140,19 @@ export interface ColunaPlanilha {
  * Tratamentos). Recebe TODAS as linhas da lista (não só as que aparecem antes do "Ver mais"), com o texto igual ao
  * da tela; o texto vira número, data ou porcentagem como no menu suspenso.
  */
-export function linhasDaTabela(colunas: ColunaPlanilha[], dados: (string | number | null | undefined)[][], totais: [string, string][] = []) {
+export function linhasDaTabela(colunas: ColunaPlanilha[], dados: (string | number | null | undefined)[][], totais: LinhaTotal[] = []) {
   const linhas: Linha[] = [{ tipo: "cabecalho", celulas: colunas.map((c) => ({ v: c.t })) }];
   for (const d of dados) linhas.push({ tipo: "dado", celulas: d.map((x, i) => (typeof x === "number" ? { v: x } : converter(x ?? "", colunas[i]?.num))) });
   if (totais.length) {
     linhas.push({ tipo: "vazio", celulas: [] });
-    for (const [rot, val] of totais) linhas.push({ tipo: "total", celulas: [{ v: rot }, converter(val, true)] });
+    // ["Total", "R$ 10,00"] põe o valor na 2ª coluna; com mais valores, cada um fica embaixo da sua coluna (ex.: Pago, Em aberto, Sócia).
+    for (const [rot, ...vals] of totais) linhas.push({ tipo: "total", celulas: [{ v: rot ?? "" }, ...vals.map((x) => (typeof x === "number" ? { v: x } : converter(x ?? "", true)))] });
   }
   return { linhas, maxCols: Math.max(2, colunas.length) };
 }
 
 /** Gera e baixa o .xlsx de uma tabela da tela (todas as linhas da lista, não só as visíveis). */
-export async function baixarTabela(titulo: string, colunas: ColunaPlanilha[], dados: (string | number | null | undefined)[][], sub?: string, totais?: [string, string][]) {
+export async function baixarTabela(titulo: string, colunas: ColunaPlanilha[], dados: (string | number | null | undefined)[][], sub?: string, totais?: LinhaTotal[]) {
   const { linhas, maxCols } = linhasDaTabela(colunas, dados, totais);
   await gerarXlsx(titulo, sub, linhas, maxCols);
 }

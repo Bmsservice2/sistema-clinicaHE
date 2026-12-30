@@ -1198,7 +1198,8 @@ tr[data-clicavel]:hover td { background: var(--pd-hover); }
 .botao-excel:disabled { opacity: 0.5; cursor: default; }
 /* 16.6.4 Quadrados (números do alto das telas e Saúde financeira): a última linha pela metade deixava um buraco à
    direita. Agora os quadrados da última linha se alargam e ocupam a linha toda. Quantos cabem por linha não muda
-   (mesma largura mínima de antes). No celular (até 700 px) continua a grade de 2 colunas. */
+   (mesma largura mínima de antes). No celular (até 700 px) continua a grade de 2 colunas. A divisão por igual das
+   linhas (30/12) fica na 16.7, por cima desta. */
 @media (min-width: 701px) {
   .kpis, .indicadores { display: flex; flex-wrap: wrap; }
   .kpis > *, .indicadores > * { flex: 1 1 150px; min-width: 0; }
@@ -1243,4 +1244,58 @@ tr[data-clicavel]:hover td { background: var(--pd-hover); }
   .contas-lado > .calendario-cartao { display: flex; flex-direction: column; }
   .calendario-cartao > .calendario-barras { flex: 1 1 74px; height: auto; min-height: 74px; max-height: 320px; }
   .fechamento-grade { align-items: stretch; }
+}
+/* 16.7 Quadrados divididos por igual (pedido do usuário, 30/12: "dividir por igual"). No lugar de esticar o último
+   quadrado sozinho na linha toda (16.6.4), os quadrados se repartem em linhas quase iguais: 5 viram 3 + 2, 7 viram
+   4 + 3, 6 viram 3 + 3 quando não cabem os 6, e 4 ficam numa linha ou 2 + 2. Conta: cabem N por linha (mesma largura
+   mínima de antes: 150 px, 190 px nos valores em reais e 200 px na Saúde financeira); com Q quadrados são
+   L = Q ÷ N linhas (arredondado para cima) e K = Q ÷ L quadrados por linha (para cima). Cada quadrado tem a largura
+   de 1/K da linha; os da última linha, se forem menos, dividem a sobra por igual. Linhas com o mesmo número de
+   quadrados têm a mesma largura. A letra não muda (a dos valores em reais continua a conta da 16.6.4). No celular
+   (até 700 px) nada muda: 2 colunas. Navegador sem round() fica com a 16.6.4. */
+@media (min-width: 701px) {
+  @supports (width: round(up, 1px, 1px)) {
+    .kpis { container-type: inline-size; container-name: pq-kpis; --pq-gap: 16px; }
+    .kpis-dinheiro { container-name: pq-dinheiro kpis-dinheiro; }
+    .indicadores { container-type: inline-size; container-name: pq-ind; --pq-gap: 14px; }
+    :is(.kpis, .indicadores) { --pq-q: 12; }
+    :is(.kpis, .indicadores):has(> :nth-child(1):last-child) { --pq-q: 1; }
+    :is(.kpis, .indicadores):has(> :nth-child(2):last-child) { --pq-q: 2; }
+    :is(.kpis, .indicadores):has(> :nth-child(3):last-child) { --pq-q: 3; }
+    :is(.kpis, .indicadores):has(> :nth-child(4):last-child) { --pq-q: 4; }
+    :is(.kpis, .indicadores):has(> :nth-child(5):last-child) { --pq-q: 5; }
+    :is(.kpis, .indicadores):has(> :nth-child(6):last-child) { --pq-q: 6; }
+    :is(.kpis, .indicadores):has(> :nth-child(7):last-child) { --pq-q: 7; }
+    :is(.kpis, .indicadores):has(> :nth-child(8):last-child) { --pq-q: 8; }
+    :is(.kpis, .indicadores):has(> :nth-child(9):last-child) { --pq-q: 9; }
+    :is(.kpis, .indicadores):has(> :nth-child(10):last-child) { --pq-q: 10; }
+    :is(.kpis, .indicadores):has(> :nth-child(11):last-child) { --pq-q: 11; }
+    :is(.kpis, .indicadores) > * {
+      --pq-n: 1;
+      --pq-linhas: round(up, calc(var(--pq-q) / var(--pq-n)), 1);
+      --pq-k: round(up, calc(var(--pq-q) / var(--pq-linhas)), 1);
+      flex: 1 1 calc((100% - (var(--pq-k) - 1) * var(--pq-gap)) / var(--pq-k) - 0.5px);
+    }
+    @container pq-kpis (min-width: 316px) { .kpis > * { --pq-n: 2; } }
+    @container pq-kpis (min-width: 482px) { .kpis > * { --pq-n: 3; } }
+    @container pq-kpis (min-width: 648px) { .kpis > * { --pq-n: 4; } }
+    @container pq-kpis (min-width: 814px) { .kpis > * { --pq-n: 5; } }
+    @container pq-kpis (min-width: 980px) { .kpis > * { --pq-n: 6; } }
+    @container pq-kpis (min-width: 1146px) { .kpis > * { --pq-n: 7; } }
+    @container pq-kpis (min-width: 1312px) { .kpis > * { --pq-n: 8; } }
+    @container pq-dinheiro (min-width: 396px) { .kpis-dinheiro > * { --pq-n: 2; } }
+    @container pq-dinheiro (min-width: 602px) { .kpis-dinheiro > * { --pq-n: 3; } }
+    @container pq-dinheiro (min-width: 808px) { .kpis-dinheiro > * { --pq-n: 4; } }
+    @container pq-dinheiro (min-width: 1014px) { .kpis-dinheiro > * { --pq-n: 5; } }
+    @container pq-dinheiro (min-width: 1220px) { .kpis-dinheiro > * { --pq-n: 6; } }
+    @container pq-dinheiro (min-width: 1426px) { .kpis-dinheiro > * { --pq-n: 7; } }
+    @container pq-dinheiro (min-width: 1632px) { .kpis-dinheiro > * { --pq-n: 8; } }
+    @container pq-ind (min-width: 414px) { .indicadores > * { --pq-n: 2; } }
+    @container pq-ind (min-width: 628px) { .indicadores > * { --pq-n: 3; } }
+    @container pq-ind (min-width: 842px) { .indicadores > * { --pq-n: 4; } }
+    @container pq-ind (min-width: 1056px) { .indicadores > * { --pq-n: 5; } }
+    @container pq-ind (min-width: 1270px) { .indicadores > * { --pq-n: 6; } }
+    @container pq-ind (min-width: 1484px) { .indicadores > * { --pq-n: 7; } }
+    @container pq-ind (min-width: 1698px) { .indicadores > * { --pq-n: 8; } }
+  }
 }

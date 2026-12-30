@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 process.env.DATABASE_URL ??= "postgres://x@localhost/x";
 
 const { acharDuplicada, fornecedorParecido, normalizarNumero, planejarDuplicadas } = await import("./financeiro.js");
-const { compararComMedx } = await import("./visaoFinanceira.js");
+const { compararComMedx, marcarDesatualizada, somaPorVencimento } = await import("./visaoFinanceira.js");
 
 type C = Parameters<typeof acharDuplicada>[0];
 const conta = (id: string, x: Partial<C>): C => ({ id, fornecedor: "Fornecedor", valor: null, vencimento: null, linhaDigitavel: null, pixCopiaECola: null, numeroDocumento: null, parcela: null, tipoDocumento: null, ...x });
@@ -125,6 +125,47 @@ describe("conferência do a receber com o MedX", () => {
   });
   it("sem resposta do MedX fica incompleta", () => {
     expect(compararComMedx({ vencido: 0, vencidoQtd: 0, aVencer30: 0, aVencer30Qtd: 0 }, { vencido: null, vencidoQtd: null, aVencer30: 0, aVencer30Qtd: 0 }).situacao).toBe("incompleta");
+  });
+  // 30/12: entradas e despesas pagas do mês também conferidas com o resumo do MedX.
+  const base = { vencido: 1000, vencidoQtd: 3, aVencer30: 500, aVencer30Qtd: 2 };
+  it("entradas e despesas do mês: bate (despesa negativa no MedX e R$ 0,80 de arredondamento)", () => {
+    const c = compararComMedx({ ...base, entradas: 12000.8, entradasQtd: 30, despesas: 4500, despesasQtd: 4 }, { ...base, entradas: 12000, entradasQtd: 30, despesas: -4500, despesasQtd: 4 });
+    expect(c.situacao).toBe("ok");
+    expect(c.itens).toHaveLength(8);
+    expect(c.itens.filter((i) => i.grupo === "visao").map((i) => i.chave)).toEqual(["entradas", "entradasQtd", "despesas", "despesasQtd"]);
+    expect(c.itens.filter((i) => i.grupo === "aReceber")).toHaveLength(4);
+  });
+  it("despesa a mais no MedX: divergente no item de despesas, o resto bate", () => {
+    const c = compararComMedx({ ...base, entradas: 100, entradasQtd: 1, despesas: 300, despesasQtd: 3 }, { ...base, entradas: 100, entradasQtd: 1, despesas: 450, despesasQtd: 4 });
+    expect(c.situacao).toBe("divergente");
+    expect(c.itens.find((i) => i.chave === "despesas")).toMatchObject({ painel: 300, medx: 450, diferenca: -150, ok: false });
+    expect(c.itens.find((i) => i.chave === "despesasQtd")).toMatchObject({ diferenca: -1, ok: false });
+    expect(c.itens.find((i) => i.chave === "entradas")?.ok).toBe(true);
+  });
+  it("entradas pelo faturado: o item de entradas não entra (o resumo não traz faturas)", () => {
+    const c = compararComMedx({ ...base, despesas: 10, despesasQtd: 1 }, { ...base, entradas: 999, entradasQtd: 9, despesas: 10, despesasQtd: 1 });
+    expect(c.itens.some((i) => i.chave.startsWith("entradas"))).toBe(false);
+    expect(c.situacao).toBe("ok");
+  });
+  it("foto sem os dados do painel (null): incompleta, nunca 'bate'", () => {
+    const c = compararComMedx({ vencido: null, vencidoQtd: null, aVencer30: null, aVencer30Qtd: null, despesas: 10, despesasQtd: 1 }, { ...base, despesas: 10, despesasQtd: 1 });
+    expect(c.situacao).toBe("incompleta");
+    expect(c.itens.find((i) => i.chave === "vencido")).toMatchObject({ painel: null, ok: null });
+  });
+  it("soma por vencimento: só o período, sem repetir o mesmo lançamento", () => {
+    const l = (id: number, vencimento: string, valorPago: number, valorOriginal = valorPago) => ({ id, vencimento, valorPago, valorOriginal, saldo: 0 });
+    const r = somaPorVencimento([l(1, "2026-12-01", 100), l(1, "2026-12-01", 100), l(2, "2026-12-30T00:00:00", -50), l(3, "2026-11-30", 999), l(4, "2026-12-31", 999), l(5, "2026-12-10", 0, 70)], "2026-12-01", "2026-12-30", (x) => x.valorPago || x.valorOriginal);
+    expect(r).toEqual({ valor: 220, qtd: 3 });
+  });
+  it("conferência de outra foto (a última falhou) fica desatualizada; a da foto atual não", () => {
+    const c = { ...compararComMedx(base, base), fotoEm: "2026-12-30T10:00:00.000Z" };
+    expect(marcarDesatualizada(c, "2026-12-30T13:00:00.000Z")?.desatualizada).toBe(true);
+    expect(marcarDesatualizada(c, null)?.desatualizada).toBe(true);
+    expect(marcarDesatualizada({ ...c, fotoEm: undefined }, "2026-12-30T10:00:00.000Z")?.desatualizada).toBe(true);
+    expect(marcarDesatualizada(c, "2026-12-30T10:00:00.000Z")?.desatualizada).toBe(false);
+    // Conferência gravada antes dos grupos: os itens vão para o A receber.
+    const antiga = { ...c, itens: c.itens.map(({ grupo: _g, ...i }) => i) } as unknown as typeof c;
+    expect(marcarDesatualizada(antiga, c.fotoEm)?.itens.every((i) => i.grupo === "aReceber")).toBe(true);
   });
 });
 

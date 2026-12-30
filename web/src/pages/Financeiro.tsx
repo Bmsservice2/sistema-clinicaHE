@@ -245,21 +245,37 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
   const k = d.kpis;
   const mostrarContas = Math.min(limite, d.contas.length);
 
+  const porTipoMp = Object.entries(
+    d.conciliacao.reduce<Record<string, { n: number; total: number; conc: number }>>((a, c) => {
+      const x = (a[c.tipo] ??= { n: 0, total: 0, conc: 0 });
+      x.n += c.n;
+      x.total += c.total;
+      if (c.situacao === "conciliado") x.conc += c.n;
+      return a;
+    }, {}),
+  );
   const cartaoConciliacao = (
     <div className="cartao escuro" id="conciliacao">
-      <h2>Conciliação Mercado Pago <small className="mudo" style={{ fontWeight: 500 }}>este mês</small> <Ajuda id="financeiro.conciliacao" claro /></h2>
+      <h2>
+        Conciliação Mercado Pago <small className="mudo" style={{ fontWeight: 500 }}>este mês</small> <Ajuda id="financeiro.conciliacao" claro />
+        {porTipoMp.length > 0 && <span style={{ marginLeft: "auto" }} />}
+        {porTipoMp.length > 0 && (
+          <BotaoExcel
+            titulo="Conciliação Mercado Pago deste mês"
+            ajuda="financeiro.conciliacao.excel"
+            claro
+            montar={() => ({
+              colunas: [{ t: "Tipo" }, { t: "Movimentos", num: true }, { t: "Conciliados", num: true }, { t: "Total", num: true }],
+              linhas: porTipoMp.map(([tipo, x]) => [TIPOS_MP[tipo] ?? tipo, x.n, x.conc, reais(x.total)]),
+              totais: [["Total", porTipoMp.reduce((s, [, x]) => s + x.n, 0), porTipoMp.reduce((s, [, x]) => s + x.conc, 0), reais(porTipoMp.reduce((s, [, x]) => s + x.total, 0))]],
+            })}
+          />
+        )}
+      </h2>
       {d.conciliacao.length === 0 ? (
         <div className="mudo">Nenhum relatório importado neste mês. {d.conectores.mercadoPago ? "A importação roda 3 vezes por dia." : "Importe o CSV do relatório de liberações."}</div>
       ) : (
-        Object.entries(
-          d.conciliacao.reduce<Record<string, { n: number; total: number; conc: number }>>((a, c) => {
-            const x = (a[c.tipo] ??= { n: 0, total: 0, conc: 0 });
-            x.n += c.n;
-            x.total += c.total;
-            if (c.situacao === "conciliado") x.conc += c.n;
-            return a;
-          }, {}),
-        ).map(([tipo, x]) => (
+        porTipoMp.map(([tipo, x]) => (
           <div className="linha-kv" key={tipo} {...clicavel((el) => menuMovimentos.abrir(el, { tipo, nome: TIPOS_MP[tipo] ?? tipo }), `Ver os movimentos de ${TIPOS_MP[tipo] ?? tipo}`)}>
             <span>
               {TIPOS_MP[tipo] ?? tipo} · {x.n}
@@ -274,7 +290,26 @@ export function Financeiro({ pode }: { pode: (p: string) => boolean }) {
       )}
       {d.divergencias.length > 0 && (
         <>
-          <div className="rotulo-pequeno" id="divergencias" style={{ marginTop: 10 }}>Divergências para conferir <Ajuda id="financeiro.divergencias" claro /></div>
+          {/* O botão "Excel" fica fora do rótulo (que é em letras maiúsculas), na mesma linha. */}
+          <div style={{ marginTop: 10, marginBottom: 4, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <div className="rotulo-pequeno" id="divergencias" style={{ margin: 0 }}>
+              Divergências para conferir <Ajuda id="financeiro.divergencias" claro />
+            </div>
+            <span style={{ marginLeft: "auto" }} />
+            <BotaoExcel
+              titulo="Divergências da conciliação Mercado Pago"
+              ajuda="financeiro.divergencias.excel"
+              claro
+              montar={() => ({
+                colunas: [{ t: "Data" }, { t: "Hora" }, { t: "Movimento" }, { t: "Tipo" }, { t: "O que falta" }, { t: "Valor", num: true }],
+                linhas: d.divergencias.map((v) => {
+                  const [dia, hora] = dataHora(v.data).split(", ");
+                  return [dia, hora ?? "", v.descricao ?? TIPOS_MP[v.tipo] ?? v.tipo, TIPOS_MP[v.tipo] ?? v.tipo, v.valor > 0 ? "entrada sem cobrança do painel ligada" : "saída sem conta a pagar com o mesmo valor", reais(v.valor)];
+                }),
+                totais: [["Total", null, null, null, null, reais(d.divergencias.reduce((s, v) => s + v.valor, 0))]],
+              })}
+            />
+          </div>
           {d.divergencias.map((v) => (
             <div className="linha-kv" key={v.id}>
               <span>
@@ -629,6 +664,31 @@ function CaixaCobrancas({ abrirConta, recarregarContas }: { abrirConta: (id: str
     <div className="cartao" style={{ marginTop: 16 }}>
       <h3>
         Caixa de cobranças <span className="mudo" style={{ fontWeight: 400, fontSize: 13 }}>últimos 60 dias · lida a cada 30 min (7h–20h)</span> <Ajuda id="financeiro.caixa" />
+        {emails.length > 0 && <span style={{ marginLeft: "auto" }} />}
+        {emails.length > 0 && (
+          <BotaoExcel
+            titulo={`Caixa de cobranças ${filtro === "conta" ? "que viraram conta" : filtro === "outros" ? "que não viraram conta" : "todos"}`}
+            sub={`Caixa lida: ${caixa} · últimos 60 dias`}
+            ajuda="financeiro.caixa.excel"
+            montar={() => ({
+              colunas: [{ t: "Recebido em" }, { t: "Hora" }, { t: "Assunto" }, { t: "Remetente" }, { t: "Situação" }, { t: "Observação" }, { t: "Conta" }, { t: "Valor", num: true }, { t: "Vencimento" }],
+              linhas: lista.map((e) => {
+                const [dia, hora] = dataHora(e.recebidoEm ?? e.lidoEm).split(", ");
+                return [
+                  dia,
+                  hora ?? "",
+                  e.assunto || "(sem assunto)",
+                  e.remetente ?? "",
+                  (SITUACAO_EMAIL[e.situacao ?? "nao_cobranca"] ?? ["—"])[0],
+                  e.erro ?? (e.leitura === "texto" && e.situacao === "conta" ? "lida sem IA · confira" : ""),
+                  e.fornecedor ?? "",
+                  e.contaId && e.valor != null ? reais(Number(e.valor)) : "",
+                  e.contaId && e.vencimento ? dataBr(e.vencimento) : "",
+                ];
+              }),
+            })}
+          />
+        )}
       </h3>
       <div className="mudo" style={{ fontSize: 13, marginBottom: 8 }}>
         Lendo <b>{caixa}</b>
@@ -734,7 +794,22 @@ function Calendario({ painel: d, abrir }: { painel: Painel; abrir: (el: HTMLElem
   const comConta = dias.filter((x) => por(x, "clinica") + por(x, "socia") > 0);
   return (
     <div className="cartao calendario-cartao">
-      <h2>Próximos 30 dias <Ajuda id="financeiro.calendario" /></h2>
+      <h2>
+        Próximos 30 dias <Ajuda id="financeiro.calendario" />
+        {comConta.length > 0 && <span style={{ marginLeft: "auto" }} />}
+        {comConta.length > 0 && (
+          <BotaoExcel
+            titulo="Vencimentos dos próximos 30 dias"
+            sub="Contas abertas da clínica e da sócia, por dia de vencimento"
+            ajuda="financeiro.calendario.excel"
+            montar={() => ({
+              colunas: [{ t: "Vencimento" }, { t: "Clínica", num: true }, { t: "Sócia", num: true }, { t: "Total", num: true }],
+              linhas: comConta.map((x) => [dataBr(x), reais(por(x, "clinica")), reais(por(x, "socia")), reais(por(x, "clinica") + por(x, "socia"))]),
+              totais: [["Total", ...(["clinica", "socia"] as const).map((c) => reais(comConta.reduce((s, x) => s + por(x, c), 0))), reais(comConta.reduce((s, x) => s + por(x, "clinica") + por(x, "socia"), 0))]],
+            })}
+          />
+        )}
+      </h2>
       <div className="calendario-barras">
         {dias.map((x) => {
           const cl = por(x, "clinica");

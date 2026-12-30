@@ -354,6 +354,15 @@ const VIEWPORTS = [
             const sobra = Math.round(gr.right - Math.max(...l.i.map((f) => f.getBoundingClientRect().right)));
             if (linhas.length > 1 && sobra > 200 && l.i.every((f) => f.matches(".kpi, .indicador"))) out.push(`linha de quadrados pela metade (${sobra}px vazios à direita de "${nome(l.i[0])}")`);
           }
+          // Quadrados divididos por igual (30/12, fora do celular): as linhas diferem em no máximo 1 quadrado
+          // (5 = 3 + 2, 7 = 4 + 3) e linhas com o mesmo número de quadrados têm a mesma largura.
+          if (innerWidth > 700 && g.matches(".kpis, .indicadores") && linhas.length > 1) {
+            const qtd = linhas.map((l) => l.i.length);
+            if (Math.max(...qtd) - Math.min(...qtd) > 1) out.push(`quadrados divididos desiguais (${qtd.join(" + ")}) em "${nome(filhos[0])}"`);
+            const larg = {};
+            for (const l of linhas) for (const f of l.i) (larg[l.i.length] ??= []).push(f.getBoundingClientRect().width);
+            for (const [k, ws] of Object.entries(larg)) if (Math.max(...ws) - Math.min(...ws) > 2) out.push(`linhas de ${k} quadrados com larguras diferentes em "${nome(filhos[0])}"`);
+          }
         }
         return out;
       });
@@ -478,6 +487,49 @@ const VIEWPORTS = [
           await tudo.click();
           if (await p.locator("main .fila.lista-rolavel").count()) await conferirCaixa("Fila depois do Ver tudo", p.locator("main .fila.lista-rolavel"));
           else anota(nomeVp, rota, "Início: depois do Ver tudo a fila não ficou na caixa com barra de rolagem");
+        }
+      }
+      // Botão "Excel" nas tabelas menores do Financeiro (30/12): aparece com o "?" quando a lista tem linhas.
+      await p.goto(`${BASE}/financeiro`);
+      if (new URL(p.url()).pathname === "/financeiro") {
+        const aba = async (nome) => { rota = `financeiro › ${nome}`; await p.getByRole("tab", { name: nome, exact: true }).first().click({ timeout: 10000 }).catch(() => {}); await p.waitForTimeout(1000); };
+        const bloco = (titulo) => p.locator("main .cartao", { has: p.locator(":scope > h2, :scope > h3", { hasText: titulo }) }).first();
+        const tabelasExcel = [
+          ["Contas a pagar", "Caixa de cobranças", "tbody tr"],
+          ["Contas a pagar", "Próximos 30 dias", ".linha-kv"],
+          ["A receber", /^Pacientes (com mais faturas|que mais pagaram)/, "tbody tr"],
+          ["Caixa", "Conciliação Mercado Pago", ".linha-kv"],
+          ["Caixa", "Previsão de caixa", "tbody tr"],
+          ["Relatórios", "Para onde vai o dinheiro", "tbody tr"],
+          ["Ajustes", "Contas fixas do mês", "tbody tr"],
+        ];
+        let abaAtual = "";
+        for (const [nomeAba, titulo, linhasSel] of tabelasExcel) {
+          if (abaAtual !== nomeAba) { await aba(nomeAba); abaAtual = nomeAba; }
+          const c = bloco(titulo);
+          if (!(await c.count()) || !(await c.locator(linhasSel).count())) { resumo.push(`[${nomeVp}] ${rota} › ${titulo}: lista vazia (sem botão Excel)`); continue; }
+          await conferirExcel(String(titulo), c.locator(":scope > h2, :scope > h3").first());
+          if (nomeAba === "Caixa" && titulo === "Conciliação Mercado Pago" && (await p.locator("#divergencias").count())) await conferirExcel("Divergências", p.locator("#divergencias").locator("xpath=.."));
+        }
+        // No computador, baixa duas das planilhas novas e confere o conteúdo (cabeçalho, números e a linha de total).
+        if (nomeVp === "computador") {
+          const ExcelJS = require("exceljs");
+          for (const [nomeAba, titulo, cab, totalCol] of [["Relatórios", "Para onde vai o dinheiro", "Categoria", 2], ["Caixa", "Previsão de caixa", "De", 3]]) {
+            await aba(nomeAba);
+            const bt = bloco(titulo).locator(".botao-excel");
+            if (!(await bt.count()) || (await bt.isDisabled())) continue;
+            const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 15000 }), bt.click()]);
+            const wb = new ExcelJS.Workbook();
+            await wb.xlsx.load(fs.readFileSync(await dl.path()));
+            const ws = wb.worksheets[0];
+            const linhasX = [];
+            ws.eachRow((r) => linhasX.push(r.values.slice(1)));
+            const iCab = linhasX.findIndex((r) => r[0] === cab);
+            const total = linhasX.at(-1);
+            const ok = /\.xlsx$/.test(dl.suggestedFilename()) && iCab >= 0 && linhasX.length > iCab + 2 && /^Total/.test(String(total[0])) && typeof total[totalCol - 1] === "number";
+            if (!ok) anota(nomeVp, rota, `${titulo}: a planilha "${dl.suggestedFilename()}" veio sem o cabeçalho, sem linhas ou sem a linha de total em número`);
+            else resumo.push(`[${nomeVp}] ${rota} › ${titulo}: planilha "${dl.suggestedFilename()}" com ${linhasX.length - iCab - 2} linha(s) e total ${total[totalCol - 1]}`);
+          }
         }
       }
     }

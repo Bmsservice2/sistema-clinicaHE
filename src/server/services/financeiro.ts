@@ -10,6 +10,7 @@ import { EscritaBloqueada, type EscritaMedx } from "../connectors/medx/escrita.j
 import type { MercadoPagoCliente } from "../connectors/mercadopago/cliente.js";
 import { lerLinhaDigitavel } from "../lib/boleto.js";
 import { lerCobrancaDoTexto } from "../lib/cobrancaTexto.js";
+import { abrirPdfComSenha, lerSenhasPdf, pdfComSenha, senhasPara } from "../lib/pdfSenha.js";
 import { diaNaClinica } from "../lib/datas.js";
 import { lerRegra } from "./regras.js";
 import { CATEGORIAS, classificar, ehCategoria, type Categoria } from "./categorias.js";
@@ -404,21 +405,52 @@ const paraDados = (r: ContaExtraida): DadosConta => ({
 });
 
 /** Dados da conta lidos de um e-mail: pela IA quando houver (e couber no limite do dia), senão pelo texto. */
-/** PDF protegido por senha (ex.: fatura da Light, aberta com o CPF/CNPJ): ninguém lê sem a senha. Puro. */
-export function pdfComSenha(base64: string) {
-  return /\/Encrypt\b/.test(Buffer.from(base64, "base64").toString("latin1"));
+export { pdfComSenha };
+
+/** Começo do aviso de PDF com senha que nenhuma senha configurada abriu (a ação "reler" procura por ele). */
+export const AVISO_PDF_SENHA = "PDF com senha";
+const avisoPdfSenha = (nomes: string[]) =>
+  `${AVISO_PDF_SENHA} (${nomes.join(", ")}): abra o arquivo com a senha do fornecedor e confira valor e vencimento (ou peça ao suporte para cadastrar a senha deste remetente)`;
+
+/**
+ * Abre os PDFs com senha dos anexos com as senhas de FINANCEIRO_PDF_SENHAS para o remetente (30/12).
+ * Os abertos entram no lugar dos originais (vão para a IA e ficam guardados abertos na conta); os que
+ * nenhuma senha abriu continuam trancados e voltam em `trancados`.
+ */
+export async function abrirAnexosComSenha<A extends { nome: string; tipo: string; base64: string }>(anexos: A[], remetente: string | null | undefined) {
+  const senhas = senhasPara(remetente, lerSenhasPdf(process.env.FINANCEIRO_PDF_SENHAS));
+  const trancados: A[] = [];
+  let abertos = 0;
+  const out: A[] = [];
+  for (const a of anexos) {
+    if (a.tipo !== "application/pdf" || !pdfComSenha(a.base64)) {
+      out.push(a);
+      continue;
+    }
+    const aberto = await abrirPdfComSenha(a.base64, senhas).catch(() => null);
+    if (aberto) {
+      abertos++;
+      out.push({ ...a, base64: aberto });
+    } else {
+      trancados.push(a);
+      out.push(a);
+    }
+  }
+  return { anexos: out, trancados, abertos };
 }
 
-async function lerEmail(db: Db, claude: ClaudeCliente | null, e: EmailCobranca): Promise<{ ehCobranca: boolean; comprovante: boolean; dados: DadosConta; leitura: "ia" | "texto" }> {
-  // PDF com senha não vai para a IA (ela recusa e o e-mail ficava com erro): lê o texto do e-mail e avisa.
-  const comSenha = e.anexos.filter((a) => a.tipo === "application/pdf" && pdfComSenha(a.base64));
-  const avisosLeitura = comSenha.length ? [`PDF com senha (${comSenha.map((a) => a.nome).join(", ")}): abra o arquivo com a senha do fornecedor e confira valor e vencimento`] : [];
+async function lerEmail(db: Db, claude: ClaudeCliente | null, e0: EmailCobranca): Promise<{ ehCobranca: boolean; comprovante: boolean; dados: DadosConta; leitura: "ia" | "texto"; anexos: EmailCobranca["anexos"] }> {
+  // PDF com senha: abre com a senha do remetente (FINANCEIRO_PDF_SENHAS) e manda aberto para a IA.
+  // O que nenhuma senha abriu não vai para a IA (ela recusa e o e-mail ficava com erro): lê o texto do e-mail e avisa.
+  const { anexos, trancados: comSenha } = await abrirAnexosComSenha(e0.anexos, e0.remetente);
+  const e = { ...e0, anexos };
+  const avisosLeitura = comSenha.length ? [avisoPdfSenha(comSenha.map((a) => a.nome))] : [];
   if (claude) {
     try {
       const { resultado, uso } = await claude.extrairConta({ ...e, anexos: e.anexos.filter((a) => !comSenha.includes(a)) });
       await registrarIa(db, "extrair_conta", uso);
       const comprovante = resultado.tipo_documento === "comprovante";
-      return { ehCobranca: resultado.eh_cobranca && !comprovante, comprovante, dados: { ...paraDados(resultado), avisosLeitura }, leitura: "ia" };
+      return { ehCobranca: resultado.eh_cobranca && !comprovante, comprovante, dados: { ...paraDados(resultado), avisosLeitura }, leitura: "ia", anexos };
     } catch (err) {
       if (!(err instanceof IaSemOrcamento)) throw err; // limite do dia: segue pelo texto
     }
@@ -440,6 +472,7 @@ async function lerEmail(db: Db, claude: ClaudeCliente | null, e: EmailCobranca):
       parcela: t.parcela,
     },
     leitura: "texto",
+    anexos,
   };
 }
 
@@ -473,7 +506,7 @@ export async function lerCaixaDeCobrancas(db: Db, caixa: CaixaCobrancas, claude:
       const r = await lerEmail(db, claude, e);
       let contaId: string | null = null;
       if (r.ehCobranca) {
-        const c = await registrarConta(db, { tipo: "sistema" }, { ...r.dados, origem: "email", email: e, arquivo: e.anexos[0] ?? null });
+        const c = await registrarConta(db, { tipo: "sistema" }, { ...r.dados, origem: "email", email: e, arquivo: r.anexos[0] ?? null });
         contaId = c?.id ?? null;
         if (c) contas++;
       }
@@ -528,7 +561,7 @@ export async function emailParaConta(db: Db, caixa: CaixaCobrancas, claude: Clau
   if (l.contaId) throw new ErroFinanceiro(409, "Este e-mail já virou conta.");
   const e = await caixa.ler(emailId);
   const r = await lerEmail(db, claude, e);
-  const c = await registrarConta(db, ator, { ...r.dados, origem: "email", email: e, arquivo: e.anexos[0] ?? null });
+  const c = await registrarConta(db, ator, { ...r.dados, origem: "email", email: e, arquivo: r.anexos[0] ?? null });
   if (!c) throw new ErroFinanceiro(409, "Já existe conta deste e-mail.");
   await db.update(emailsLidos).set({ ...cabecalho(e), contaId: c.id, ehCobranca: true, situacao: "conta", leitura: r.leitura, erro: null }).where(eq(emailsLidos.emailId, emailId));
   return c;
@@ -543,8 +576,12 @@ export async function ignorarEmail(db: Db, ator: Ator, emailId: string) {
 }
 
 /** C1 · Upload de um boleto/fatura (PDF ou foto): a IA lê; sem IA, a pessoa preenche. */
-export async function contaDeArquivo(db: Db, claude: ClaudeCliente | null, ator: Ator, arquivo: { nome: string; tipo: string; base64: string }) {
+export async function contaDeArquivo(db: Db, claude: ClaudeCliente | null, ator: Ator, arquivo0: { nome: string; tipo: string; base64: string }) {
   if (!claude) return null;
+  // PDF com senha enviado à mão: só a senha "*" de FINANCEIRO_PDF_SENHAS vale (não há remetente).
+  const { anexos, trancados } = await abrirAnexosComSenha([arquivo0], null);
+  if (trancados.length) throw new ErroFinanceiro(422, "O PDF tem senha e nenhuma senha configurada abriu. Cadastre à mão com os dados da fatura.");
+  const arquivo = anexos[0]!;
   const { resultado, uso } = await claude.extrairConta({ assunto: arquivo.nome, remetente: "upload", texto: "", anexos: [arquivo] });
   await registrarIa(db, "extrair_conta", uso);
   if (!resultado.eh_cobranca) throw new ErroFinanceiro(422, "O arquivo não parece ser uma conta a pagar. Cadastre à mão se for.");
@@ -790,6 +827,107 @@ export async function reconferirDuplicadas(db: Db, ator: Ator, simular = false) 
     mudancas: mudancas.map((m) => ({ ...m, texto: texto(m) })),
     avisos,
   };
+}
+
+// ───────────── PDF com senha: reler as contas que ficaram em "revisar" (30/12) ─────────────
+
+export interface ResultadoReleitura {
+  id: string;
+  fornecedor: string;
+  /** atualizada = abriu, a IA leu e o boleto confere · revisar = abriu, mas a leitura não confere · trancado = nenhuma senha abriu · sem_arquivo · erro */
+  resultado: "atualizada" | "revisar" | "trancado" | "sem_arquivo" | "abre" | "erro";
+  texto: string;
+}
+
+/**
+ * Só admin: as contas a pagar (ou duplicadas) com o aviso de PDF com senha são relidas com as senhas de
+ * FINANCEIRO_PDF_SENHAS. O PDF vem do arquivo guardado na conta ou, sem ele, do e-mail na caixa de cobranças.
+ * Abriu e a linha digitável confere valor e vencimento: atualiza a conta e ela sai de "revisar". Abriu e não
+ * confere: guarda o PDF aberto, mantém os dados e continua em "revisar" com o motivo. `simular` só diz quais
+ * abrem (não chama a IA nem muda nada). Tudo vai para a auditoria.
+ */
+export async function relerPdfsComSenha(db: Db, claude: ClaudeCliente | null, caixa: CaixaCobrancas | null, ator: Ator, simular = false) {
+  if (!simular && !claude) throw new ErroFinanceiro(503, "Reler os PDFs precisa da leitura pela IA (Claude API), que não está configurada.");
+  const contas = await db
+    .select()
+    .from(contasPagar)
+    .where(and(inArray(contasPagar.status, ["a_pagar", "duplicada"]), sql`${contasPagar.leituraDetalhe}->>'avisos' like ${`%${AVISO_PDF_SENHA} (%`}`))
+    .orderBy(asc(contasPagar.criadaEm));
+  const out: ResultadoReleitura[] = [];
+  for (const c of contas) {
+    const r = (resultado: ResultadoReleitura["resultado"], texto: string) => out.push({ id: c.id, fornecedor: c.fornecedor, resultado, texto });
+    try {
+      // O PDF trancado: o guardado na conta ou, se não houver, os anexos do e-mail.
+      let anexos: { nome: string; tipo: string; base64: string }[] = [];
+      if (c.arquivo && c.arquivoTipo === "application/pdf" && pdfComSenha(c.arquivo)) anexos = [{ nome: c.arquivoNome ?? "fatura.pdf", tipo: "application/pdf", base64: c.arquivo }];
+      else if (c.emailId && caixa) anexos = (await caixa.ler(c.emailId)).anexos.filter((a) => a.tipo === "application/pdf" && pdfComSenha(a.base64));
+      if (!anexos.length) {
+        r("sem_arquivo", "sem o PDF guardado na conta nem no e-mail: confira à mão");
+        continue;
+      }
+      const { anexos: abertos, trancados } = await abrirAnexosComSenha(anexos, c.remetente);
+      const pdf = abertos.find((a) => !trancados.includes(a));
+      if (!pdf) {
+        r("trancado", `nenhuma senha configurada abriu o PDF (remetente ${c.remetente ?? "—"})`);
+        continue;
+      }
+      if (simular) {
+        r("abre", "o PDF abre com a senha configurada");
+        continue;
+      }
+      let lido: ContaExtraida;
+      try {
+        const { resultado, uso } = await claude!.extrairConta({ assunto: c.assunto ?? pdf.nome, remetente: c.remetente ?? "", texto: "", anexos: [pdf] });
+        await registrarIa(db, "extrair_conta", uso);
+        lido = resultado;
+      } catch (err) {
+        if (err instanceof IaSemOrcamento) {
+          r("erro", "limite do dia da IA atingido: tente amanhã");
+          break;
+        }
+        throw err;
+      }
+      const d = paraDados(lido);
+      const conf = conferirLeitura({ ...d, linhaDigitavel: d.linhaDigitavel?.replace(/\D/g, "") || null });
+      const detalheAtual = (c.leituraDetalhe as Record<string, unknown> | null) ?? {};
+      const semAvisoSenha = ((detalheAtual.avisos as string[] | undefined) ?? []).filter((a) => !a.startsWith(AVISO_PDF_SENHA));
+      const arquivo = { arquivoNome: pdf.nome, arquivoTipo: "application/pdf", arquivo: pdf.base64 };
+      if (conf.leitura === "conferida") {
+        const linha = d.linhaDigitavel?.replace(/\D/g, "") || null;
+        const valorMudou = (conf.valor != null ? conf.valor.toFixed(2) : null) !== (c.valor != null ? Number(c.valor).toFixed(2) : null);
+        await db
+          .update(contasPagar)
+          .set({
+            ...arquivo,
+            valor: conf.valor != null ? conf.valor.toFixed(2) : null,
+            vencimento: conf.vencimento,
+            linhaDigitavel: linha,
+            ...(d.numeroDocumento ? { numeroDocumento: d.numeroDocumento } : {}),
+            ...(d.pixCopiaECola ? { pixCopiaECola: d.pixCopiaECola } : {}),
+            ...(d.tipoDocumento ? { tipoDocumento: d.tipoDocumento } : {}),
+            leitura: "conferida",
+            leituraDetalhe: { ...conf.detalhe, ...vinculoDuplicada(detalheAtual), pdfAbertoComSenha: true },
+            atualizadaEm: new Date(),
+          })
+          .where(and(eq(contasPagar.id, c.id), inArray(contasPagar.status, ["a_pagar", "duplicada"])));
+        await auditar(db, ator, "financeiro.pdf_senha_relido", { entidade: "conta", entidadeId: c.id, dados: { resultado: "atualizada", valorMudou, valor: conf.valor, vencimento: conf.vencimento } });
+        r("atualizada", `aberto e conferido pela linha digitável: ${conf.valor?.toFixed(2) ?? "—"} · vence ${conf.vencimento ?? "—"}`);
+      } else {
+        const motivo = `PDF aberto com a senha, mas a leitura não confere (${conf.detalhe.avisos.join("; ") || "sem linha digitável"}): a IA leu valor ${conf.valor?.toFixed(2) ?? "—"} e vencimento ${conf.vencimento ?? "—"}. Confira e salve.`;
+        await db
+          .update(contasPagar)
+          .set({ ...arquivo, leitura: "revisar", leituraDetalhe: { ...detalheAtual, avisos: [motivo, ...semAvisoSenha], pdfAbertoComSenha: true }, atualizadaEm: new Date() })
+          .where(and(eq(contasPagar.id, c.id), inArray(contasPagar.status, ["a_pagar", "duplicada"])));
+        await auditar(db, ator, "financeiro.pdf_senha_relido", { entidade: "conta", entidadeId: c.id, dados: { resultado: "revisar", avisos: conf.detalhe.avisos } });
+        r("revisar", motivo);
+      }
+    } catch (err) {
+      r("erro", String(err instanceof Error ? err.message : err).slice(0, 200));
+    }
+  }
+  const conta = (x: ResultadoReleitura["resultado"]) => out.filter((o) => o.resultado === x).length;
+  if (!simular) await auditar(db, ator, "financeiro.pdfs_senha_relidos", { dados: { contas: contas.length, atualizadas: conta("atualizada"), revisar: conta("revisar"), trancados: conta("trancado"), semArquivo: conta("sem_arquivo"), erros: conta("erro") } });
+  return { simulado: simular, contas: contas.length, atualizadas: conta("atualizada"), revisar: conta("revisar"), trancados: conta("trancado"), abrem: conta("abre"), semArquivo: conta("sem_arquivo"), erros: conta("erro"), resultados: out };
 }
 
 // ───────────── C4 · lançamento no MedX ─────────────

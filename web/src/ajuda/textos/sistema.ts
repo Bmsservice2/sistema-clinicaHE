@@ -254,6 +254,7 @@ export const sistema = {
       "A etiqueta ao lado do título diz quantos itens ainda impedem a virada.",
       "\"falta\" (vermelho) impede a virada. \"aviso\" (amarelo) é recomendação ou coisa para depois.",
       "Clique em \"Ver todos os itens\" para ver também o que já está ok; \"Mostrar só o que falta\" volta à lista curta.",
+      "\"PDF com senha das faturas\" diz se as senhas dos PDFs de cobrança (como a fatura da Light) estão cadastradas e quantos remetentes têm senha. A senha nunca aparece na tela.",
     ],
     dica: "A lista se atualiza sozinha a cada minuto. A maior parte dos itens é resolvida pela BMS.",
   },

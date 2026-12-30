@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Ajuda } from "../ajuda/Ajuda";
 import { api, dataHora } from "../api";
+import { BotaoExcel } from "./BotaoExcel";
 import { clicavel, MenuCaixa, MenuContasCategoria, useMenu, type FocoCaixa } from "./FinanceiroDetalhe";
 
 /** Categorias das despesas (as mesmas chaves do servidor: services/categorias.ts). */
@@ -82,6 +83,18 @@ export function GastosPorCategoria({ abrirConta }: { abrirConta: (id: string, pa
             </option>
           ))}
         </select>
+        {d && d.itens.length > 0 && (
+          <BotaoExcel
+            titulo={`Para onde vai o dinheiro ${mesBr(mes)}`}
+            sub="Clínica: pagas no mês e em aberto com vencimento no mês. Sócia à parte."
+            ajuda="financeiro.categorias.excel"
+            montar={() => ({
+              colunas: [{ t: "Categoria" }, { t: "Pago", num: true }, { t: "Em aberto", num: true }, { t: "Total da clínica", num: true }, { t: "Sócia", num: true }],
+              linhas: d.itens.map((i) => [i.nome, reais(i.pago), reais(i.aberto), reais(i.pago + i.aberto), reais(i.socia)]),
+              totais: [["Total", reais(d.total.pago), reais(d.total.aberto), reais(d.total.pago + d.total.aberto), reais(d.total.socia)]],
+            })}
+          />
+        )}
       </h2>
       <div className="mudo" style={{ fontSize: 12, marginBottom: 8 }}>
         Clínica: pagas no mês e em aberto com vencimento no mês. As contas da sócia aparecem à parte. A categoria vem do fornecedor (a última escolhida para ele) ou das palavras da conta; corrija na própria conta.
@@ -243,8 +256,32 @@ export function ContasFixas({ pode, recarregarContas, abrirConta }: { pode: (p: 
     <div className="cartao">
       <h2 style={{ flexWrap: "wrap" }}>
         Contas fixas do mês <Ajuda id="financeiro.fixas" />
+        {d && d.fixas.length > 0 && <span style={{ marginLeft: "auto" }} />}
+        {d && d.fixas.length > 0 && (
+          <BotaoExcel
+            titulo="Contas fixas"
+            sub={`Total por mês das ativas: ${reais(d.totalMensal)}`}
+            ajuda="financeiro.fixas.excel"
+            montar={() => ({
+              colunas: [{ t: "Conta" }, { t: "Centro" }, { t: "Categoria" }, { t: "Descrição" }, { t: "Dia do vencimento", num: true }, { t: "Valor", num: true }, { t: "Tipo de valor" }, { t: "Situação" }, { t: "Este mês" }, { t: "Vencimento deste mês" }],
+              linhas: d.fixas.map((x) => [
+                x.fornecedor,
+                x.centro === "socia" ? "sócia" : "clínica",
+                x.categoriaNome ?? "",
+                x.descricao ?? "",
+                x.diaVencimento,
+                reais(x.valor),
+                x.valorVariavel ? "estimado" : "fixo",
+                x.ativa ? "ativa" : "pausada",
+                !x.ativa ? "" : x.contaDoMes ? (x.contaDoMes.status === "paga" ? "paga" : "na fila") : "ainda não entrou",
+                dataBr(x.vencimentoDoMes),
+              ]),
+              totais: [["Total por mês (ativas)", null, null, null, null, reais(d.totalMensal)]],
+            })}
+          />
+        )}
         {podeEditar && editando !== "nova" && (
-          <button className="botao primario" style={{ marginLeft: "auto" }} onClick={() => setEditando("nova")}>
+          <button className="botao primario" style={{ marginLeft: d && d.fixas.length > 0 ? undefined : "auto" }} onClick={() => setEditando("nova")}>
             + Conta fixa
           </button>
         )}
@@ -403,7 +440,33 @@ export function PrevisaoCaixa({ pode, abrirConta }: { pode: (p: string) => boole
   return (
     <div className="cartao">
       {menu.aberto && <MenuCaixa ancora={menu.aberto.ancora} {...menu.aberto.item} fechar={menu.fechar} abrirConta={abrirConta} />}
-      <h2>Previsão de caixa · próximos 60 dias <Ajuda id="financeiro.previsao" /></h2>
+      <h2>
+        Previsão de caixa · próximos 60 dias <Ajuda id="financeiro.previsao" />
+        {semanas.length > 0 && <span style={{ marginLeft: "auto" }} />}
+        {semanas.length > 0 && (
+          <BotaoExcel
+            titulo="Previsão de caixa por semana"
+            sub={d.saldoAtual ? `Saldo em conta informado: ${reais(d.saldoAtual.valor)} em ${dataBr(d.saldoAtual.data)}` : "Saldo em conta ainda não informado: a última coluna é o acumulado"}
+            ajuda="financeiro.previsao.excel"
+            montar={() => ({
+              colunas: [{ t: "De" }, { t: "Até" }, { t: "A receber no MedX", num: true }, { t: "Consultas agendadas", num: true }, { t: "Contas a pagar", num: true }, { t: "Contas fixas", num: true }, { t: d.saldoAtual ? "Saldo no fim" : "Acumulado", num: true }],
+              // Saídas com sinal de menos, como na tela.
+              linhas: semanas.map((s) => [dataBr(s.de), dataBr(s.ate), reais(s.medx), reais(s.consultas), reais(s.contas ? -s.contas : 0), reais(s.fixas ? -s.fixas : 0), reais(s.saldo)]),
+              totais: [
+                [
+                  "Total dos 60 dias",
+                  null,
+                  reais(semanas.reduce((a, s) => a + s.medx, 0)),
+                  reais(semanas.reduce((a, s) => a + s.consultas, 0)),
+                  reais(0 - semanas.reduce((a, s) => a + s.contas, 0) || 0),
+                  reais(0 - semanas.reduce((a, s) => a + s.fixas, 0) || 0),
+                  reais(semanas[semanas.length - 1]!.saldo),
+                ],
+              ],
+            })}
+          />
+        )}
+      </h2>
       <div className="linha-instrucao" style={{ marginBottom: 10, flexWrap: "wrap" }}>
         <label htmlFor="saldo-atual" style={{ fontWeight: 600 }}>Saldo em conta hoje (R$) <Ajuda id="financeiro.previsao.saldo" /></label>
         <input id="saldo-atual" type="number" step="0.01" value={saldo} onChange={(e) => setSaldo(e.target.value)} disabled={!pode("financeiro:aprovar")} style={{ flex: "0 0 160px" }} />

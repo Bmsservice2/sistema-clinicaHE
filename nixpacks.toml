@@ -4,6 +4,11 @@
 #   painel-worker -> APP_ROLE=worker (fila, sincronização com o MedX e rotinas)
 # APP_ROLE=all roda os dois no mesmo processo (homologação pequena).
 
+# PDF com senha das faturas (ex.: Light, 30/12): o painel abre com o programa qpdf e as senhas de
+# FINANCEIRO_PDF_SENHAS. "..." mantém os pacotes padrão do Nixpacks e só acrescenta o qpdf.
+[phases.setup]
+aptPkgs = ["...", "qpdf"]
+
 [phases.build]
 cmds = ["npm run build"]
 

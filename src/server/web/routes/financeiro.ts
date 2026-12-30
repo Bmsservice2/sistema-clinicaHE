@@ -31,6 +31,7 @@ import {
   registrarConta,
   naoEDuplicada,
   reconferirDuplicadas,
+  relerPdfsComSenha,
 } from "../../services/financeiro.js";
 import { definirChavePix, pagarViaPix } from "../../services/payout.js";
 import { gravarRegra, lerRegra } from "../../services/regras.js";
@@ -203,6 +204,19 @@ export function rotasFinanceiro(app: FastifyInstance, ctx: Contexto) {
     if (req.usuario!.perfil !== "admin") return reply.code(403).send({ erro: "Só a conta admin reconfere as duplicadas." });
     const { simular } = z.object({ simular: z.enum(["1", "0", "true", "false"]).optional() }).parse(req.query);
     return reconferirDuplicadas(db, atorDe(req), simular === "1" || simular === "true");
+  });
+
+  /** Só admin (30/12): relê as contas com o aviso de PDF com senha, com as senhas de FINANCEIRO_PDF_SENHAS (?simular=1 só diz quais abrem). */
+  app.post("/api/financeiro/reler-pdfs-senha", aprova, async (req, reply) => {
+    if (req.usuario!.perfil !== "admin") return reply.code(403).send({ erro: "Só a conta admin relê os PDFs com senha." });
+    const { simular } = z.object({ simular: z.enum(["1", "0", "true", "false"]).optional() }).parse(req.query);
+    try {
+      // Sem a caixa de cobranças, relê só os PDFs guardados nas contas.
+      const caixa = await caixaDeCobrancas(db, conectores).catch(() => null);
+      return await relerPdfsComSenha(db, conectores.claude, caixa, atorDe(req), simular === "1" || simular === "true");
+    } catch (e) {
+      return tratar(reply, e);
+    }
   });
 
   app.post("/api/financeiro/contas/:id/lancar-medx", aprova, async (req) => {

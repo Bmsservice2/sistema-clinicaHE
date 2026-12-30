@@ -21,6 +21,7 @@ const pronto: Fatos = {
     MP_PAYOUT: "desligado",
     GMAIL_REFRESH_TOKEN: undefined,
     BACKUP_S3_BUCKET: "b",
+    FINANCEIRO_PDF_SENHAS: "faturadigital@light.com.br=senhaDeTeste123",
   } as Fatos["env"],
   conectores: { medx: true, whatsapp: true, claude: true, backup: true, mercadopago: null, email: null },
   usuarios: [
@@ -38,6 +39,7 @@ const pronto: Fatos = {
   objecoesAprovadas: 5,
   protocolos: 4,
   caixaCobrancas: "contas@clinicahe.com.br",
+  qpdf: true,
 };
 
 describe("prontidão para a produção", () => {
@@ -76,5 +78,15 @@ describe("prontidão para a produção", () => {
   it("2FA desligado no login impede a virada", () => {
     const r = avaliarProntidao({ ...pronto, doisFatores: false });
     expect(r.find((i) => i.item === "2FA ligado no login")?.situacao).toBe("falta");
+  });
+
+  it("PDF com senha: mostra só se está configurado (nunca a senha); sem a variável ou sem o qpdf é aviso", () => {
+    const item = (f: Fatos) => avaliarProntidao(f).find((i) => i.item.startsWith("PDF com senha"))!;
+    expect(item(pronto)).toMatchObject({ situacao: "ok", detalhe: "configurada (1 remetente(s))" });
+    expect(JSON.stringify(avaliarProntidao(pronto))).not.toContain("senhaDeTeste123");
+    expect(item({ ...pronto, env: { ...pronto.env, FINANCEIRO_PDF_SENHAS: undefined } }).situacao).toBe("aviso");
+    expect(item({ ...pronto, env: { ...pronto.env, FINANCEIRO_PDF_SENHAS: "semigual" } }).detalhe).toContain("fora do formato");
+    expect(item({ ...pronto, qpdf: false })).toMatchObject({ situacao: "aviso" });
+    expect(item({ ...pronto, qpdf: false }).detalhe).toContain("qpdf não está instalado");
   });
 });

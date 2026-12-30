@@ -184,6 +184,80 @@ export const financeiro = {
     ],
     dica: "A planilha traz todos os pacientes da lista com o filtro de agora, na mesma ordem da tela, com o valor, as parcelas e desde quando está vencido.",
   },
+  "financeiro.receber.ranking.excel": {
+    titulo: "Baixar o ranking de pacientes em Excel",
+    paraQue: "Guarda no seu aparelho uma planilha com os pacientes que mais faturaram (ou pagaram) nos últimos 12 meses.",
+    comoUsar: [
+      "Clique no botão \"Excel\", ao lado do título da lista de pacientes.",
+      "Abra o arquivo que foi baixado. O nome é o título da lista com a data de hoje.",
+    ],
+    dica: "A planilha traz a lista inteira, na mesma ordem da tela, com o total, a quantidade e a última data. No fim vem a linha de total.",
+  },
+  "financeiro.caixa.excel": {
+    titulo: "Baixar a caixa de cobranças em Excel",
+    paraQue: "Guarda no seu aparelho uma planilha com os e-mails de cobrança lidos e o que o painel fez com cada um.",
+    comoUsar: [
+      "Escolha Todos, Viraram conta ou Não viraram conta para deixar na lista só o que você quer.",
+      "Clique no botão \"Excel\", ao lado do título Caixa de cobranças.",
+      "Abra o arquivo que foi baixado.",
+    ],
+    dica: "A planilha traz todos os e-mails da lista, mesmo os escondidos atrás do \"Ver mais\", com a data, o assunto, quem mandou, a situação e a conta criada.",
+  },
+  "financeiro.calendario.excel": {
+    titulo: "Baixar os próximos 30 dias em Excel",
+    paraQue: "Guarda no seu aparelho uma planilha com quanto vence em cada dia dos próximos 30 dias.",
+    comoUsar: [
+      "Clique no botão \"Excel\", ao lado do título Próximos 30 dias.",
+      "Abra o arquivo que foi baixado.",
+    ],
+    dica: "Traz todos os dias com conta a vencer (não só os 8 que aparecem na tela), separando clínica e sócia, e o total no fim.",
+  },
+  "financeiro.conciliacao.excel": {
+    titulo: "Baixar a conciliação em Excel",
+    paraQue: "Guarda no seu aparelho uma planilha com o resumo do Mercado Pago deste mês: cada tipo de movimento, quantos foram, quantos já bateram com o painel e o valor.",
+    comoUsar: [
+      "Clique no botão \"Excel\", ao lado do título Conciliação Mercado Pago.",
+      "Abra o arquivo que foi baixado.",
+    ],
+    dica: "No fim vem a linha de total. Para ver cada movimento, clique no tipo na própria tela.",
+  },
+  "financeiro.divergencias.excel": {
+    titulo: "Baixar as divergências em Excel",
+    paraQue: "Guarda no seu aparelho uma planilha com os movimentos do Mercado Pago que ainda não bateram com nada do painel.",
+    comoUsar: [
+      "Clique no botão \"Excel\", ao lado de Divergências para conferir.",
+      "Abra o arquivo que foi baixado e confira cada linha.",
+    ],
+    dica: "Traz a data, a hora, o movimento, o que falta (cobrança ou conta a pagar) e o valor, com o total no fim.",
+  },
+  "financeiro.previsao.excel": {
+    titulo: "Baixar a previsão por semana em Excel",
+    paraQue: "Guarda no seu aparelho uma planilha com a previsão de caixa dos próximos 60 dias, semana a semana.",
+    comoUsar: [
+      "Clique no botão \"Excel\", ao lado do título Previsão de caixa.",
+      "Abra o arquivo que foi baixado.",
+    ],
+    dica: "Cada linha é uma semana: o que entra (MedX e consultas), o que sai (contas a pagar e fixas, com sinal de menos) e o saldo no fim. A última linha soma os 60 dias.",
+  },
+  "financeiro.categorias.excel": {
+    titulo: "Baixar \"Para onde vai o dinheiro\" em Excel",
+    paraQue: "Guarda no seu aparelho uma planilha com os gastos do mês por categoria.",
+    comoUsar: [
+      "Escolha o mês no seletor ao lado do título.",
+      "Clique no botão \"Excel\".",
+      "Abra o arquivo que foi baixado.",
+    ],
+    dica: "Traz o pago, o em aberto, o total da clínica e o da sócia de cada categoria, com a linha de total no fim.",
+  },
+  "financeiro.fixas.excel": {
+    titulo: "Baixar as contas fixas em Excel",
+    paraQue: "Guarda no seu aparelho uma planilha com todas as contas fixas cadastradas (aluguel, energia, salários…).",
+    comoUsar: [
+      "Clique no botão \"Excel\", ao lado do título Contas fixas do mês.",
+      "Abra o arquivo que foi baixado.",
+    ],
+    dica: "Traz também as pausadas, com o dia do vencimento, o valor, se é estimado e a situação deste mês. No fim vem o total por mês das ativas.",
+  },
   "financeiro.filtroCentro": {
     titulo: "Clínica / Sócia / Tudo",
     paraQue:
@@ -287,7 +361,19 @@ export const financeiro = {
       '"diferença de R$ X em ...": um dos números não bate. Clique em "Atualizar agora" e espere a nova leitura.',
       "Se a diferença continuar, avise o suporte: pode ser uma parcela lançada de um jeito diferente no MedX.",
     ],
-    dica: "Diferença de até R$ 1,00 é arredondamento e conta como igual. O número de pacientes devedores e o faturado do mês não têm como ser conferidos assim: o MedX não dá esses totais prontos.",
+    dica: "Diferença de até R$ 1,00 é arredondamento e conta como igual. O número de pacientes devedores e o faturado do mês não têm como ser conferidos assim: o MedX não dá esses totais prontos. Se aparecer \"desatualizada\", a última leitura não conseguiu conferir: clique em \"Atualizar agora\".",
+  },
+  "financeiro.conferenciaMedxVisao": {
+    titulo: "Conferido com o MedX (entradas e despesas)",
+    paraQue:
+      "Mostra se as entradas e as despesas pagas no MedX que o painel somou são as mesmas que o próprio MedX calcula. A cada leitura, o painel soma os lançamentos um a um e depois pede ao MedX o total dele, para comparar.",
+    comoUsar: [
+      "A conferência olha os lançamentos pagos com vencimento do dia 1º do mês até hoje (o MedX só dá o total pelo vencimento).",
+      '"bate": o valor e a quantidade de lançamentos de entrada e de despesa são iguais nos dois.',
+      '"diferença de R$ X em ...": um dos números não bate. Clique em "Atualizar agora" e espere a nova leitura. Se continuar, avise o suporte.',
+      '"desatualizada": a última leitura não conseguiu conferir. O que aparece é de uma leitura anterior.',
+    ],
+    dica: "As despesas conferidas são só as pagas no MedX. As contas pagas pelo painel e ainda não lançadas no MedX não entram. Quando as entradas vêm do faturado (as faturas), elas não são conferidas: o MedX não dá esse total pronto. Diferença de até R$ 1,00 conta como igual.",
   },
   // ── A receber ──
   "financeiro.receber.vencido": {
@@ -582,7 +668,8 @@ export const financeiro = {
     comoUsar: [
       "Confira se algum e-mail de cobrança ficou sem virar conta.",
       "Clique no nome do fornecedor para abrir a conta criada.",
-      "Boleto em PDF com senha (como a fatura da Light, que abre com o CPF ou CNPJ): o painel lê só o texto do e-mail e a conta entra como \"revisar\". Abra o PDF com a senha e confira o valor e o vencimento.",
+      "Boleto em PDF com senha (como a fatura da Light, que abre com o CPF ou CNPJ): o painel abre o PDF sozinho com a senha cadastrada para aquele remetente e lê como os outros. O arquivo fica guardado já aberto na conta.",
+      "Se nenhuma senha cadastrada abrir o PDF, o painel lê só o texto do e-mail e a conta entra como \"revisar\" com o aviso \"PDF com senha\". Abra o PDF com a senha e confira o valor e o vencimento, ou peça ao suporte para cadastrar a senha daquele remetente.",
     ],
     dica: "O endereço de e-mail lido é escolhido na tela Regras. A leitura acontece a cada 30 minutos, das 7h às 20h.",
   },
